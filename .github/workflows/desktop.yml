@@ -1,6 +1,6 @@
 name: Desktop app
 
-# Builds the VibeLife desktop app (Electrobun) on macOS, Windows and Linux.
+# Builds the Fortyfall desktop app (Electrobun) on macOS, Windows and Linux.
 # Each OS builds on its own runner and produces a DMG (macOS), a portable ZIP (Windows)
 # or an AppImage (Linux); no installers. The Android TV app (android-tv/) is built alongside as an APK. Without a release they are kept as run artifacts for 7 days.
 # Runs only when started by hand (Actions → Desktop app → Run workflow).
@@ -78,7 +78,7 @@ jobs:
           # Draft: the tag is only created when the release is published after the builds.
           awk -v h="## ${tag#v}" '$0 == h {on=1; next} /^## / {on=0} on' CHANGELOG.md 2>/dev/null > "$RUNNER_TEMP/notes.md" || true
           if [[ -s "$RUNNER_TEMP/notes.md" ]]; then notes=(--notes-file "$RUNNER_TEMP/notes.md"); else notes=(--generate-notes); fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "VibeLife $tag" "${notes[@]}"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Fortyfall $tag" "${notes[@]}"
           echo "Release: $tag (draft)"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
@@ -105,7 +105,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Install Linux libraries
         if: runner.os == 'Linux'
@@ -162,7 +162,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: needs.prepare.outputs.tag == ''
         with:
-          name: VibeLife-${{ matrix.name }}
+          name: Fortyfall-${{ matrix.name }}
           path: desktop/portable/*
           if-no-files-found: error
           retention-days: 7
@@ -193,7 +193,7 @@ jobs:
       # and Node.js for Android from the node job.
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
 
       - uses: actions/download-artifact@v8
         with:
@@ -207,6 +207,7 @@ jobs:
 
       - name: Build the APK
         env:
+          # keeps the old name: the VIBELIFE_* secrets are set in the repository settings
           # Release signing key (repository secrets). A release needs it: the debug key in the
           # repository is public, so an APK signed with it proves nothing about who built it.
           # Runs without a release (tests) fall back to the debug key.
@@ -236,13 +237,14 @@ jobs:
             exit 1
           fi
           echo "$certs" | grep -E "Signer #1 certificate (DN|SHA-256)" || echo "$certs"
+          # keeps the old name: it is the name in the certificate of android-tv/debug.keystore
           if [ -n "$TAG" ] && echo "$certs" | grep -q "VibeLife Android TV Debug"; then
             echo "::error::The release APK is signed with the public debug key."
             exit 1
           fi
           version=$(node -p "require('../package.json').version")
           mkdir -p portable
-          cp app/build/outputs/apk/release/app-release.apk "portable/VibeLife-$version-android-tv.apk"
+          cp app/build/outputs/apk/release/app-release.apk "portable/Fortyfall-$version-android-tv.apk"
 
       - name: Upload to the draft release
         if: needs.prepare.outputs.tag != ''
@@ -254,7 +256,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: needs.prepare.outputs.tag == ''
         with:
-          name: VibeLife-android-tv
+          name: Fortyfall-android-tv
           path: android-tv/portable/*
           if-no-files-found: error
           retention-days: 7

@@ -1,6 +1,7 @@
 {
-  "name": "Brawl",
+  "name": "Brawl (2 players)",
   "life": 25,
   "sharedLife": false,
+  "parts": { "cmd": false },
   "order": 30
 }

@@ -4,13 +4,15 @@
 const path = require('path');
 const express = require('express');
 const QRCode = require('qrcode');
-const { ROOT, PORT, VERSION } = require('./config');
+const { ROOT, PORT, VERSION, IN_CONTAINER } = require('./config');
 const { hostAllowed, refuseHost, ownAddress, baseUrl, joinUrl } = require('./network');
 const mdns = require('./mdns');
+const { store } = require('./state');
 
 // sendFile with a root: only the part below public/ is checked for dotfiles. The app may live
 // under a hidden folder (the Linux AppImage is mounted at /tmp/.mount_…), which would give 404.
 const PUBLIC_DIR = path.join(ROOT, 'public');
+const PAGES = ['/', '/play', '/dash', '/admin', '/about'];
 
 const qrSvg = (url) => QRCode.toString(url, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
 
@@ -21,7 +23,7 @@ function createApp() {
   app.use((req, res, next) => {
     if (hostAllowed(req.headers.host)) return next();
     refuseHost(req.headers.host);
-    res.status(403).type('text/plain').send('VibeLife only answers to addresses of the local network (see ALLOWED_HOSTS in docs/setup.md).');
+    res.status(403).type('text/plain').send('Fortyfall only answers to addresses of the local network (see ALLOWED_HOSTS in docs/setup.md).');
   });
 
   // Security headers. Scripts only from the app itself; inline styles are needed (colours are set
@@ -40,14 +42,17 @@ function createApp() {
   // at once. Fonts never change and may be cached.
   app.use((req, res, next) => {
     if (!req.path.startsWith('/fonts/')) res.set('Cache-Control', 'no-cache');
+    // The look for the first paint (public/themes.js), also on a device that was never here before.
+    if (PAGES.includes(req.path)) res.set('Set-Cookie', `vl-theme=${store.state.settings.theme}; Path=/; SameSite=Lax`);
     next();
   });
   app.use(express.static(PUBLIC_DIR));
   // Fonts are served locally from the @fontsource packages, so the game works without internet.
   app.use('/fonts', express.static(path.join(ROOT, 'node_modules', '@fontsource'), { maxAge: '30d', immutable: true }));
   // For container health checks and monitoring.
-  // Also tells apps that scan the network (Android TV) that this is VibeLife, which version, and its
+  // Also tells apps that scan the network (Android TV) that this is Fortyfall, which version, and its
   // local name.
+  // keeps the old name: the app field is what the TV app checks (Discovery.java)
   app.get('/healthz', (_req, res) => res.json({ ok: true, app: 'vibelife', version: VERSION, name: mdns.status().host }));
   app.get('/play', (_req, res) => res.sendFile('play.html', { root: PUBLIC_DIR }));
   app.get('/about', (_req, res) => res.sendFile('about.html', { root: PUBLIC_DIR }));
@@ -57,10 +62,10 @@ function createApp() {
   app.get('/api/join-info', async (req, res) => {
     const url = joinUrl(req.headers.host);
     const svg = await qrSvg(url);
-    // The local name (http://vibelife.local:3000/play) as a second way in, typed instead of scanned.
+    // The local name (http://fortyfall.local:3000/play) as a second way in, typed instead of scanned.
     const host = mdns.status().host;
     const localUrl = host && !ownAddress() ? `http://${host}${PORT === 80 ? '' : ':' + PORT}/play` : null;
-    res.json({ url, svg, dashUrl: baseUrl(req.headers.host) + '/dash', localUrl: localUrl !== url ? localUrl : null });
+    res.json({ url, svg, dashUrl: baseUrl(req.headers.host) + '/dash', localUrl: localUrl !== url ? localUrl : null, container: IN_CONTAINER });
   });
 
   return app;

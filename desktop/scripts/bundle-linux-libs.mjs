@@ -141,7 +141,7 @@ export function writeLibraryNotices(appRoot, files) {
   const out = join(appRoot, 'licenses', 'linux-libraries');
   mkdirSync(out, { recursive: true });
   const os = readFileSync('/etc/os-release', 'utf8').match(/^PRETTY_NAME="?([^"\n]+)/m)[1];
-  let index = `Libraries bundled with the VibeLife AppImage (taken from ${os}).\n` +
+  let index = `Libraries bundled with the Fortyfall AppImage (taken from ${os}).\n` +
     'Each package\'s copyright and license terms are in <package>.copyright next to this file.\n' +
     'Sources of these exact versions: apt-get source <source>=<version>, or the distribution\'s\n' +
     'source archive (https://launchpad.net/ubuntu/+source/<source>/<version>, https://sources.debian.org/src/<source>/<version>/).\n\n' +

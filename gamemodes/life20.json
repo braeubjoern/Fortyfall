@@ -1,6 +1,7 @@
 {
-  "name": "Duel Commander · Oathbreaker · Constructed · Limited",
+  "name": "Constructed · Limited",
   "life": 20,
   "sharedLife": false,
+  "parts": { "cmd": false, "tax": false },
   "order": 40
 }

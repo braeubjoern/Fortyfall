@@ -1,13 +1,13 @@
 {
-  "name": "VibeLife",
-  "short_name": "VibeLife",
+  "name": "Fortyfall",
+  "short_name": "Fortyfall",
   "description": "Life tracker for Magic: The Gathering Commander",
   "start_url": "/play",
   "scope": "/",
   "display": "standalone",
   "display_override": ["fullscreen", "standalone"],
-  "background_color": "#05060a",
-  "theme_color": "#05060a",
+  "background_color": "#0d1019",
+  "theme_color": "#0d1019",
   "icons": [
     { "src": "/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

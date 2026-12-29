@@ -3,7 +3,8 @@ import rootPackage from "../package.json";
 
 export default {
 	app: {
-		name: "VibeLife",
+		name: "Fortyfall",
+		// keeps the old name: the identifier names the data folder of installed desktop apps
 		identifier: "io.github.braeubjoern.vibelife",
 		version: rootPackage.version,
 	},
@@ -12,7 +13,7 @@ export default {
 		bun: {
 			entrypoint: "src/bun/index.ts",
 		},
-		// The VibeLife server, staged by `npm run stage` (scripts/stage.mjs).
+		// The Fortyfall server, staged by `npm run stage` (scripts/stage.mjs).
 		copy: {
 			"stage/server/**": "server",
 			"assets/tray.png": "views/assets/tray.png",

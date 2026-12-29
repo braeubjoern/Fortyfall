@@ -1,8 +1,8 @@
 // Packs the built app for release (no installer anywhere):
 //
-//   macOS    VibeLife-<version>-macos-arm64.dmg      VibeLife.app + link to Applications
-//   Windows  VibeLife-<version>-windows-x64.zip      VibeLife\VibeLife.cmd starts bin\launcher.exe
-//   Linux    VibeLife-<version>-linux-x64.AppImage   single file; AppRun starts bin/launcher
+//   macOS    Fortyfall-<version>-macos-arm64.dmg      Fortyfall.app + link to Applications
+//   Windows  Fortyfall-<version>-windows-x64.zip      Fortyfall\Fortyfall.cmd starts bin\launcher.exe
+//   Linux    Fortyfall-<version>-linux-x64.AppImage   single file; AppRun starts bin/launcher
 //            of the real app (not Electrobun's self-extractor, which would install to the user folder)
 //
 // Usage: node scripts/portable.mjs [stable|dev]   (after `hutch electrobun build`)
@@ -51,20 +51,20 @@ const outDir = join(desktop, 'portable');
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir);
 const osName = os === 'win' ? 'windows' : os;
-const base = `VibeLife-${version}-${osName}-${arch}`;
+const base = `Fortyfall-${version}-${osName}-${arch}`;
 let out;
 
 if (os === 'macos') {
   // DMG with the (ad-hoc signed) app and a link to drag it into Applications.
-  const stage = mkdtempSync(join(tmpdir(), 'vibelife-dmg-'));
+  const stage = mkdtempSync(join(tmpdir(), 'fortyfall-dmg-'));
   execFileSync('ditto', [appDir, join(stage, app)], { stdio: 'inherit' });
   symlinkSync('/Applications', join(stage, 'Applications'));
   out = join(outDir, `${base}.dmg`);
-  execFileSync('hdiutil', ['create', '-quiet', '-volname', 'VibeLife', '-srcfolder', stage, '-fs', 'HFS+', '-format', 'UDZO', out], { stdio: 'inherit' });
+  execFileSync('hdiutil', ['create', '-quiet', '-volname', 'Fortyfall', '-srcfolder', stage, '-fs', 'HFS+', '-format', 'UDZO', out], { stdio: 'inherit' });
   rmSync(stage, { recursive: true, force: true });
 } else if (os === 'win') {
   const launcher = findLauncher('launcher.exe').replace(/\//g, '\\');
-  writeFileSync(join(appDir, 'VibeLife.cmd'), `@echo off\r\nstart "" /D "%~dp0" "%~dp0${launcher}"\r\n`);
+  writeFileSync(join(appDir, 'Fortyfall.cmd'), `@echo off\r\nstart "" /D "%~dp0" "%~dp0${launcher}"\r\n`);
   out = join(outDir, `${base}.zip`);
   // Windows 10+ ships bsdtar, which writes zip files with -a.
   execFileSync('tar', ['-a', '-c', '-f', out, '-C', buildDir, app], { stdio: 'inherit' });
@@ -74,8 +74,8 @@ if (os === 'macos') {
   // The AppImage carries the unpacked app instead, so it runs straight from the AppImage.
   const archives = readdirSync(join(appDir, 'Resources')).filter((f) => f.endsWith('.tar.zst'));
   if (archives.length !== 1) throw new Error(`Expected one .tar.zst in ${appDir}/Resources, found: ${archives.join(', ') || 'none'}`);
-  const stage = mkdtempSync(join(tmpdir(), 'vibelife-appimage-'));
-  const appImageDir = join(stage, 'VibeLife.AppDir');
+  const stage = mkdtempSync(join(tmpdir(), 'fortyfall-appimage-'));
+  const appImageDir = join(stage, 'Fortyfall.AppDir');
   mkdirSync(appImageDir);
   execFileSync('tar', ['--zstd', '-xf', join(appDir, 'Resources', archives[0]), '-C', appImageDir], { stdio: 'inherit' });
   const inner = readdirSync(appImageDir);
@@ -93,7 +93,7 @@ APP="$HERE/@INNER@"
 missing="$(LD_LIBRARY_PATH="$APP/bin" ldd "$APP/bin/libNativeWrapper.so" 2>/dev/null | awk '/not found/ {print $1}' | sort -u | tr '
 ' ' ')"
 if [ -n "$missing" ]; then
-  msg="VibeLife cannot start: these system libraries are missing:
+  msg="Fortyfall cannot start: these system libraries are missing:
 $missing
 
 They belong to the basic desktop system (graphics, X11/Wayland, fonts).
@@ -101,9 +101,9 @@ Install the package that contains them with your distribution's package manager,
 e.g. on Ubuntu / Debian:
   sudo apt install libgl1 libegl1 libgbm1 libx11-6 libx11-xcb1 libwayland-client0 libfontconfig1 libharfbuzz0b"
   echo "$msg" >&2
-  if command -v zenity >/dev/null 2>&1; then zenity --error --title=VibeLife --no-wrap --text="$msg" 2>/dev/null
-  elif command -v kdialog >/dev/null 2>&1; then kdialog --title VibeLife --error "$msg" 2>/dev/null
-  elif command -v notify-send >/dev/null 2>&1; then notify-send -u critical VibeLife "$msg" 2>/dev/null
+  if command -v zenity >/dev/null 2>&1; then zenity --error --title=Fortyfall --no-wrap --text="$msg" 2>/dev/null
+  elif command -v kdialog >/dev/null 2>&1; then kdialog --title Fortyfall --error "$msg" 2>/dev/null
+  elif command -v notify-send >/dev/null 2>&1; then notify-send -u critical Fortyfall "$msg" 2>/dev/null
   fi
   exit 1
 fi
@@ -111,19 +111,19 @@ cd "$APP" && exec ./bin/launcher "$@"
 `;
   writeFileSync(appRun, appRunScript.replace('@INNER@', inner[0]));
   chmodSync(appRun, 0o755);
-  writeFileSync(join(appImageDir, 'vibelife.desktop'), [
+  writeFileSync(join(appImageDir, 'fortyfall.desktop'), [
     '[Desktop Entry]',
     'Type=Application',
-    'Name=VibeLife',
+    'Name=Fortyfall',
     'Comment=Life counter for Commander games',
-    'Exec=VibeLife',
-    'Icon=vibelife',
+    'Exec=Fortyfall',
+    'Icon=fortyfall',
     'Categories=Game;',
     'Terminal=false',
     '',
   ].join('\n'));
-  copyFileSync(join(desktop, 'assets', 'icon.png'), join(appImageDir, 'vibelife.png'));
-  symlinkSync('vibelife.png', join(appImageDir, '.DirIcon'));
+  copyFileSync(join(desktop, 'assets', 'icon.png'), join(appImageDir, 'fortyfall.png'));
+  symlinkSync('fortyfall.png', join(appImageDir, '.DirIcon'));
   out = join(outDir, `${base}.AppImage`);
   const tool = process.env.APPIMAGETOOL || 'appimagetool';
   // APPIMAGE_EXTRACT_AND_RUN: appimagetool is itself an AppImage; this way it runs without FUSE (CI).

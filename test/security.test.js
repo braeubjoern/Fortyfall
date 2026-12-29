@@ -57,11 +57,11 @@ test('join info: QR code for /play, a forged Host header is not used', async () 
 });
 
 test('DNS rebinding: only names of the local network are answered', async () => {
-  for (const host of ['localhost:1', '127.0.0.1:1', '[::1]:1', '192.168.178.20:3000', 'vibelife.local:3000',
-    'vibelife.fritz.box', 'vibelife:3000', 'nas.lan', 'pi.home.arpa']) {
+  for (const host of ['localhost:1', '127.0.0.1:1', '[::1]:1', '192.168.178.20:3000', 'fortyfall.local:3000',
+    'fortyfall.fritz.box', 'fortyfall:3000', 'nas.lan', 'pi.home.arpa']) {
     assert.equal((await getWithHost(host, '/healthz')).status, 200, host);
   }
-  for (const host of ['evil.example:3000', 'vibelife.local.evil.com', '192.168.1.5.nip.io', 'localhost.evil.com']) {
+  for (const host of ['evil.example:3000', 'fortyfall.local.evil.com', '192.168.1.5.nip.io', 'localhost.evil.com']) {
     assert.equal((await getWithHost(host, '/healthz')).status, 403, host);
   }
   // A page whose own domain points at the server: Origin and Host match, the socket is still refused.
@@ -101,7 +101,7 @@ test('own address: from ALLOWED_HOSTS or the console, used in links and QR codes
     ['.myhome, Game.example.net', 'https://game.example.net'],
     ['game.example.net:8443', 'https://game.example.net:8443'],
     ['http://game.example.net:3000/', 'http://game.example.net:3000'],
-    ['192.168.1.9, vibelife.fritz.box, nas', null],
+    ['192.168.1.9, fortyfall.fritz.box, nas', null],
   ]) {
     const s = await startServer({ env: { ALLOWED_HOSTS } });
     try {
@@ -251,7 +251,7 @@ test('first PIN: only from this computer, stored hashed with private file rights
       rebound.once('connect_error', resolve);
     });
     rebound.close();
-    const remote = await own.connect({ extraHeaders: { host: 'vibelife.local' } });
+    const remote = await own.connect({ extraHeaders: { host: 'fortyfall.local' } });
     assert.equal(remote.last.pinSetup, true);
     assert.equal((await call(remote, 'admin:setupPin', { pin: 'pin-9999' })).error, 'err.pinLocal', 'not localhost in Host');
     const proxied = await own.connect({ extraHeaders: { 'x-forwarded-for': '192.0.2.1' } });

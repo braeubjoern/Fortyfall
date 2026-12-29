@@ -1,0 +1,49 @@
+/* Console: tabs Rules and System. Imported by styles/display.css. The rows (.con-field, .con-switch) are in frame.css. */
+@layer components {
+  .net-set { @apply flex min-w-0 flex-col gap-1.5; }
+  .net-set > .hint { @apply break-words; }
+  .net-set > .hint:empty { display: none; }
+  .net-set input[type=text] { @apply min-w-0; min-height: var(--tap); }
+  .mdns-input { @apply flex min-w-0 items-center gap-1; }
+  .mdns-input input { @apply flex-1; }
+  .mdns-input span { @apply font-mono text-[0.85rem] text-ink-500; }
+  .con-fold .con-fields { @apply pt-1 pb-2; }
+  .con-fold .con-fields .btn { @apply self-start; min-height: var(--tap); }
+
+  /* The parts in groups, side by side where there is room. */
+  .part-list { @apply grid items-start gap-x-8 gap-y-5; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); }
+  .part-group h4 { @apply pb-1; border-bottom: 1px solid var(--line); }
+  .part-group .con-field { @apply py-1.5; }
+  #tabRules .con-sec + .con-sec { @apply mt-4; }
+
+  .log-bar { @apply my-2 flex items-center gap-3; }
+  .log-bar .btn { min-height: var(--tap); }
+  .log-file { @apply min-w-0 flex-1 truncate font-mono text-[0.75rem] text-ink-500; }
+  .log-text {
+    @apply m-0 max-h-[50vh] overflow-auto rounded-lg border border-accent-800 p-3 font-mono text-[0.72rem] leading-snug whitespace-pre text-ink-300;
+    background: --alpha(var(--color-scrim) / 80%);
+  }
+
+  #tabSystem .con-pair { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); }
+  .adm-foot { @apply flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-center text-[0.9rem] text-ink-500; }
+  #tabSystem > .con-inner > .adm-foot { @apply col-span-full; }
+  .adm-foot .con-about { @apply w-full justify-center; }
+  .con-brand { @apply gilded font-display text-[1.3rem] leading-normal font-black; }
+
+  /* From a tablet on the settings are a list: a hairline between the rows leads the eye from a text to its switch. */
+  @media (min-width: 700px) and (min-height: 500px) {
+    :is(#tabRules, #tabSystem) .con-fields:not(form) { @apply gap-0; }
+    :is(#tabRules, #tabSystem) .con-fields:not(form) > :not(.hint) { @apply py-1.5; }
+    :is(#tabRules, #tabSystem) .con-fields:not(form, .part-list) > * + :not(.hint) { border-top: 1px solid var(--line); }
+    #tabRules .con-inner { @apply max-w-[46rem]; }
+    #tabRules .con-cols { grid-template-columns: minmax(0, 1fr); }
+    #tabRules .con-cols > * + * { border-top: 1px solid var(--line); }
+    #tabRules .con-cols > .con-fields .con-field { grid-template-columns: 12rem minmax(0, 1fr); }
+  }
+  @media (min-width: 1024px) and (min-height: 500px) {
+    :is(#tabRules, #tabSystem) .con-inner { @apply pt-4; }
+    :is(#tabRules, #tabSystem) .con-fields:not(form) > :not(.hint) { @apply py-2; }
+    #tabSystem .con-inner { @apply max-w-[68rem] gap-x-16; }
+    #tabSystem .con-sec { @apply mb-8; }
+  }
+}

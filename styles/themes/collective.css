@@ -1,0 +1,116 @@
+/*
+ * Theme "collective": dark machine world. Graphite plating, steel edges, hard corners and one neon light.
+ * Only accent-300 is neon. It marks what matters now: titles, the main button, whose turn it is, selection.
+ * All other steps are muted, so that they stay calm beside the 16 player colours.
+ */
+@font-face { font-family: "Chakra Petch"; font-weight: 600; font-display: swap; src: url("/fonts/chakra-petch/files/chakra-petch-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Chakra Petch"; font-weight: 700; font-display: swap; src: url("/fonts/chakra-petch/files/chakra-petch-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Rajdhani"; font-weight: 500; font-display: swap; src: url("/fonts/rajdhani/files/rajdhani-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Rajdhani"; font-weight: 700; font-display: swap; src: url("/fonts/rajdhani/files/rajdhani-latin-700-normal.woff2") format("woff2"); }
+
+@layer theme {
+  :root[data-theme="collective"] {
+    --font-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+    --font-heading: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+    --font-sans: "Rajdhani", "Segoe UI", system-ui, sans-serif;
+
+    --color-surface-950: #060908;
+    --color-surface-900: #0a0e0d;
+    --color-surface-850: #0f1413;
+    --color-surface-800: #151b19;
+    --color-surface-700: #1d2523;
+    --color-surface-600: #293330;
+    --color-surface-500: #45524d;
+
+    --color-ink-50: #f1f5f3;
+    --color-ink-100: #dce4e0;
+    --color-ink-300: #b3beb9;
+    --color-ink-400: #9ba8a2;
+    --color-ink-500: #87948e;
+    --color-ink-700: #58645f;
+
+    --color-accent-50: #f0fbec;
+    --color-accent-100: #d3ebca;
+    --color-accent-200: #a6dc97;
+    --color-accent-300: #46f02a;
+    --color-accent-400: #5a9c52;
+    --color-accent-500: #48754a;
+    --color-accent-600: #3b5a42;
+    --color-accent-700: #2d4035;
+    --color-accent-800: #1a2620;
+    --color-accent-900: #111915;
+
+    --color-harm-300: #f0a095;
+    --color-harm-400: #de6a5a;
+    --color-harm-500: #a03d34;
+    --color-harm-700: #5a2722;
+    --color-harm-900: #221210;
+    /* teal, so that "life gained" stays apart from the green accent */
+    --color-heal-300: #a8dcd1;
+    --color-heal-400: #62bdac;
+    --color-heal-600: #32695f;
+    --color-heal-900: #11221f;
+    --color-magic-300: #b9d3d6;
+    --color-magic-500: #40646a;
+    --color-poison-300: #cbd67c;
+    --color-poison-600: #6d7538;
+    --color-warn: #e6bb58;
+
+    --color-sheen: #dfece6;
+    --color-scrim: #020303;
+    --color-edge: #677870;
+    --color-table-1: #202a27;
+    --color-table-2: #0e1312;
+    --color-player-none: #3b4643;
+
+    --color-fx-heal-100: #e2f5f0;
+    --color-fx-heal-200: #a8dcd1;
+    --color-fx-heal-400: #62bdac;
+    --color-fx-heal-600: #32695f;
+
+    --radius-rune: 2px;
+    --radius-pill: 3px;
+    --radius-md: 2px;
+    --radius-lg: 2px;
+    --radius-xl: 3px;
+    --radius-2xl: 3px;
+
+    --img-frame: url("/img/themes/collective-frame.svg");
+    --img-logo: url("/img/themes/collective-logo.svg");
+    --img-texture: url("/img/themes/collective-plating.svg");
+    --img-select: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%235a9c52' stroke-width='1.8'/%3E%3C/svg%3E");
+    --bg-glow: radial-gradient(1100px 520px at 50% -14%, --alpha(var(--color-accent-300) / 7%), transparent 64%);
+    --bg-title: linear-gradient(180deg, var(--color-accent-50), var(--color-accent-300) 85%);
+    --bg-primary: linear-gradient(180deg, color-mix(in oklab, var(--color-accent-300) 72%, white), var(--color-accent-300));
+    --bg-active: var(--bg-primary);
+    --bg-plate: linear-gradient(180deg, var(--color-surface-800), var(--color-surface-850));
+    --bg-card: linear-gradient(180deg, var(--color-surface-800), var(--color-surface-900));
+    --bg-btn: linear-gradient(180deg, var(--color-surface-600), var(--color-surface-700) 55%, var(--color-surface-800));
+    --cut: none;
+    --tint: 0.5;
+    --ornament: "▣";
+    --line: --alpha(var(--color-accent-700) / 75%);
+    --bg-tab-on: linear-gradient(180deg, --alpha(var(--color-accent-300) / 14%), transparent);
+    --tab-mark: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 6px 100%);
+  }
+}
+
+/* Chakra Petch reaches further below the line than Cinzel: keep the "y" inside the coloured box. */
+:root[data-theme="collective"] :is(.brand, .win-label) { padding-bottom: 0.14em; }
+
+/* The player's colour is a clear light instead of a wash: a strip along the top of the tile and the avatar's ring. */
+:root[data-theme="collective"] {
+  & .tile:not(.dead)::before {
+    content: ""; position: absolute; inset: 0 0 auto; height: 0.5vmin; background: var(--c);
+  }
+  & :is(.me-av, .g-av, .seat-av, .tile-av:not(.off)) {
+    box-shadow: 0 0 0 0.18rem var(--color-surface-950), 0 0 0 0.32rem color-mix(in oklab, var(--c) 78%, white);
+  }
+  & .tile.active::after { box-shadow: inset 0 0 0 0.4vmin var(--color-accent-300), inset 0 0 3vmin --alpha(var(--color-accent-300) / 30%); }
+  & .dot { box-shadow: 0 0 0 1.5px var(--color-ink-400); }
+  /* section headings and small actions stay quiet, the neon belongs to the main button */
+  & :is(.rune-heading, :is(.con, .con-login) h3, .rec-card h3, .cmd-panel h2, .ctr-panel h2, .s-cmd, .sheet-head h2, .sheet-sub, .ci-sum, .con-fold summary, .field > span) {
+    color: var(--color-accent-200);
+  }
+  & .btn.danger { background: linear-gradient(180deg, var(--color-harm-500), var(--color-harm-700)); }
+}

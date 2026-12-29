@@ -1,9 +1,21 @@
-/* Dashboard (/dash), console (/admin) and both together (/). Build: npm run build:css */
+/* Dashboard (/dash and /) and console (/admin, styles/console/). Build: npm run build:css */
 @import "tailwindcss" source(none);
 @import "./theme.css";
+@import "./themes/woodcut.css";
+@import "./themes/collective.css";
+@import "./themes/underwater.css";
+@import "./icons.css";
+@import "./roll.css";
+@import "./console/frame.css";
+@import "./console/game.css";
+@import "./console/players.css";
+@import "./console/seats.css";
+@import "./console/settings.css";
 @source "../public/index.html";
 @source "../public/display.js";
 @source "../public/dialog.js";
+@source "../public/common.js";
+@source "../public/console*.js";
 
 @layer base {
   body { @apply flex flex-col overflow-hidden; }
@@ -12,76 +24,83 @@
 @layer components {
   /* ================================================================ top bar */
   .topbar {
-    @apply relative z-10 flex items-center gap-4 px-5 py-2.5;
-    background: linear-gradient(180deg, rgb(20 24 36 / 0.96), rgb(8 10 16 / 0.94));
+    @apply relative z-10 flex items-center gap-4 py-2.5; padding-top: calc(0.625rem + var(--inset-top)); padding-inline: max(1.25rem, var(--inset-left)) max(1.25rem, var(--inset-right));
+    background: linear-gradient(180deg, --alpha(var(--color-surface-800) / 96%), --alpha(var(--color-surface-900) / 94%));
     box-shadow: 0 6px 24px -8px rgb(0 0 0 / 0.8);
   }
   .topbar::after {
     content: ""; @apply absolute inset-x-0 bottom-0 h-px;
-    background: linear-gradient(90deg, transparent, var(--color-gold-600) 15%, var(--color-gold-200) 50%, var(--color-gold-600) 85%, transparent);
+    background: linear-gradient(90deg, transparent, var(--color-accent-600) 15%, var(--color-accent-200) 50%, var(--color-accent-600) 85%, transparent);
   }
   .brand {
     @apply font-display font-black text-[1.95rem] leading-none tracking-wide;
-    filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.7)) drop-shadow(0 0 14px rgb(224 189 98 / 0.25));
+    filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.7)) drop-shadow(0 0 14px --alpha(var(--color-accent-300) / 25%));
   }
-  .brand span { color: inherit; }
-  .app-version { @apply -ml-2.5 self-end pb-0.5 font-mono text-[0.7rem] text-mist-500; }
+  .app-version { @apply -ml-2.5 self-end pb-0.5 font-mono text-[0.7rem] text-ink-500; }
   .format-name {
-    @apply whitespace-nowrap rounded-full border border-gold-600 px-3.5 py-1 font-heading text-[0.85rem] font-bold uppercase tracking-[0.16em] text-gold-100;
-    background: linear-gradient(180deg, rgb(95 68 22 / 0.55), rgb(51 37 13 / 0.55));
-    box-shadow: inset 0 1px 0 rgb(255 240 200 / 0.15);
+    @apply whitespace-nowrap rounded-pill border border-accent-600 px-3.5 py-1 font-heading text-[0.85rem] font-bold uppercase tracking-[0.16em] text-accent-100;
+    background: linear-gradient(180deg, --alpha(var(--color-accent-700) / 55%), --alpha(var(--color-accent-800) / 55%));
+    box-shadow: inset 0 1px 0 --alpha(var(--color-sheen) / 15%);
   }
   .format-name:empty { display: none; }
   /* Narrow screens: the format badge gets shortened (…), the buttons always stay visible. */
   .format-name { @apply min-w-0 truncate; }
   .topbar .icon-btn { @apply shrink-0 whitespace-nowrap; }
-  .turn-info { @apply min-w-0 truncate font-heading font-bold text-mist-300; }
+  .turn-info { @apply min-w-0 truncate font-heading font-bold text-ink-300; }
   .turn-info:empty { display: none; }
-  .turn-info b { @apply text-gold-100; }
-  .turn-info .tt, .turn-panel .tt { @apply ml-2 font-heading font-black tabular-nums text-gold-300; }
-  .tt-combat { @apply ml-2 font-bold text-blood-400; }
+  .game-bar { @apply flex min-w-0 items-center whitespace-nowrap gap-3 font-heading font-bold text-ink-300 tabular-nums; }
+  .game-bar:empty { display: none; }
+  .game-match { @apply min-w-0 truncate; }
+  .game-clock { @apply whitespace-nowrap; }
+  .game-clock.low { @apply text-harm-400; }
+  .win-match { @apply font-heading font-bold text-accent-100 text-[clamp(1.1rem,2.6vw,2.4rem)]; }
+  .win-name .game-match { @apply font-heading text-ink-300 text-[clamp(1rem,2vw,1.8rem)]; }
+  .game-bar .ico { width: 1.25em; height: 1.25em; vertical-align: -0.25em; }
+  .turn-info b { @apply text-accent-100; }
+  .turn-info .tt { @apply ml-2 font-heading font-black tabular-nums text-accent-300; }
+  .tt-combat { @apply ml-2 font-bold text-harm-400; }
   [data-turn-timer].paused { @apply opacity-70; }
-  [data-turn-timer].low { color: #ffb24d !important; }
-  [data-turn-timer].over { color: var(--color-blood-400) !important; animation: blink 1s steps(2) infinite; }
-  .status { @apply flex-1 text-blood-300; }
+  [data-turn-timer].low { color: var(--color-warn) !important; }
+  [data-turn-timer].over { color: var(--color-harm-400) !important; animation: blink 1s steps(2) infinite; }
+  .status { @apply flex-1 text-harm-300; }
   .icon-btn { @apply px-3 py-1.5 text-[0.82rem]; }
   .reload-btn { @apply px-2.5 text-[1.05rem] leading-none; }
-  .reload-btn:focus { outline: 2px solid var(--color-gold-300); outline-offset: 2px; }
+  .reload-btn:focus { outline: 2px solid var(--color-accent-300); outline-offset: 2px; }
 
-  main { @apply flex min-h-0 flex-1; }
+  main { @apply flex min-h-0 flex-1; padding: 0 var(--inset-right) var(--inset-bottom) var(--inset-left); }
 
   /* ================================================================ lobby */
   .lobby { @apply grid flex-1 items-center gap-[4vw] px-[4vw] py-[4vh]; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
   .qr-card { @apply flex flex-col items-center gap-[3vh] text-center; }
   .qr {
     width: min(52vh, 38vw); height: min(52vh, 38vw);
-    background: var(--color-mist-50); background-clip: padding-box; padding: 1.2vmin;
-    filter: drop-shadow(0 0 40px rgb(224 189 98 / 0.22)) drop-shadow(0 18px 30px rgb(0 0 0 / 0.6));
+    background: var(--color-ink-50); background-clip: padding-box; padding: 1.2vmin;
+    filter: drop-shadow(0 0 40px --alpha(var(--color-accent-300) / 22%)) drop-shadow(0 18px 30px rgb(0 0 0 / 0.6));
   }
   .qr svg { @apply block size-full; }
   .qr-text h1 { @apply m-0 gilded text-[clamp(1.4rem,2.8vw,2.7rem)] leading-tight; }
-  .qr-text p { @apply my-2 text-[clamp(1rem,1.45vw,1.35rem)] text-mist-300; }
-  .qr-text .url { @apply font-mono text-gold-300; }
+  .qr-text p { @apply my-2 text-[clamp(1rem,1.45vw,1.35rem)] text-ink-300; }
+  .qr-text .url { @apply font-mono text-accent-300; }
   .local-url { @apply -mt-1 text-[0.9em] opacity-80; }
   .lobby-players h2 { @apply rune-heading m-0 mb-5 text-[clamp(1.2rem,2.1vw,1.9rem)]; }
-  .lobby-players h2 span { @apply font-sans font-normal normal-case tracking-normal text-mist-500; }
+  .lobby-players h2 span { @apply font-sans font-normal normal-case tracking-normal text-ink-500; }
   #lobbyList { @apply m-0 grid list-none grid-cols-2 gap-3 p-0; }
   #lobbyList li {
-    @apply plate flex min-h-[3.8rem] items-center gap-3.5 px-4 py-3 font-heading text-[clamp(1rem,1.55vw,1.5rem)] font-bold text-mist-50 animate-rise-in;
+    @apply plate flex min-h-[3.8rem] items-center gap-3.5 px-4 py-3 font-heading text-[clamp(1rem,1.55vw,1.5rem)] font-bold text-ink-50 animate-rise-in;
     border-left: 4px solid var(--c);
     background:
-      linear-gradient(90deg, color-mix(in oklab, var(--c) 38%, transparent), transparent 70%),
-      linear-gradient(180deg, var(--color-abyss-800), var(--color-abyss-850));
+      linear-gradient(90deg, color-mix(in oklab, var(--c) calc(38% * var(--tint)), transparent), transparent 70%),
+      linear-gradient(180deg, var(--color-surface-800), var(--color-surface-850));
   }
   #lobbyList li .av { width: 2.3em; height: 2.3em; }
   #lobbyList li .name { @apply flex-1 truncate; text-shadow: 0 2px 6px rgb(0 0 0 / 0.6); }
   #lobbyList li.empty {
-    @apply justify-center border border-dashed border-gold-700/60 bg-none font-sans text-[clamp(0.9rem,1.3vw,1.2rem)] font-normal italic text-mist-500 shadow-none;
-    animation: none; background: rgb(10 12 19 / 0.4);
+    @apply justify-center border border-dashed border-accent-700/60 bg-none font-sans text-[clamp(0.9rem,1.3vw,1.2rem)] font-normal italic text-ink-500 shadow-none;
+    animation: none; background: --alpha(var(--color-surface-900) / 40%);
   }
-  .lteam { @apply whitespace-nowrap rounded-full border border-gold-600 px-2 py-0.5 font-heading text-[0.6em] font-bold tracking-wider text-gold-200; background: rgb(51 37 13 / 0.7); }
-  #lobbyHint { @apply mt-6 text-center text-[clamp(1rem,1.4vw,1.35rem)] italic text-mist-500; }
-  #lobbyHint.restore { @apply font-bold not-italic text-gold-300; }
+  .lteam { @apply whitespace-nowrap rounded-pill border border-accent-600 px-2 py-0.5 font-heading text-[0.6em] font-bold tracking-wider text-accent-200; background: --alpha(var(--color-accent-800) / 70%); }
+  #lobbyHint { @apply mt-6 text-center text-[clamp(1rem,1.4vw,1.35rem)] italic text-ink-500; }
+  #lobbyHint.restore { @apply font-bold not-italic text-accent-300; }
 
   /* ================================================================ board */
   .board {
@@ -90,20 +109,32 @@
     grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
   }
   .tile {
-    @apply relative flex flex-col overflow-hidden text-mist-50 frame;
+    @apply relative flex flex-col overflow-hidden text-ink-50 frame;
     container-type: size;
     --life-fs: min(44cqh, 38cqw); /* the life number; the change badge makes room for it (resolved in the children, where cqh/cqw are the tile's) */
     border-width: clamp(16px, 2.6vmin, 36px);
     border-image-width: clamp(16px, 2.6vmin, 36px);
     padding: 0 0.4vmin;
     background:
-      radial-gradient(120% 80% at 50% 0%, color-mix(in oklab, var(--c) 78%, transparent), transparent 72%),
-      radial-gradient(90% 60% at 50% 100%, color-mix(in oklab, var(--c) 22%, transparent), transparent 80%),
-      linear-gradient(180deg, color-mix(in oklab, var(--c) 26%, var(--color-abyss-850)), var(--color-abyss-950));
+      radial-gradient(120% 80% at 50% 0%, color-mix(in oklab, var(--c) calc(78% * var(--tint)), transparent), transparent 72%),
+      radial-gradient(90% 60% at 50% 100%, color-mix(in oklab, var(--c) calc(22% * var(--tint)), transparent), transparent 80%),
+      linear-gradient(180deg, color-mix(in oklab, var(--c) calc(26% * var(--tint)), var(--color-surface-850)), var(--color-surface-950));
     background-clip: border-box; background-origin: border-box;
     transition: filter 0.6s;
   }
   .tile > * { @apply relative; }
+  /* the free cell with an odd number of players: facts about the running game */
+  .stat-tile { @apply plate flex min-w-0 flex-col justify-center gap-[3cqh] overflow-hidden text-ink-300; container-type: size; padding: 0 clamp(0.8rem, 2vmin, 2rem); }
+  .stat-tile h2 { @apply m-0 font-heading font-bold uppercase tracking-[0.12em] text-accent-300; font-size: clamp(0.8rem, min(5cqw, 7cqh), 2rem); }
+  .stat-tile dl { @apply m-0 flex flex-col gap-[2.5cqh]; }
+  .stat-tile dl > div { @apply flex min-w-0 items-baseline justify-between gap-[0.8em]; font-size: clamp(0.85rem, min(5cqw, 8.5cqh), 2.6rem); }
+  .stat-tile dt { @apply shrink-0 text-ink-500; }
+  .stat-tile dd { @apply m-0 flex min-w-0 items-baseline gap-[0.4em] font-heading font-bold text-ink-50; }
+  .stat-tile .st-who { @apply truncate; }
+  .stat-tile .st-n { @apply shrink-0 tabular-nums; }
+  .stat-tile .st-n.loss { @apply text-harm-300; }
+  .stat-tile .st-n.gain { @apply text-heal-300; }
+  .stat-tile .st-none { @apply font-sans font-normal text-ink-500; }
   /* wraps: when the pills do not fit beside the name they drop to a second row, the name always stays */
   .tile-head { @apply flex min-w-0 flex-wrap items-center gap-x-[0.7em] gap-y-[0.2em] pt-[0.35rem] pl-[0.35rem]; }
   .tile-name {
@@ -112,55 +143,58 @@
     text-shadow: 0 2px 8px rgb(0 0 0 / 0.8);
   }
   .badge {
-    @apply whitespace-nowrap rounded-full border border-gold-500 px-[0.7em] py-[0.2em] font-heading font-bold uppercase tracking-wider text-gold-100;
+    @apply whitespace-nowrap rounded-pill border border-accent-500 px-[0.7em] py-[0.2em] font-heading font-bold uppercase tracking-wider text-accent-100;
     font-size: clamp(0.65rem, 3.2cqmin, 1.2rem);
-    background: linear-gradient(180deg, rgb(95 68 22 / 0.9), rgb(33 24 8 / 0.9));
-    box-shadow: 0 0 12px rgb(224 189 98 / 0.3);
+    background: linear-gradient(180deg, --alpha(var(--color-accent-700) / 90%), --alpha(var(--color-accent-900) / 90%));
+    box-shadow: 0 0 12px --alpha(var(--color-accent-300) / 30%);
   }
-  .badge.turn { @apply border-gold-200 text-abyss-950; background: linear-gradient(180deg, var(--color-gold-100), var(--color-gold-400)); }
+  .badge.turn { @apply border-accent-200 text-surface-950; background: var(--bg-active); }
   .badge.turn [data-turn-timer] { @apply ml-[0.3em] tabular-nums; }
   .badge.turn [data-turn-timer]:empty { display: none; }
-  .badge.turn [data-turn-timer].low { color: #9a3d00 !important; }
-  .badge.turn [data-turn-timer].over { color: var(--color-blood-500) !important; }
+  .badge.turn [data-turn-timer].low { color: var(--color-warn-dark) !important; }
+  .badge.turn [data-turn-timer].over { color: var(--color-harm-500) !important; }
   .life {
-    @apply flex flex-1 items-center justify-center font-heading font-bold leading-none tabular-nums text-mist-50;
+    @apply flex flex-1 items-center justify-center font-heading font-bold leading-none tabular-nums text-ink-50;
     font-size: var(--fs, 18vmin);
     font-size: var(--life-fs);
     text-shadow:
-      0 0.02em 0 var(--color-gold-700),
+      0 0.02em 0 var(--color-accent-700),
       0 0.05em 0.08em rgb(0 0 0 / 0.9),
       0 0 0.35em color-mix(in oklab, var(--c) 75%, transparent);
   }
+  .life .goal { @apply self-end font-sans font-semibold whitespace-nowrap text-ink-300; font-size: 0.24em; margin-bottom: 0.18em; text-shadow: none; opacity: 0.8; }
   .tile.down .life { animation: hitdown 0.6s ease-out; }
   .tile.up .life { animation: hitup 0.6s ease-out; }
   .cmds { @apply flex flex-wrap gap-[0.5vmin] pb-[0.3rem]; }
   .cmd {
-    @apply hidden max-w-full items-center gap-[0.35em] rounded-md border border-gold-700/60 px-[0.55em] py-[0.2em] text-mist-100;
+    @apply hidden max-w-full items-center gap-[0.35em] rounded-md border border-accent-700/60 px-[0.55em] py-[0.2em] text-ink-100;
     /* readable from across the table; opponents without damage are left out */
     font-size: clamp(0.95rem, 5.2cqmin, 1.9rem);
-    background: rgb(5 6 10 / 0.55);
+    background: --alpha(var(--color-surface-950) / 55%);
   }
-  .cmd.has { @apply flex border-gold-500; background: rgb(5 6 10 / 0.75); }
-  .cmd.poison { @apply border-verdant-600; }
-  .cmd.poison .cmd-name { @apply text-verdant-300; }
+  .cmd.has { @apply flex border-accent-500; background: --alpha(var(--color-surface-950) / 75%); }
+  .cmd.poison { @apply border-poison-600; }
+  .cmd.poison .cmd-name { @apply text-poison-300; }
   /* a status pill like .badge, but larger: it must be seen from across the room */
   .tile-mk { @apply inline-flex shrink-0 items-center gap-[0.3em]; font-size: clamp(0.85rem, 5.2cqmin, 1.8rem); }
   /* narrow tile: the marker shows its icon only; the label stays for screen readers (visually hidden, plus title and aria-label) */
   @container (max-width: 36rem) { .tile-mk .mk-l { @apply absolute size-px overflow-hidden whitespace-nowrap; clip-path: inset(50%); } .tile-mk { padding-inline: 0.45em; } }
-  .mini.mk.on { @apply border-gold-300 text-gold-50; background: rgb(51 37 13 / 0.6); }
   /* beside the life number (right edge, vertically centred), never on top of it; absolute, so nothing shifts */
-  .tile-chg { @apply absolute right-0 z-10 whitespace-nowrap rounded-full border border-gold-300 px-[0.7em] py-[0.15em] font-heading font-bold tabular-nums text-gold-50; top: 50%; transform: translateY(-50%); font-size: clamp(1rem, 6cqmin, 2.2rem); background: rgb(5 6 10 / 0.8);
+  .tile-chg { @apply absolute right-0 z-10 whitespace-nowrap rounded-pill border border-accent-300 px-[0.7em] py-[0.15em] font-heading font-bold tabular-nums text-accent-50; top: 50%; transform: translateY(-50%); font-size: clamp(1rem, 6cqmin, 2.2rem); background: --alpha(var(--color-surface-950) / 80%);
     /* only the room right of the digits (--ld = their count, set per tile); a long label is cut with an ellipsis */
     max-width: max(3em, calc(50cqw - var(--ld, 2) * 0.33 * var(--life-fs) - 0.6vmin)); display: flex; flex-wrap: wrap; align-items: center; overflow: hidden; line-height: 1.25; max-height: calc(1.25em + 0.3em + 2px); }
   /* the name is cut to at least ~3 letters; if even that does not fit it wraps into the hidden second row, leaving "+1 ⚔" */
   /* made by the console: lead, name and the GM mark stack in one column, so the mark is never cut off */
   .tile-chg.by-gm { @apply flex-col flex-nowrap items-stretch rounded-2xl text-center; max-height: none; max-width: max(4.4em, calc(50cqw - var(--ld, 2) * 0.33 * var(--life-fs) - 0.6vmin)); }
+  .tile-chg .chg-l { flex: none; } /* number and sign stay together */
   .tile-chg .chg-gm { @apply whitespace-pre; flex: none; }
   /* open direct attack: avatar and damage big, the rest small below; nothing here is a name, so nothing is cut */
-  .tile-chg.tile-atk { @apply flex-col flex-nowrap items-center gap-[0.15em] rounded-2xl py-[0.3em]; border-color: var(--color-blood-300); max-height: none; line-height: 1.1; font-size: clamp(1rem, 7.5cqmin, 2.6rem); }
+  .tile-chg.tile-atk { @apply flex-col flex-nowrap items-center gap-[0.15em] rounded-2xl py-[0.3em]; border-color: var(--color-harm-300); max-height: none; line-height: 1.1; font-size: clamp(1rem, 7.5cqmin, 2.6rem); }
+  /* signs of the look beside words and numbers */
+  :is(.tile-mk, .cmd, .chg-l, .badge, .tt-combat) > .ico, .cmd-name > .ico, .atk-i > .ico { width: 1.25em; height: 1.25em; vertical-align: -0.25em; }
   .atk-top { @apply flex items-center gap-[0.3em]; }
-  .atk-av { @apply size-[1.5em] shrink-0; box-shadow: 0 0 0 2px var(--color-gold-400); }
-  .atk-v { @apply text-[1.6em] leading-none text-blood-300; }
+  .atk-av { @apply size-[1.5em] shrink-0; box-shadow: 0 0 0 2px var(--color-accent-400); }
+  .atk-v { @apply text-[1.6em] leading-none text-harm-300; }
   .atk-sub { @apply flex flex-wrap justify-center gap-x-[0.6em] text-[0.8em]; }
   .atk-s { display: none; }
   @container (max-width: 36rem) {
@@ -169,56 +203,42 @@
     .atk-w { display: none; }
     .atk-s { display: inline; }
   }
-  .adm-atk-hint { @apply mt-0 mb-1; }
-  .adm-atks { @apply flex flex-col; }
-  .adm-atk-row { @apply grid items-center gap-x-6 gap-y-1 border-t border-gold-800/60 py-3; grid-template-columns: minmax(0, 1fr) auto; }
-  .adm-atk-row:first-child { @apply border-t-0; }
-  .adm-atk-row:last-child { @apply pb-0; }
-  .adm-atk-row > * { grid-column: 1; }
-  .adm-atk-row p { @apply m-0; }
-  .adm-atk-who { @apply flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5; }
-  .adm-atk-p { @apply flex min-w-0 items-center gap-2 font-heading text-mist-100; }
-  .adm-atk-p b { @apply min-w-0 border-b-2; border-color: var(--c); overflow-wrap: anywhere; }
-  .adm-atk-to { @apply shrink-0 whitespace-nowrap text-gold-300; }
-  .adm-atk-dmg { @apply mt-1!; }
-  .adm-atk-dmg b { @apply mr-0.5 font-heading text-[1.5rem] leading-none text-blood-300; }
-  .adm-atk-res { @apply text-mist-100 tabular-nums; }
-  .adm-atk-ask { @apply font-bold text-gold-200; }
-  .adm-atk-row > .adm-atk-btns { @apply grid grid-cols-2 gap-2; grid-column: 2; grid-row: 1 / span 4; }
-  .adm-atk-btns .btn { @apply min-h-11 whitespace-nowrap; }
   .tile-chg .chg-n { @apply overflow-hidden text-ellipsis whitespace-pre; min-width: 3.4em; flex: 0 1 auto; }
-  .tile-tax { @apply whitespace-nowrap rounded-full border border-gold-700/70 px-2 py-0.5 font-heading font-bold tabular-nums text-gold-200; font-size: clamp(0.7rem, 3.4cqmin, 1.2rem); background: rgb(5 6 10 / 0.55); }
-  .cmd.lethal { @apply border-blood-300; background: linear-gradient(180deg, var(--color-blood-500), var(--color-blood-700)); }
+  .tile-tax .ico { width: 1.1em; height: 1.1em; vertical-align: -0.18em; }
+  @container (max-width: 36rem) { .tile-tax .tax-l { @apply sr-only; } }
+  .tile-tax { @apply whitespace-nowrap rounded-pill border border-accent-700/70 px-2 py-0.5 font-heading font-bold tabular-nums text-accent-200; font-size: clamp(0.7rem, 3.4cqmin, 1.2rem); background: --alpha(var(--color-surface-950) / 55%); }
+  .cmd.lethal { @apply border-harm-300; background: linear-gradient(180deg, var(--color-harm-500), var(--color-harm-700)); }
   .cmd .cmd-name { @apply max-w-[7em] truncate; }
-  .cmd b { @apply font-heading tabular-nums text-gold-100; }
-  .cmd .cmd-sep { @apply -mx-[0.15em] not-italic text-gold-500; }
-  .cmd b.lethal-v { @apply text-blood-300; }
-  .cmd.lethal b.lethal-v { @apply text-mist-50; }
-  .dot { @apply size-[0.8em] shrink-0 rounded-full; box-shadow: 0 0 0 1.5px var(--color-gold-300), 0 0 6px rgb(0 0 0 / 0.6); }
+  .cmd b { @apply font-heading tabular-nums text-accent-100; }
+  .cmd .cmd-sep { @apply -mx-[0.15em] not-italic text-accent-500; }
+  .cmd b.lethal-v { @apply text-harm-300; }
+  .cmd.lethal b.lethal-v { @apply text-ink-50; }
+  .dot { @apply size-[0.8em] shrink-0 rounded-full; box-shadow: 0 0 0 1.5px var(--color-accent-300), 0 0 6px rgb(0 0 0 / 0.6); }
   /* out: the tile turns to grey stone, the label stays blood red */
-  .tile.dead::before { content: ""; @apply pointer-events-none absolute inset-0; background: rgb(5 6 10 / 0.55); backdrop-filter: grayscale(1); }
+  .tile.dead { --c: var(--color-surface-500) !important; } /* also under the frame, where the veil does not reach */
+  .tile.dead::before { content: ""; @apply pointer-events-none absolute inset-0; background: --alpha(var(--color-surface-950) / 55%); backdrop-filter: grayscale(1); }
   .tile.dead > :not(.dead-label) { filter: grayscale(1) brightness(0.6); }
   .dead-label {
-    position: absolute !important; @apply inset-0 flex items-center justify-center font-heading font-black uppercase tracking-[0.14em] text-blood-300;
+    position: absolute !important; @apply inset-0 flex items-center justify-center font-heading font-black uppercase tracking-[0.14em] text-harm-300;
     font-size: clamp(1.2rem, 9.5cqmin, 4rem);
     transform: rotate(-10deg);
-    text-shadow: 0 0 2px #000, 0 2px 14px #000, 0 0 30px rgb(179 38 30 / 0.8);
+    text-shadow: 0 0 2px #000, 0 2px 14px #000, 0 0 30px --alpha(var(--color-harm-500) / 80%);
   }
   .tile.won { filter: none; }
   .tile.won::after, .tile.active::after { content: ""; @apply pointer-events-none absolute inset-0 rounded-[3px]; }
-  .tile.won::after { box-shadow: inset 0 0 0 0.45vmin var(--color-gold-300), inset 0 0 5vmin rgb(224 189 98 / 0.55); }
-  .tile.active::after { box-shadow: inset 0 0 0 0.4vmin var(--color-gold-200), inset 0 0 4vmin rgb(247 232 189 / 0.45); animation: activeglow 2.2s ease-in-out infinite; }
+  .tile.won::after { box-shadow: inset 0 0 0 0.45vmin var(--color-accent-300), inset 0 0 5vmin --alpha(var(--color-accent-300) / 55%); }
+  .tile.active::after { box-shadow: inset 0 0 0 0.4vmin var(--color-accent-200), inset 0 0 4vmin --alpha(var(--color-accent-100) / 45%); animation: activeglow 2.2s ease-in-out infinite; }
 
   /* teams (grouped board) */
   .side { @apply flex min-h-0 min-w-0 flex-col gap-[0.6vmin]; }
   .side.team {
-    @apply rounded-[1.4vmin] border border-gold-700 p-[0.8vmin];
-    background: linear-gradient(180deg, rgb(95 68 22 / 0.18), rgb(10 12 19 / 0.35));
+    @apply rounded-[1.4vmin] border border-accent-700 p-[0.8vmin];
+    background: linear-gradient(180deg, --alpha(var(--color-accent-700) / 18%), --alpha(var(--color-surface-900) / 35%));
     box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.5), inset 0 0 30px rgb(0 0 0 / 0.4);
   }
-  .side-label { @apply px-[0.6vmin] font-heading font-bold uppercase tracking-[0.12em] leading-tight text-gold-300 text-[clamp(0.9rem,2.6vmin,2rem)]; text-shadow: 0 0 14px rgb(224 189 98 / 0.4); }
-  .side.out .side-label { @apply text-mist-700; text-shadow: none; }
-  .side.won { @apply border-gold-300; box-shadow: 0 0 40px rgb(224 189 98 / 0.45), inset 0 0 30px rgb(224 189 98 / 0.15); }
+  .side-label { @apply px-[0.6vmin] font-heading font-bold uppercase tracking-[0.12em] leading-tight text-accent-300 text-[clamp(0.9rem,2.6vmin,2rem)]; text-shadow: 0 0 14px --alpha(var(--color-accent-300) / 40%); }
+  .side.out .side-label { @apply text-ink-700; text-shadow: none; }
+  .side.won { @apply border-accent-300; box-shadow: 0 0 40px --alpha(var(--color-accent-300) / 45%), inset 0 0 30px --alpha(var(--color-accent-300) / 15%); }
   .side-tiles {
     @apply grid min-h-0 flex-1 gap-[1.2vmin];
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
@@ -228,39 +248,39 @@
   /* ================================================================ winner / start player */
   .winner {
     @apply pointer-events-none fixed inset-0 z-40 flex items-center justify-center;
-    background: radial-gradient(ellipse at center, rgb(5 6 10 / 0.88) 0%, rgb(5 6 10 / 0.55) 75%);
+    background: radial-gradient(ellipse at center, --alpha(var(--color-surface-950) / 88%) 0%, --alpha(var(--color-surface-950) / 55%) 75%);
   }
   .win-inner, .draw-inner { @apply text-center; }
   .win-label {
     @apply mb-[3vh] font-display font-black gilded text-[clamp(2.2rem,7.5vw,7rem)] leading-none;
-    filter: drop-shadow(0 0 30px rgb(224 189 98 / 0.55)) drop-shadow(0 6px 10px rgb(0 0 0 / 0.8));
+    filter: drop-shadow(0 0 30px --alpha(var(--color-accent-300) / 55%)) drop-shadow(0 6px 10px rgb(0 0 0 / 0.8));
   }
-  .win-label::before, .win-label::after { content: "❖"; @apply mx-[0.4em] align-middle text-[0.35em]; }
+  .win-label::before, .win-label::after { content: var(--ornament); @apply mx-[0.4em] align-middle text-[0.35em]; }
   .win-name { @apply flex flex-col items-center gap-[2vh]; }
-  .win-team { @apply font-heading font-black uppercase tracking-[0.1em] text-mist-50 text-[clamp(2rem,6vw,5.5rem)]; text-shadow: 0 0 30px rgb(224 189 98 / 0.4); }
+  .win-team { @apply font-heading font-black uppercase tracking-[0.1em] text-ink-50 text-[clamp(2rem,6vw,5.5rem)]; text-shadow: 0 0 30px --alpha(var(--color-accent-300) / 40%); }
   .win-members { @apply flex flex-wrap justify-center gap-[1.5vw]; }
   .win-chip, .draw-name {
-    @apply inline-flex max-w-[90vw] items-center gap-[0.4em] font-heading font-black text-mist-50 frame;
+    @apply inline-flex max-w-[90vw] items-center gap-[0.4em] font-heading font-black text-ink-50 frame;
     overflow-wrap: anywhere;
     padding: 0.15em 0.7em;
     background:
-      radial-gradient(120% 120% at 50% 0%, color-mix(in oklab, var(--c, #555) 70%, transparent), transparent 75%),
-      linear-gradient(180deg, color-mix(in oklab, var(--c, #555) 35%, var(--color-abyss-850)), var(--color-abyss-950));
+      radial-gradient(120% 120% at 50% 0%, color-mix(in oklab, var(--c, #555) calc(70% * var(--tint)), transparent), transparent 75%),
+      linear-gradient(180deg, color-mix(in oklab, var(--c, #555) calc(35% * var(--tint)), var(--color-surface-850)), var(--color-surface-950));
     background-clip: border-box; background-origin: border-box;
     text-shadow: 0 3px 12px rgb(0 0 0 / 0.8);
-    filter: drop-shadow(0 0 40px rgb(224 189 98 / 0.45));
+    filter: drop-shadow(0 0 40px --alpha(var(--color-accent-300) / 45%));
   }
   .win-chip { font-size: clamp(1.8rem, 5vw, 5rem); }
   .win-members .win-chip { font-size: clamp(1.3rem, 3.4vw, 3.2rem); }
-  .win-av { @apply size-[1.3em] shrink-0 overflow-hidden rounded-full; box-shadow: 0 0 0 2px var(--color-abyss-950), 0 0 0 4px var(--color-gold-300); }
+  .win-av { @apply size-[1.3em] shrink-0 overflow-hidden rounded-full; box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 4px var(--color-accent-300); }
   .win-av svg { @apply block size-full; }
   /* Recap: the winner moves to the top, the course of the game takes the rest. */
   .recap { @apply hidden; }
   .winner.has-recap {
     background:
-      radial-gradient(70% 45% at 50% 0%, rgb(176 131 44 / 0.34), transparent 75%),
-      radial-gradient(50% 60% at 100% 100%, rgb(122 98 224 / 0.14), transparent 70%),
-      var(--color-abyss-950);
+      radial-gradient(70% 45% at 50% 0%, --alpha(var(--color-accent-500) / 34%), transparent 75%),
+      radial-gradient(50% 60% at 100% 100%, --alpha(var(--color-magic-500) / 14%), transparent 70%),
+      var(--color-surface-950);
   }
   .has-recap .win-inner { @apply flex h-full w-full flex-col items-center px-[2.5vw] py-[2.5vh]; }
   .has-recap .win-label { @apply mb-[1.2vh] text-[clamp(1.4rem,5.5vh,4rem)]; }
@@ -268,11 +288,11 @@
   .has-recap .win-members .win-chip { font-size: clamp(0.95rem, 3.2vh, 2.2rem); }
   .has-recap .win-team { font-size: clamp(1rem, 3vh, 2.2rem); }
   .has-recap .win-name { @apply gap-[0.8vh]; }
-  .has-recap .recap { @apply mt-[2.5vh] flex min-h-0 w-full flex-1 gap-[1.2vw] text-left text-mist-100; font-size: clamp(0.8rem, 2.2vh, 1.7rem); }
+  .has-recap .recap { @apply mt-[2.5vh] flex min-h-0 w-full flex-1 gap-[1.2vw] text-left text-ink-100; font-size: clamp(0.8rem, 2.2vh, 1.7rem); }
 
   .rec-card { @apply flex min-h-0 min-w-0 flex-col p-[1em] plate; }
-  .rec-card h3 { @apply mb-[0.7em] uppercase leading-none tracking-[0.12em] text-gold-300 text-[0.72em]; }
-  .rec-av { @apply inline-block size-[2em] shrink-0 overflow-hidden rounded-full bg-abyss-950; box-shadow: 0 0 0 0.14em color-mix(in oklab, var(--c) 60%, white); }
+  .rec-card h3 { @apply mb-[0.7em] uppercase leading-none tracking-[0.12em] text-accent-300 text-[0.72em]; }
+  .rec-av { @apply inline-block size-[2em] shrink-0 overflow-hidden rounded-full bg-surface-950; box-shadow: 0 0 0 0.14em color-mix(in oklab, var(--c) 60%, white); }
   .rec-av svg { @apply block size-full; }
 
   /* life totals: axis labels sit in the padding around the plot */
@@ -282,39 +302,39 @@
   .rec-plot svg { @apply absolute inset-0 block size-full; }
   .rec-plot > svg { @apply overflow-visible; }
   .rec-mark svg { @apply static; }
-  .rec-grid { fill: none; stroke: rgb(255 240 200 / 0.1); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .rec-grid { fill: none; stroke: --alpha(var(--color-sheen) / 10%); stroke-width: 1; vector-effect: non-scaling-stroke; }
   .rec-line { fill: none; stroke: color-mix(in oklab, var(--c) 60%, white); stroke-width: 0.16em; stroke-linejoin: round; opacity: 0.8; vector-effect: non-scaling-stroke; }
   .rec-line.won { stroke-width: 0.3em; opacity: 1; }
   .rec-area { fill: color-mix(in oklab, var(--c) 60%, white); opacity: 0.12; }
-  .rec-y, .rec-t { @apply absolute whitespace-nowrap leading-none tabular-nums text-mist-300 text-[0.8em]; }
+  .rec-y, .rec-t { @apply absolute whitespace-nowrap leading-none tabular-nums text-ink-300 text-[0.8em]; }
   .rec-y { @apply right-full mr-[0.8em] -translate-y-1/2; }
   .rec-t { @apply top-full mt-[2em] -translate-x-1/2; }
   .rec-dot { @apply absolute size-[0.6em] -translate-x-1/2 -translate-y-1/2 rounded-full; background: color-mix(in oklab, var(--c) 60%, white); }
   .rec-mark { @apply absolute flex -translate-x-1/2 -translate-y-1/2; }
   .rec-mark .rec-av + .rec-av { @apply -ml-[0.6em]; }
   .rec-mark.won { @apply z-10 text-[1.35em]; }
-  .rec-mark.won .rec-av { box-shadow: 0 0 0 0.12em var(--color-gold-300), 0 0 1em rgb(224 189 98 / 0.6); }
+  .rec-mark.won .rec-av { box-shadow: 0 0 0 0.12em var(--color-accent-300), 0 0 1em --alpha(var(--color-accent-300) / 60%); }
 
   .rec-side { @apply flex min-h-0 w-[36%] shrink-0 flex-col gap-[1.2vw]; }
   .rec-stats { @apply flex shrink-0 gap-[1.2vw]; }
   .rec-stats .rec-card { @apply flex-1; }
-  .rec-big { @apply whitespace-nowrap font-heading font-black leading-none text-mist-50 text-[1.9em]; }
+  .rec-big { @apply whitespace-nowrap font-heading font-black leading-none text-ink-50 text-[1.9em]; }
   .rec-hit > div { @apply flex flex-wrap items-center justify-between gap-[0.6em]; }
-  .rec-hit .rec-big { @apply text-blood-300; }
+  .rec-hit .rec-big { @apply text-harm-300; }
   .rec-duel { @apply flex items-center gap-[0.45em]; }
-  .rec-duel i { @apply not-italic text-mist-300; }
+  .rec-duel i { @apply not-italic text-ink-300; }
 
   .rec-ranks { @apply flex-1; }
   .rec-ranks ol { @apply flex min-h-0 flex-1 flex-col; }
   .rec-ranks li { @apply flex min-h-0 flex-1 items-center gap-[0.8em] px-[0.5em]; max-height: 5.6em; }
-  .rec-ranks li + li { border-top: 1px solid rgb(255 240 200 / 0.08); }
-  .rec-ranks li.won { @apply rounded-rune; background: linear-gradient(90deg, rgb(224 189 98 / 0.22), transparent); }
-  .rec-place { @apply w-[1.2em] shrink-0 text-center font-heading font-black text-mist-300 text-[1.2em]; }
-  .won .rec-place { @apply text-gold-300; }
+  .rec-ranks li + li { border-top: 1px solid --alpha(var(--color-sheen) / 8%); }
+  .rec-ranks li.won { @apply rounded-rune; background: linear-gradient(90deg, --alpha(var(--color-accent-300) / 22%), transparent); }
+  .rec-place { @apply w-[1.2em] shrink-0 text-center font-heading font-black text-ink-300 text-[1.2em]; }
+  .won .rec-place { @apply text-accent-300; }
   .rec-who { @apply min-w-0 flex-1 leading-tight; }
-  .rec-who b { @apply block truncate text-mist-50 text-[1.05em]; }
-  .rec-who small { @apply block truncate text-mist-300 text-[0.82em]; }
-  .rec-time { @apply shrink-0 tabular-nums text-mist-300 text-[0.9em]; }
+  .rec-who b { @apply block truncate text-ink-50 text-[1.05em]; }
+  .rec-who small { @apply block truncate text-ink-300 text-[0.82em]; }
+  .rec-time { @apply shrink-0 tabular-nums text-ink-300 text-[0.9em]; }
   @media (max-aspect-ratio: 1/1) {
     .has-recap .recap { @apply flex-col; font-size: clamp(0.7rem, 1.6vh, 1.5rem); }
     .has-recap .win-chip { font-size: clamp(1rem, 5vw, 3rem); }
@@ -329,236 +349,28 @@
   @keyframes rec-show { from { opacity: 0; } }
   .winner.pop .win-inner { animation: winner 0.9s ease-out; }
 
-  .draw { @apply fixed inset-0 z-50 flex items-center justify-center; background: radial-gradient(ellipse at center, rgb(10 12 19 / 0.92), rgb(5 6 10 / 0.97)); }
-  .draw-label { @apply mb-[3vh] font-heading font-bold uppercase tracking-[0.2em] text-mist-300 text-[clamp(1.3rem,3.5vw,3.2rem)]; }
+  .draw { @apply fixed inset-0 z-50 flex items-center justify-center; background: radial-gradient(ellipse at center, --alpha(var(--color-surface-900) / 92%), --alpha(var(--color-surface-950) / 97%)); }
+  .draw-label { @apply mb-[3vh] font-heading font-bold uppercase tracking-[0.2em] text-ink-300 text-[clamp(1.3rem,3.5vw,3.2rem)]; }
+  .draw-name .win-av { @apply size-[1.6em]; }
+  .draw-text { @apply min-w-0; overflow-wrap: anywhere; }
   .draw-name { @apply min-w-[40vw] justify-center text-[clamp(2rem,5.5vw,6rem)]; transition: transform 0.15s; }
-  .draw.done .draw-name { animation: winner 0.8s ease-out; filter: drop-shadow(0 0 60px rgb(224 189 98 / 0.7)); }
+  .draw.done .draw-name { animation: winner 0.8s ease-out; filter: drop-shadow(0 0 60px --alpha(var(--color-accent-300) / 70%)); }
   .draw.done .draw-label { @apply gilded; }
-  .roll-ov { z-index: 49; }
-  .roll-result { @apply font-heading font-bold text-mist-50 tabular-nums text-[clamp(5rem,22vw,22rem)] leading-none; transition: transform 0.15s; }
-  .roll-ov.done .roll-result { animation: winner 0.8s ease-out; @apply gilded; filter: drop-shadow(0 0 60px rgb(224 189 98 / 0.7)); }
-  .roll-by { @apply mb-0 mt-[3vh]; }
-
-  /* ================================================================ console (modal on / and /dash, page on /admin) */
-  .modal { @apply fixed inset-0 z-[100] flex items-start justify-center overflow-auto px-[2vw] py-[4vh]; background: rgb(3 4 7 / 0.72); backdrop-filter: blur(3px); }
-  .modal-box {
-    @apply relative w-[min(1000px,100%)] p-6 frame;
-    border-width: 18px; border-image-width: 18px;
-    background: linear-gradient(180deg, var(--color-abyss-800), var(--color-abyss-900));
-    background-clip: border-box; background-origin: border-box;
-    box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.9);
-  }
-  .modal-box h2 { @apply m-0 gilded text-[1.7rem]; }
-  .modal-box h3 { @apply mt-7 mb-3 flex items-center gap-3 font-heading text-[0.95rem] font-bold uppercase tracking-[0.14em] text-gold-300; }
-  .modal-box h3::after { content: ""; @apply h-px flex-1; background: linear-gradient(90deg, var(--color-gold-600), transparent); }
-  .close { @apply absolute top-2 right-3 cursor-pointer border-0 bg-transparent text-2xl text-gold-400 hover:text-gold-100; }
-  #pinView h2 { @apply mb-4; }
-  .pin-setup { @apply max-w-xl; }
-  .pin-setup p { @apply my-3 leading-snug text-mist-300; }
-  .pin-setup code { @apply rounded bg-abyss-900 px-1.5 py-0.5 font-mono text-[0.9em] text-gold-200; }
-  .setup-form { @apply my-4 flex flex-col gap-3; }
-  .setup-form .btn { @apply self-start; }
-  #pinForm { @apply flex gap-2.5; }
-
-  .adm-head { @apply flex flex-wrap items-center gap-x-4 gap-y-2 pr-10; }
-  .adm-game, .adm-wide { @apply mt-4; }
-  /* Full-width cards: the fields share two columns when there is room. */
-  .adm-wide .adm-fields { @apply grid items-center gap-x-8; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); }
-  .adm-wide .adm-fields > .hint { grid-column: 1 / -1; }
-  .adm-wide .pin-change { @apply max-w-lg; }
-  .adm-foot { @apply mt-6 flex flex-col items-start gap-5; }
-  .adm-about { @apply self-center text-[0.8rem] text-mist-500 underline underline-offset-2 hover:text-gold-300; }
-  .adm-card, .ci-card, .turn-panel { @apply plate px-4 pt-3.5 pb-4 text-mist-300; }
-  .modal-box .adm-card h3, .ci-card h3 { @apply mt-0 mb-3; }
-  .admin-actions { @apply flex flex-wrap items-center gap-2.5; }
-  .adm-dice { @apply flex w-full flex-wrap items-center gap-2; }
-  .adm-dice .dice-row { @apply flex gap-2; }
-  .adm-dice .dice-btn { @apply rounded-full border border-gold-700 px-3 py-1.5 font-heading text-[0.9rem] text-gold-100; background: rgb(5 6 10 / 0.55); }
-  .adm-reset { @apply mt-1.5 flex w-full flex-wrap items-center gap-2.5 border-t border-gold-800/60 pt-3.5; }
-  .adm-fields { @apply flex flex-col gap-3; }
-  /* Label and control side by side; with too little room the control drops below the label. */
-  .adm-field { @apply flex flex-wrap items-center gap-x-3 gap-y-1.5; }
-  .adm-field > span { @apply shrink-0 basis-[9.5rem] font-heading text-[0.85rem] font-bold tracking-wide text-mist-300; }
-  .adm-field > :not(span) { @apply min-w-0 grow basis-[11rem]; }
-  .adm-field > input[type=number] { @apply grow-0 basis-auto; }
-  .adm-field input[type=number] { @apply w-24; }
-  .pin-change { @apply mt-5 flex flex-col gap-3 border-t border-abyss-600 pt-4; }
-  .pin-change h4 { @apply text-sm font-semibold uppercase tracking-wide text-mist-400; }
-  .pin-change .btn { @apply self-start; }
-  .mdns-input { @apply flex min-w-0 items-center gap-1; }
-  .mdns-input input { @apply min-w-0 flex-1; }
-  .mdns-input span { @apply font-mono text-[0.85rem] text-mist-500; }
-  .check { @apply flex cursor-pointer items-center gap-3; }
-  .log-view { @apply mt-4 text-[0.85rem]; }
-  .log-view summary { @apply cursor-pointer font-heading font-bold text-gold-300; }
-  .log-bar { @apply my-2 flex items-center gap-3; }
-  .log-file { @apply min-w-0 flex-1 truncate font-mono text-[0.75rem] text-mist-500; }
-  .log-text {
-    @apply m-0 max-h-[50vh] overflow-auto rounded-lg border border-gold-800 p-3 font-mono text-[0.72rem] leading-snug whitespace-pre text-mist-300;
-    background: rgb(3 4 7 / 0.8);
-  }
-  .adm-danger {
-    @apply mt-9 flex flex-wrap items-center justify-between gap-4 rounded-rune border border-blood-500/60 px-4 py-3.5;
-    background: linear-gradient(180deg, rgb(110 20 16 / 0.25), rgb(42 10 9 / 0.45));
-  }
-  .modal-box .adm-danger h3 { @apply m-0 mb-1 text-blood-300; }
-  .modal-box .adm-danger h3::after { display: none; }
-  .adm-danger p { @apply m-0 text-mist-500; }
-  #adminError:empty { display: none; }
-
-  /* player rows */
-  .admin-players { @apply flex flex-col gap-2.5; }
-  .ap {
-    @apply plate px-3 py-2.5;
-    border-left: 5px solid var(--c);
-    background: linear-gradient(90deg, color-mix(in oklab, var(--c) 18%, transparent), transparent 45%), linear-gradient(180deg, var(--color-abyss-800), var(--color-abyss-850));
-  }
-  /* fields wrap freely on the left; the remove button keeps its own column on the right */
-  .ap-main { @apply grid items-start gap-2.5; grid-template-columns: minmax(0, 1fr) auto; }
-  .ap-fields { @apply flex min-w-0 flex-col gap-2.5; }
-  .ap-who, .ap-play { @apply flex min-w-0 flex-wrap items-center gap-2; }
-  .ap-who input[type=text] { @apply min-w-28 flex-[1_1_9rem] font-heading font-bold; }
-  .ap-who select { @apply max-w-full min-w-0 flex-[0_1_auto]; }
-  .ap-av { @apply size-9; }
-  .ap-life { @apply flex items-center gap-1; }
-  .ap-life input { @apply w-[4.5rem] text-center font-heading font-bold text-gold-100; }
-  .ap-cmd { @apply flex flex-wrap gap-x-5 gap-y-2 px-1 pt-3 pb-1; }
-  .cmd-edit { @apply flex items-center gap-2; }
-  .cmd-edit b { @apply min-w-[1.6em] text-center font-heading text-gold-100; }
-  .cmd-from { @apply text-mist-500; }
-  .cmd-edit b small { @apply mr-0.5 font-sans text-[0.7em] text-gold-400; }
-  .cmd-gap { @apply w-1.5; }
-  .partner-check { @apply w-full text-mist-300; }
-
-  .mini {
-    @apply inline-flex min-w-9 cursor-pointer items-center justify-center rounded-md px-2.5 py-1.5 font-heading text-[0.85rem] font-bold text-gold-100 transition;
-    border: 1px solid var(--color-gold-700);
-    background: linear-gradient(180deg, var(--color-abyss-600), var(--color-abyss-700));
-    box-shadow: inset 0 1px 0 rgb(255 240 200 / 0.1);
-  }
-  .mini:hover { @apply border-gold-500 text-gold-50; }
-  .mini.danger { @apply border-blood-500 text-blood-300; background: linear-gradient(180deg, rgb(110 20 16 / 0.8), rgb(42 10 9 / 0.9)); }
-  .mini.danger:hover { @apply text-mist-50; }
-  .mini.wide { @apply px-3.5; }
-  .mini.reconnect { @apply border-gold-600 text-gold-300; background: rgb(51 37 13 / 0.6); }
-  .mini.reconnect.off { @apply border-gold-300 text-abyss-950; background: linear-gradient(180deg, var(--color-gold-100), var(--color-gold-400)); }
-
-  /* console info cards (only /admin) */
-  .ci-card p { @apply my-1; }
-  body.mode-admin .ci-wrap { @apply mb-3 block; }
-  .ci-wrap > summary { @apply cursor-pointer pr-10 pb-2.5 text-mist-300; }
-  .ci-sum { @apply font-heading font-bold tracking-wide text-gold-300; }
-  .ci-sum-status { @apply ml-2 text-[0.95rem]; }
-  .ci-wrap[open] .ci-sum-status { display: none; }
-  .ap-edit { display: none; }
-  .ci-join { @apply flex items-center gap-4; }
-  .small-qr { @apply size-[110px] shrink-0 rounded-md p-1.5; background: var(--color-mist-50); box-shadow: 0 0 0 1px var(--color-gold-500), 0 0 18px rgb(224 189 98 / 0.2); }
-  .dash-url { @apply font-mono text-[1.1rem] font-bold break-words text-gold-300; }
-  .url a, .dash-url a { color: inherit; @apply underline decoration-gold-700 underline-offset-4; }
-  .url a:hover, .dash-url a:hover { @apply decoration-gold-300; }
-  .dash-status.ok { @apply text-verdant-300; }
-  .dash-status.warn { color: #ffb24d; }
-  body.mode-admin .ci-help { @apply mb-3 block px-1 text-[0.85rem] text-mist-300; }
-  .ci-help summary { @apply cursor-pointer text-gold-300; }
-  .ci-help p { @apply mt-1.5 leading-relaxed; }
-  .ci-help code { @apply rounded bg-black/40 px-1 font-mono text-[0.8rem] text-mist-100; }
-  .ci-card .url, .claim-box .url { @apply font-mono text-[0.85rem] break-all text-mist-500; }
-
-  /* reconnect QR */
-  #claimModal { @apply z-[110] items-center; }
-  .claim-box { @apply w-[min(560px,100%)] text-center; }
-  .claim-box h2 { @apply pr-8 break-words; }
-  .claim-qr { @apply mx-auto mt-4 mb-4 w-[min(360px,70vw,55vh)] rounded-md p-3; background: var(--color-mist-50); box-shadow: 0 0 0 2px var(--color-gold-400), 0 0 30px rgb(224 189 98 / 0.25); }
-  .claim-qr svg { @apply block size-full; }
-
-  /* restore after restart */
-  .restore-box {
-    @apply mt-4 mb-4 rounded-rune border-2 border-gold-400 px-5 py-4;
-    background: linear-gradient(180deg, rgb(95 68 22 / 0.45), rgb(33 24 8 / 0.6));
-    box-shadow: 0 0 30px rgb(224 189 98 / 0.2);
-  }
-  .modal-box .restore-box h3 { @apply m-0 mb-2 text-gold-200; }
-  .modal-box .restore-box h3::after { display: none; }
-  .restore-box p { @apply my-1.5 text-mist-100; }
-  .restore-btns { @apply mt-3 mb-1.5 flex flex-wrap gap-2.5; }
-  #adminView.restore-pending > :not(.adm-head):not(#restoreBox):not(.error):not(.adm-foot) { display: none !important; }
-
-  /* ================================================================ table editor */
-  .tbl-tools { @apply flex flex-wrap items-center gap-2.5 text-mist-300; }
-  .tbl-tools label { @apply flex flex-wrap items-center gap-2 font-heading text-[0.85rem] font-bold tracking-wide; }
-  .tbl-wrap { @apply mt-4 grid items-start gap-5; grid-template-columns: minmax(0, 1.4fr) minmax(240px, 1fr); }
-  .tbl {
-    @apply relative w-full touch-none select-none rounded-rune border border-gold-700/60;
-    aspect-ratio: 16 / 10;
-    background: radial-gradient(ellipse at 50% 45%, rgb(39 45 65 / 0.6), rgb(10 12 19 / 0.9));
-    box-shadow: inset 0 0 40px rgb(0 0 0 / 0.6);
-  }
-  .tbl.shape-square { @apply max-w-[460px]; aspect-ratio: 1; }
-  .tbl-top {
-    @apply absolute flex items-center justify-center font-heading text-[0.8rem] font-bold tracking-wider;
-    color: rgb(247 232 189 / 0.55);
-    background: radial-gradient(ellipse at 40% 30%, #5a4020, #2d1f0f 70%);
-    border: 3px solid var(--color-gold-600);
-    box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.5), inset 0 0 0 5px rgb(207 161 66 / 0.25), inset 0 0 34px rgb(0 0 0 / 0.6), 0 10px 30px rgb(0 0 0 / 0.6);
-  }
-  .tbl.shape-round .tbl-top { inset: 20% 18%; border-radius: 50%; }
-  .tbl.shape-rect .tbl-top { inset: 24% 8%; border-radius: 14px; }
-  .tbl.shape-square .tbl-top { inset: 20%; border-radius: 10px; }
-  .seat {
-    @apply absolute z-[1] flex min-h-[3.1rem] w-[5.6rem] cursor-grab flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 font-heading text-[0.8rem] font-bold;
-    transform: translate(-50%, -50%);
-    box-shadow: 0 0 0 1.5px var(--color-gold-400), 0 4px 12px rgb(0 0 0 / 0.6);
-    text-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
-  }
-  .seat.empty { @apply border-2 border-dashed border-gold-700 bg-abyss-800/80 font-normal text-mist-700 shadow-none; text-shadow: none; }
-  .seat.sel { @apply outline-3 outline-offset-2 outline-gold-200; }
-  .seat.active { box-shadow: 0 0 0 2px var(--color-gold-100), 0 0 20px rgb(247 232 189 / 0.7); }
-  .seat.dragging { @apply z-[2] cursor-grabbing opacity-90; }
-  .seat-no {
-    @apply absolute -top-2.5 -left-2.5 flex size-6 items-center justify-center rounded-full font-heading text-[0.72rem] font-black text-abyss-950;
-    background: linear-gradient(180deg, var(--color-gold-100), var(--color-gold-400));
-    box-shadow: 0 0 0 1px var(--color-gold-700), 0 2px 4px rgb(0 0 0 / 0.6);
-  }
-  .seat-name { @apply max-w-full truncate; }
-  .seat-star { @apply absolute -top-2.5 -right-2 text-gold-200; text-shadow: 0 0 4px #000, 0 0 10px rgb(224 189 98 / 0.8); }
-  .tbl-side { @apply flex flex-col gap-3.5; }
-  .tbl-hint { @apply text-[0.95rem] text-mist-500; }
-  .tbl-hint .mini { @apply mt-2 flex; }
-  .tbl-free { @apply flex flex-wrap items-center gap-2; }
-  .tbl-free-title { @apply w-full font-heading text-[0.85rem] font-bold tracking-wide text-mist-300; }
-  .free-chip { @apply cursor-pointer rounded-md border-0 px-3 py-1.5 font-heading text-[0.85rem] font-bold; box-shadow: 0 0 0 1px var(--color-gold-500), 0 2px 6px rgb(0 0 0 / 0.5); }
-  .free-chip.sel { @apply outline-3 outline-offset-2 outline-gold-200; }
-  .tbl-ok { @apply text-verdant-300; }
-  .turn-panel p { @apply mt-0 mb-2.5; }
-  .turn-panel .warn { @apply font-bold; color: #ffb24d; }
-  .turn-btns { @apply flex flex-wrap gap-2; }
-  .order { @apply m-0 mb-3 list-decimal pl-6 marker:font-heading marker:text-gold-500; }
-  .order li { @apply py-0.5; }
-  .order li span { @apply inline-block min-w-32; }
-  .order li.done { @apply text-verdant-300; }
-  .order li.now { @apply font-bold text-gold-100; }
 
   /* ================================================================ avatars */
   .tile-av {
     width: clamp(2.2rem, 17cqmin, 6rem); height: clamp(2.2rem, 17cqmin, 6rem);
     /* gold rim; only a lost connection is marked (red) */
-    box-shadow: 0 0 0 0.18rem var(--color-abyss-950), 0 0 0 0.3rem var(--color-gold-600);
+    box-shadow: 0 0 0 0.18rem var(--color-surface-950), 0 0 0 0.3rem var(--color-accent-600);
   }
-  .tile-av.off { box-shadow: 0 0 0 0.18rem var(--color-abyss-950), 0 0 0 0.4rem var(--color-blood-400), 0 0 1.2rem rgb(224 87 74 / 0.55); }
+  .tile-av.off { box-shadow: 0 0 0 0.18rem var(--color-surface-950), 0 0 0 0.4rem var(--color-harm-400), 0 0 1.2rem --alpha(var(--color-harm-400) / 55%); }
 
   /* ================================================================ modes: /dash (display only), /admin (console), / (both) */
-  .console-title, #fsBtn, .ci-wrap, .console-info, .ci-help { display: none; }
+  #fsBtn { display: none; }
   body.mode-dash #adminBtn { display: none !important; }
   body.mode-dash #fsBtn { display: inline-flex; transition: opacity 0.4s; }
   body.mode-dash.idle, body.mode-dash.idle * { cursor: none !important; }
   body.mode-dash.idle #fsBtn { opacity: 0; }
-
-  body.mode-admin { overflow: auto; }
-  body.mode-admin main, body.mode-admin #draw, body.mode-admin #rollOv, body.mode-admin #winner, body.mode-admin #adminBtn { display: none !important; }
-  body.mode-admin .console-title { @apply block font-heading text-[0.85rem] font-bold uppercase tracking-[0.18em] text-mist-500; }
-  body.mode-admin #adminModal { position: static; background: none; backdrop-filter: none; padding: 1.5rem 2vw 3rem; overflow: visible; }
-  body.mode-admin .modal-box { width: min(1100px, 100%); }
-  body.mode-admin .console-info { @apply mb-2 grid gap-4; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
 }
 
 @media (max-width: 800px) {
@@ -566,45 +378,23 @@
   .brand { @apply text-[1.45rem]; }
   .app-version { @apply -ml-1.5; }
   .format-name { @apply px-2.5 text-[0.7rem] tracking-[0.08em]; }
-  body.mode-admin .console-title { display: none; }
 }
 @media (max-width: 480px) {
   .format-name { display: none; } /* phones: room for the buttons */
   .lobby { grid-template-columns: 1fr; overflow: auto; }
   .qr:not(.small-qr) { width: min(70vw, 45vh); height: min(70vw, 45vh); }
-  .tbl-wrap { grid-template-columns: 1fr; }
-  /* console on phones: less padding, title and buttons wrap, QR code above the players' text */
-  body.mode-admin #adminModal { padding: 1rem 0.5rem 2rem; }
-  .modal-box h2 { @apply text-[1.4rem]; }
-  .adm-head { @apply pr-0; }
-  .ci-join { @apply flex-col items-start; }
-  /* a player at a glance: name and life; colour, avatar and team open with Edit */
-  .ap-edit { display: inline-flex; }
-  .ap:not(.editing) .ap-who select { display: none; }
-  .ap-who select { @apply grow; }
-  .ap-life { @apply w-full; }
-  .ap-life .mini { @apply min-h-11 flex-1; }
-  .ap-fields { display: contents; } /* the row with life and buttons uses the full width below the ✕ */
-  .ap-kick { grid-column: 2; grid-row: 1; }
-  .ap-play { grid-column: 1 / -1; }
-  .ap-play > .mini { @apply min-h-11 flex-[1_1_40%] px-1.5; }
-  .ap-play > .wide { flex-basis: 100%; }
-  .adm-reset > button { @apply w-full; }
-  .adm-card, .ci-card, .turn-panel { @apply px-3; }
-  .adm-atk-row { grid-template-columns: minmax(0, 1fr); }
-  .adm-atk-row > .adm-atk-btns { @apply mt-2 grid-cols-1; grid-column: 1; grid-row: auto; }
 }
 
 /* ================================================================ animations */
-@keyframes hitdown { 0% { transform: scale(1.18); color: #fff; text-shadow: 0 0 0.3em #ff2a1a, 0 0 0.6em #b3261e; } 100% { transform: none; } }
-@keyframes hitup { 0% { transform: scale(1.18); color: #fff; text-shadow: 0 0 0.3em #3fcf78, 0 0 0.6em #1f8a4c; } 100% { transform: none; } }
+@keyframes hitdown { 0% { transform: scale(1.18); color: #fff; text-shadow: 0 0 0.3em var(--color-fx-hit-glow), 0 0 0.6em var(--color-harm-500); } 100% { transform: none; } }
+@keyframes hitup { 0% { transform: scale(1.18); color: #fff; text-shadow: 0 0 0.3em var(--color-heal-400), 0 0 0.6em var(--color-heal-600); } 100% { transform: none; } }
 @keyframes activeglow { 50% { opacity: 0.45; } }
 @keyframes winner { 0% { transform: scale(0.7); } 60% { transform: scale(1.1); } 100% { transform: scale(1); } }
 
 /* ================================================================ blood splatter / life gain (unchanged effects) */
 .fx { position: fixed; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
 .splat { position: absolute; overflow: visible; animation: splat-fade 3.3s ease-in forwards; }
-.splat g { fill: #8a0707; }
+.splat g { fill: var(--color-fx-hit); }
 .splat .core { transform-box: fill-box; transform-origin: center; animation: splat-pop 0.18s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 .splat .drop { animation: splat-fly 0.32s cubic-bezier(0.1, 0.8, 0.3, 1) both; }
 .splat .drip { transform-origin: top; transform-box: fill-box; animation: splat-drip 1.6s ease-in both; }
@@ -617,10 +407,10 @@
 .heal { position: absolute; width: 0; height: 0; }
 .heal > span { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
 .heal-ring { width: calc(var(--s) * 0.9); height: calc(var(--s) * 0.9); margin: calc(var(--s) * -0.45) 0 0 calc(var(--s) * -0.45); border-radius: 50%;
-  background: radial-gradient(circle, rgb(120 255 160 / 0.55) 0%, rgb(60 220 120 / 0.25) 45%, rgb(60 220 120 / 0) 70%); animation: heal-ring 1.1s ease-out both; }
+  background: radial-gradient(circle, --alpha(var(--color-fx-heal-200) / 55%) 0%, --alpha(var(--color-fx-heal-400) / 25%) 45%, --alpha(var(--color-fx-heal-400) / 0%) 70%); animation: heal-ring 1.1s ease-out both; }
 .heal-spark { width: calc(var(--s) * 0.06); height: calc(var(--s) * 0.06); margin: calc(var(--s) * -0.03) 0 0 calc(var(--s) * -0.03); border-radius: 50%;
-  background: #b9ffcf; box-shadow: 0 0 calc(var(--s) * 0.05) #3dff8a; animation: heal-rise 1.5s ease-out var(--d) both; }
-.heal-plus { font: 900 calc(var(--s) * 0.16) / 1 var(--font-heading); color: #7dffaa; text-shadow: 0 0 calc(var(--s) * 0.05) #00c853; margin: calc(var(--s) * -0.08) 0 0 calc(var(--s) * -0.05); animation: heal-rise 1.5s ease-out var(--d) both; }
+  background: var(--color-fx-heal-100); box-shadow: 0 0 calc(var(--s) * 0.05) var(--color-fx-heal-400); animation: heal-rise 1.5s ease-out var(--d) both; }
+.heal-plus { font: 900 calc(var(--s) * 0.16) / 1 var(--font-heading); color: var(--color-fx-heal-200); text-shadow: 0 0 calc(var(--s) * 0.05) var(--color-fx-heal-600); margin: calc(var(--s) * -0.08) 0 0 calc(var(--s) * -0.05); animation: heal-rise 1.5s ease-out var(--d) both; }
 @keyframes heal-ring { from { transform: scale(0.3); opacity: 0; } 30% { opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
 @keyframes heal-rise { from { transform: translate(calc(var(--x) * 0.3), calc(var(--s) * 0.15)) scale(0.4); opacity: 0; } 20% { opacity: 1; }
   to { transform: translate(var(--x), calc(var(--y) * -1)) scale(var(--z)); opacity: 0; } }
@@ -631,14 +421,11 @@
    no blur filters, and animations that only move or fade layers (transform/opacity). */
 body.tv-app {
   background-attachment: scroll;
-  background-image:
-    radial-gradient(1100px 650px at 50% -12%, rgb(176 131 44 / 0.20), transparent 62%),
-    radial-gradient(800px 600px at 105% 105%, rgb(122 98 224 / 0.16), transparent 60%),
-    radial-gradient(800px 600px at -5% 105%, rgb(31 138 76 / 0.10), transparent 60%);
+  background-image: var(--bg-glow);
 }
 body.tv-app :is(.brand, .qr, .win-label, .win-chip, .draw-name, .draw.done .draw-name) { filter: none; }
-body.tv-app :is(.modal, .tile.dead::before) { backdrop-filter: none; }
-body.tv-app .tile.dead::before { background: rgb(5 6 10 / 0.7); }
+body.tv-app .tile.dead::before { backdrop-filter: none; }
+body.tv-app .tile.dead::before { background: --alpha(var(--color-surface-950) / 70%); }
 body.tv-app .tile { transition: none; }
 body.tv-app .tile.active::after { will-change: opacity; }
 body.tv-app :is(.tile.down, .tile.up) .life { animation-name: hit-lite; will-change: transform; }
@@ -646,3 +433,8 @@ body.tv-app :is(.splat, .win-inner, .draw-name) { will-change: transform, opacit
 body.tv-app .heal-spark, body.tv-app .heal-plus { box-shadow: none; text-shadow: none; }
 @keyframes hit-lite { 0% { transform: scale(1.18); } 100% { transform: none; } }
 
+
+/* The phone app's console has no server: the parts that need one are left out (public/console.js). */
+:is(.in-app .server-only, body:not(.in-app) .app-only) { display: none !important; }
+/* "Keep screen on" is for touch devices: a desktop (mouse, no touch screen) has no use for it. */
+@media not all and (any-pointer: coarse) { .awake-row { display: none !important; } }

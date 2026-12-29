@@ -1,0 +1,7 @@
+{
+  "name": "Star Wars: Unlimited",
+  "life": 30,
+  "steps": [1, 5],
+  "parts": { "cmd": false, "tax": false, "poison": false, "monarch": false, "initiative": false, "blessing": false, "attack": false, "drain": false },
+  "order": 130
+}

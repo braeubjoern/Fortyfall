@@ -2,6 +2,64 @@
 
 Release notes are taken from the section of the version being released.
 
+## 0.5.0
+
+VibeLife is now **Fortyfall**. This is the biggest update so far: new looks, a tidier console, many more game modes, and an app for phones that you can try.
+
+**Before you update**
+
+- Finish your running game. This update starts a new one, your settings stay.
+- The address is now `fortyfall.local`. To keep the old one, set `MDNS_NAME=vibelife` or enter the name in the console.
+- Containers: the image is now `ghcr.io/braeubjoern/fortyfall`. Change it in your compose file and keep the volume. The old image name still gets updates for now.
+- Containers with `MDNS_NAME=0` (the default): a name you only set in the console no longer counts, set `MDNS_NAME` as well.
+
+**Looks**
+
+- Four looks: *Woodcut* is new and the default, *Fantasy* is the gold one you know and stays if you already use it, *Collective* is dark sci-fi, *Sunken* is under water.
+- Players can pick their own look, for their phone and their tile on the TV. The game master can turn that off.
+- 400 new avatars, 100 for each look, and a new logo. The old avatars are gone.
+
+**At the table**
+
+- Dice and coins are thrown in 3D, on the TV and on every phone.
+- Quickplay: start a game on one device right from the join page, with random names and without a PIN.
+- One device for everybody: up to 8 players on a large screen, 4 on a phone. With 2 or 4 players the panels face each other. **Start game** in its lobby works without a PIN.
+- New: City's Blessing.
+- The attack button (before: Direct attack) is on for new installations. It needs at most 2 players per device.
+- New names: **Damage each opponent** (before: 💧 Each opponent) and **More** (before: ⚔ Commander).
+- **Undo** always stays in the same place, and no button covers the life total any more.
+- With an odd number of players the free spot on the TV shows facts about the game.
+
+**Rules**
+
+- New modes: Brawl for three or more, Duel Commander, Oathbreaker, Lorcana, Riftbound, Riftbound 2v2, Flesh and Blood, Flesh and Blood Blitz and Star Wars: Unlimited.
+- The Magic modes now follow the official rules. For example, commander damage no longer knocks anybody out in Brawl, and in Pauper Commander 16 is enough.
+- New tab **Ruleset**: turn single parts of the game on or off, each explained behind an ⓘ, and save your own mode.
+- You can also set a goal (first to 20), a time limit for the whole game, best of 3 or 5, the poison limit, the step of the commander tax, whether life goes below 0, and whether players confirm that they are out.
+- Extra counters if you want them: energy, experience, day and night, and storm.
+- Life goes up to 9999. The life buttons can be set from 1 to 99.
+- The turn timer can keep running in combat.
+- Mode and goal can't change in the middle of a game.
+
+**Console**
+
+- Five tabs instead of one long page: **Game**, **Players**, **Seats**, **Ruleset** and **System**.
+- Seats can be set and moved with the keyboard.
+- **Share address** sends the address to your players or copies it.
+- Once a day Fortyfall looks on GitHub for a new version and tells you. It installs nothing. Turn it off under **System** or with `UPDATE_CHECK=0`.
+
+**Phone app, test version**
+
+- The phone app for Android and iPhone needs no server. Play on one phone, host a game for others in your Wi-Fi, or join one. It is not in the app stores yet. The [guide](https://github.com/braeubjoern/Fortyfall/blob/main/docs/mobile.md) says how it works and how to build it.
+
+**Also**
+
+- The container runs on Node.js 24. From source, Node.js 22 still works.
+- Desktop app: the tray menu opens and copies the address set in the console.
+- German texts use the usual Magic words, such as Commander Tax and Marken.
+- Fixed: on a shared device some texts stayed in the old language after a change.
+- Fixed: after a restart the server sometimes called itself `-2`.
+
 ## 0.4.5
 
 - Avatars: 100 new ones, animals in one of 40 fantasy classes such as the Necromancer Cow or the Warrior Mosquito, holding their gear (shield, bow, lute, broom …), also as suggested names. 16 new animals.

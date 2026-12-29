@@ -36,13 +36,13 @@
       const end = out ? out.t : ms;
       const pts = points.filter((x) => x.life[p.id] !== undefined && x.t <= end).map((x) => [x.t, x.life[p.id]]);
       if (!pts.length) continue; // joined after the end
-      list.push({ team: shared ? p.team : null, players: [p], hex: VL.colorHex(state, p.color), pts, end, out: !!out, life: pts[pts.length - 1][1] });
+      list.push({ team: shared ? p.team : null, players: [p], hex: VL.hexOf(state, p), pts, end, out: !!out, life: pts[pts.length - 1][1] });
     }
     // The ones still in come last, so they are drawn on top.
     return list.sort((a, b) => (b.out - a.out) || (a.end - b.end));
   }
 
-  const avatar = (state, p, cls = '') => `<span class="rec-av ${cls}" style="--c:${VL.colorHex(state, p.color)}">${VL.avatarSvg(state, p)}</span>`;
+  const avatar = (state, p, cls = '') => `<span class="rec-av ${cls}" style="--c:${VL.hexOf(state, p)}">${VL.avatarSvg(state, p)}</span>`;
 
   function chart(state) {
     const list = series(state);

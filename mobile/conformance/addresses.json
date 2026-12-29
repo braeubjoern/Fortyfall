@@ -1,0 +1,30 @@
+{
+  "opened": [
+    ["192.168.1.5", "http://192.168.1.5:3000/play"],
+    [" 192.168.1.5:8080 ", "http://192.168.1.5:8080/play"],
+    ["192.168.1.5:80", "http://192.168.1.5/play"],
+    ["fortyfall.local", "http://fortyfall.local:3000/play"],
+    ["Fortyfall.LOCAL/dash", "http://fortyfall.local:3000/dash"],
+    ["nas", "http://nas:3000/play"],
+    ["[fe80::1]", "http://[fe80::1]:3000/play"],
+    ["life.example.org", "https://life.example.org/play"],
+    ["life.example.org:8443", "https://life.example.org:8443/play"],
+    ["https://life.example.org/admin", "https://life.example.org/admin"],
+    ["http://10.0.0.2/play", "http://10.0.0.2/play"],
+    ["HTTP://172.20.1.1:3000/play?claim=ab12", "http://172.20.1.1:3000/play?claim=ab12"],
+    ["http://192.168.1.5:3000/about?x=1#y", "http://192.168.1.5:3000/play"]
+  ],
+  "refused": [
+    ["", "app.addrEmpty"],
+    ["   ", "app.addrEmpty"],
+    ["http://life.example.org/play", "app.addrHttps"],
+    ["http://172.32.0.1:3000", "app.addrHttps"],
+    ["http://10.example.org", "app.addrHttps"],
+    ["ftp://192.168.1.5", "app.addrInvalid"],
+    ["javascript:alert(1)", "app.addrInvalid"],
+    ["user:pass@192.168.1.5", "app.addrInvalid"],
+    ["http://user@192.168.1.5", "app.addrInvalid"],
+    ["not an address", "app.addrInvalid"],
+    ["192.168.1.5:99999", "app.addrInvalid"]
+  ]
+}

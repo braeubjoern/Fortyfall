@@ -32,17 +32,18 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Server choice: lists the VibeLife servers found in the network, takes an address typed in by
+ * Server choice: lists the Fortyfall servers found in the network, takes an address typed in by
  * hand and opens the dashboard of the chosen one. Nothing opens or starts by itself: the app always
  * shows this choice first. The last server is remembered and gets the focus, so OK opens it.
  *
- * "Start server on this TV" runs VibeLife itself here (ServerService) and opens its dashboard. While
+ * "Start server on this TV" runs Fortyfall itself here (ServerService) and opens its dashboard. While
  * it runs, "Open the dashboard of this TV" opens it again.
  *
  * The address is typed with the TV's own keyboard. While it is open, the field moves to the top
  * of the screen (the buttons above it are hidden) so the keyboard does not cover it.
  */
 public class MainActivity extends Activity {
+    // keeps the old name: the saved TV settings of installed apps live in these preferences
     private static final String PREFS = "vibelife";
     private static final String LAST = "last";
     private static final long NONE_FOUND_AFTER_MS = 6000;
@@ -321,12 +322,12 @@ public class MainActivity extends Activity {
             Server s = Discovery.probe(url, 3000);
             main.post(() -> {
                 if (s != null) open(s.url);
-                else error.setText(getString(R.string.not_vibelife, shown));
+                else error.setText(getString(R.string.not_fortyfall, shown));
             });
         });
     }
 
-    /** "192.168.1.20", "vibelife.local:3000/dash", "http://…" → "http://host:port" (port 3000 if none). */
+    /** "192.168.1.20", "fortyfall.local:3000/dash", "http://…" → "http://host:port" (port 3000 if none). */
     static String normalize(String input) {
         String s = input.trim();
         if (s.isEmpty()) return null;

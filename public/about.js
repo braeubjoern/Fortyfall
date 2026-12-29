@@ -1,4 +1,4 @@
-// About page: VibeLife's license and the components it ships (public/licenses.json, made by
+// About page: Fortyfall's license and the components it ships (public/licenses.json, made by
 // scripts/licenses.mjs). Opened from the console and the phones; "Back" returns there.
 (function () {
   const t = I18N.t;
@@ -8,6 +8,7 @@
     ['css', 'about.groupCss'],
     ['desktop', 'about.groupDesktop'],
     ['android', 'about.groupAndroid'],
+    ['mobile', 'about.groupMobile'],
   ];
 
   // Only same-site pages may be the target of "Back" (no open redirect).

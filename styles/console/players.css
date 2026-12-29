@@ -1,0 +1,128 @@
+/* Console: tab Players, and the dialogs for a new device and the avatar. Imported by styles/display.css.
+   A row asks for its own width, not for that of the screen: it stands in one column, in two, and beside the turn in the tab Game. */
+@layer components {
+  .admin-players { @apply grid items-start gap-2.5; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 900px) { .admin-players { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .admin-players > .hint { grid-column: 1 / -1; }
+
+  .ap {
+    @apply plate min-w-0;
+    border-left: 5px solid var(--c);
+    background: linear-gradient(90deg, color-mix(in oklab, var(--c) 18%, transparent), transparent 45%), linear-gradient(180deg, var(--color-surface-800), var(--color-surface-850));
+    container: player / inline-size;
+  }
+  .ap-av { @apply size-9; }
+
+  /* ================================================================ the short row */
+  .ap-row { @apply grid items-center gap-2 pr-2; grid-template-columns: minmax(0, 1fr) auto; height: 4.375rem; }
+  .ap-open {
+    @apply flex h-full min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent py-0 pr-0 pl-2 text-left text-ink-100;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ap-open:focus-visible { outline-offset: -2px; }
+  .ap-open:hover { @apply text-accent-50; }
+  .ap-pic { @apply flex shrink-0; }
+  .ap-open .ap-av { @apply size-10; }
+  .ap-who { @apply flex min-w-0 flex-1 flex-col gap-0.5; }
+  .ap-name { @apply font-heading text-[0.84rem] leading-[1.15]; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .ap-signs { @apply flex min-w-0 items-center gap-1 text-[0.8rem] leading-tight text-ink-300; }
+  .ap-signs .ico { width: 1.15em; height: 1.15em; }
+  .ap-signs > :not(.ap-words) { @apply flex shrink-0; }
+  .ap-mark { @apply text-accent-300; }
+  .ap-words { @apply min-w-0 truncate; }
+  .ap-away { @apply text-harm-300; }
+  .ap-open > .ico { @apply size-4 text-accent-200 transition-transform; }
+  .ap-opened .ap-open > .ico { transform: rotate(180deg); }
+  .ap-short .ap-open > .ico { transform: rotate(-90deg); } /* leads to the tab Players */
+  .ap-life { @apply flex items-center gap-1; }
+  .ap .mini { min-width: var(--tap); min-height: var(--tap); }
+  .ap .mini.ap-five { display: none; }
+  .ap-num { @apply h-11 w-14 px-0.5 py-0 text-center font-heading text-[1.35rem] font-bold tabular-nums text-ink-50; appearance: textfield; }
+  .ap-num::-webkit-inner-spin-button, .ap-num::-webkit-outer-spin-button { @apply m-0 appearance-none; }
+  .ap-out :is(.ap-name, .ap-num) { @apply text-ink-500; }
+
+  /* ================================================================ the opened part */
+  .ap-body { @apply grid items-start gap-x-8 gap-y-5 border-t p-3; border-color: var(--line); grid-template-columns: minmax(0, 1fr); }
+  .ap-col { @apply flex min-w-0 flex-col gap-4; }
+  .ap-lives { @apply grid auto-cols-fr grid-flow-col gap-2; }
+  .ap-lives .mini { @apply text-[1rem]; }
+  .ap-marks { @apply grid gap-2; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }
+  .ap-part h4 { @apply mb-1 font-heading text-[0.9rem] text-accent-200; }
+  .ap-lines, .ap-fields { @apply grid gap-x-6 gap-y-1; grid-template-columns: minmax(0, 1fr); }
+  .ap-line { @apply flex min-w-0 items-center justify-between gap-2; }
+  .ap-label { @apply flex min-w-0 flex-1 items-center gap-2 text-ink-300; }
+  .ap-label .dot { @apply ml-0.5; }
+  .ap-label .ico { @apply size-5; }
+  .ap-from { @apply min-w-0 leading-tight; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .ap-steps { @apply flex shrink-0 flex-wrap justify-end gap-x-3 gap-y-1; }
+  /* two commanders: the name goes above when the line is too short */
+  .ap-line:has(.ap-steps) { @apply flex-wrap; grid-column: 1 / -1; }
+  .ap-line:has(.ap-steps) .ap-label { flex-basis: 8rem; }
+  .ap-line > .ap-steps { @apply ml-auto; }
+  .ap-step { @apply flex shrink-0 items-center gap-1; }
+  .ap-step .mini { @apply text-[1.1rem]; }
+  .ap-step b { @apply min-w-[2.2em] text-center font-heading tabular-nums text-accent-100; }
+  .ap-step b small { @apply mr-0.5 font-sans text-[0.8em] text-ink-400; }
+  .ap-fields { @apply gap-y-3; }
+  .ap-fields .con-field { @apply flex flex-col items-stretch gap-1; }
+  .ap-avatar { @apply justify-start gap-3 px-2.5 py-1 font-sans text-base font-normal tracking-normal text-ink-100; min-height: var(--tap); }
+  .ap-avatar svg { @apply block size-8 rounded-full; }
+  .ap-part .con-switch { @apply mt-2; }
+  .con-pair.ap-acts { grid-template-columns: minmax(0, 1fr); }
+  .ap-acts .btn { @apply px-2 text-[0.85rem] leading-tight tracking-normal; }
+  .no-join .btn.ap-device { display: none; } /* no other device could open the address */
+
+  /* room for -5 and +5 in the short row, so the opened part does not repeat them */
+  @container player (min-width: 26rem) {
+    .ap .mini.ap-five { display: inline-flex; }
+    .ap-lives { display: none; }
+    .ap-row { height: 4rem; }
+    .ap-name { @apply text-[0.95rem]; }
+    .ap-open { @apply gap-2.5 pl-2.5; }
+    .ap-body { @apply p-4; }
+  }
+  @container player (min-width: 32rem) {
+    .ap-fields, .ap-lines { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .con-pair.ap-acts { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+  }
+  /* what happens in the game on the left, what the player looks like on the right */
+  @container player (min-width: 42rem) {
+    .ap-body { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ap-fields, .ap-lines, .con-pair.ap-acts { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* ================================================================ small buttons, also in other tabs */
+  .mini {
+    @apply inline-flex min-w-9 cursor-pointer items-center justify-center rounded-md px-2.5 py-1.5 font-heading text-[0.85rem] font-bold text-accent-100 transition;
+    border: 1px solid var(--color-accent-700);
+    background: linear-gradient(180deg, var(--color-surface-600), var(--color-surface-700));
+    box-shadow: inset 0 1px 0 --alpha(var(--color-sheen) / 10%);
+    touch-action: manipulation; /* quick taps do not zoom */
+  }
+  .mini:hover { @apply border-accent-500 text-accent-50; }
+  .mini.mk.on { @apply border-accent-300 text-accent-50; background: --alpha(var(--color-accent-800) / 60%); }
+  .mini.mk.on .ico { @apply text-accent-300; }
+  .mini > .ico { margin-right: 0.35rem; }
+  @media (pointer: coarse) { .mini { min-width: 2.5rem; min-height: var(--tap); } }
+  @media (prefers-reduced-motion: reduce) { .ap-open > .ico, .mini { transition: none; } }
+
+  /* ================================================================ dialogs */
+  .claim-box { @apply max-h-full w-[min(560px,100%)] overflow-y-auto text-center; }
+  .claim-box h2, .av-box h2 { @apply m-0 gilded text-[1.4rem] break-words; }
+  .claim-box .claim-qr { @apply mx-auto my-4 rounded-md p-3; width: min(360px, 70vw, 45vh); height: auto; aspect-ratio: 1; background: var(--color-ink-50); box-shadow: 0 0 0 2px var(--color-accent-400), 0 0 30px --alpha(var(--color-accent-300) / 25%); }
+  .claim-box .url { @apply my-3 font-mono text-[0.85rem] break-all text-ink-500; }
+  .claim-box .btn, .av-box .btn { min-height: var(--tap); min-width: 10rem; }
+  #avDialog { @apply p-2; }
+  .av-box { @apply flex max-h-full w-[min(760px,100%)] flex-col gap-3 p-3; }
+  .av-box h2 { @apply text-[1.15rem] leading-tight; }
+  .av-grid { @apply grid min-h-0 gap-1.5 overflow-y-auto overscroll-contain p-0.5; grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); }
+  .av-btn {
+    @apply cursor-pointer rounded-rune border-2 border-transparent bg-surface-700 p-1;
+    aspect-ratio: 1; content-visibility: auto; contain-intrinsic-size: 4.5rem;
+  }
+  .av-btn svg { @apply block size-full rounded-full; }
+  .av-btn:hover { @apply border-accent-500; }
+  .av-btn[aria-pressed=true] { @apply border-accent-300 bg-accent-800; }
+  .av-btn:focus-visible { outline-offset: -1px; outline-width: 3px; }
+  .av-btn:disabled { @apply cursor-not-allowed border-transparent opacity-30; }
+}

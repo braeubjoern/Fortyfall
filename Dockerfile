@@ -1,8 +1,8 @@
-# VibeLife as a container: docker compose up -d (see docs/container.md).
+# Fortyfall as a container: docker compose up -d (see docs/container.md).
 
 # Install the production dependencies and keep only the files the server really uses
 # (and their license files), see scripts/prune-deps.mjs.
-FROM node:22-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
@@ -13,11 +13,12 @@ COPY gamemodes ./gamemodes
 COPY scripts/runtime-files.mjs scripts/prune-deps.mjs /tmp/scripts/
 RUN node /tmp/scripts/prune-deps.mjs /app
 
-FROM node:22-alpine
+FROM node:24-alpine
 # Local name in the network (http://<name>.local:3000, see docs/container.md). Off by default: it
-# only works with host networking. Set it here, at build time (--build-arg MDNS_NAME=vibelife), at
-# run time (-e MDNS_NAME=vibelife) or in the game master console.
+# only works with host networking. Set it here, at build time (--build-arg MDNS_NAME=fortyfall), or
+# at run time (-e MDNS_NAME=fortyfall). While it is 0 the game master console cannot turn it on.
 ARG MDNS_NAME=0
+# keeps the old name: VIBELIFE_CONTAINER is set by existing container setups
 ENV NODE_ENV=production \
     PORT=3000 \
     STATE_FILE=/data/state.json \

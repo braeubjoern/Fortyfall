@@ -3,3 +3,32 @@ data/
 .env
 *.env
 !.env.example
+mobile/www/
+# The Android app (mobile/android, Capacitor): build output, the web files and config copied by cap sync
+mobile/android/.gradle/
+mobile/android/.idea/
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/local.properties
+mobile/android/app/src/main/assets/public/
+mobile/android/app/src/main/assets/capacitor.config.json
+mobile/android/app/src/main/assets/capacitor.plugins.json
+mobile/android/app/src/main/res/xml/config.xml
+mobile/android/capacitor-cordova-android-plugins/
+mobile/android/app/capacitor-cordova-android-plugins/
+.build/
+# The iOS app (mobile/ios, Capacitor with Swift Package Manager): the web files, config and xml copied by cap sync, and
+# the build output of Xcode. Xcode's user data is per person and per machine.
+mobile/ios/App/App/public/
+mobile/ios/App/App/capacitor.config.json
+mobile/ios/App/App/config.xml
+mobile/ios/App/CapApp-SPM/.build/
+mobile/ios/App/CapApp-SPM/symlinks/
+mobile/ios/App/build/
+xcuserdata/
+mobile/lanserver-android/build/
+mobile/lanserver-android/*/build/
+mobile/lanserver-android/.gradle/
+mobile/lanserver-android/.kotlin/
+mobile/android/capacitor.settings.gradle
+mobile/android/app/capacitor.build.gradle

@@ -7,14 +7,14 @@ const fs = require('fs');
 const path = require('path');
 const { LOG_DIR, LOG_MAX_BYTES, LOG_FILES, VERSION } = require('./config');
 const { findPlayer } = require('./state');
-const { sockets } = require('./clients');
+const { sockets } = require('./core/clients');
 
-const LOG_FILE = path.join(LOG_DIR, 'vibelife.log');
-const SECRET_KEYS = new Set(['pin', 'current', 'token', 'claim', 'code']);
+const LOG_FILE = path.join(LOG_DIR, 'fortyfall.log');
+const SECRET_KEYS = new Set(['pin', 'current', 'token', 'tokens', 'claim', 'code']);
 let logSize = -1; // -1: not opened yet; null: file logging off after an error
 
 function logPath(n) {
-  return n ? path.join(LOG_DIR, `vibelife.${n}.log`) : LOG_FILE;
+  return n ? path.join(LOG_DIR, `fortyfall.${n}.log`) : LOG_FILE;
 }
 
 function rotateLogs() {

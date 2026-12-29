@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1019">
+<meta name="color-scheme" content="dark">
+<title>Fortyfall</title>
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="stylesheet" href="css/shell.css">
+<script src="themes.js"></script>
+<script src="i18n.js"></script>
+<script src="avatars.js"></script>
+<script src="rules.js"></script>
+<script src="common.js"></script>
+<script src="dialog.js"></script>
+<script src="shared.js"></script>
+</head>
+<body>
+<section id="start" class="start" aria-label="Fortyfall">
+  <div class="start-inner">
+    <div class="logo">
+      <i class="logo-mark" aria-hidden="true"></i>
+      <h1 class="gilded title" data-i18n="app.title">Fortyfall</h1>
+    </div>
+    <p id="startMsg" class="msg" role="status" hidden></p>
+    <button id="startSettings" type="button" class="btn big" data-i18n="app.openSettings" hidden>Open system settings</button>
+    <button id="retry" type="button" class="btn big" data-i18n="app.tryAgain" hidden>Try again</button>
+    <div id="continueBox" class="saved" hidden>
+      <button id="continue" type="button" class="btn primary way">
+        <i class="ico ico-game" aria-hidden="true"></i>
+        <span class="way-text"><span class="way-title" data-i18n="app.continue">Continue game</span> <span id="continueLine" class="way-line"></span></span>
+      </button>
+    </div>
+    <div class="group" role="group" aria-labelledby="groupOne">
+      <h2 id="groupOne" data-i18n="app.groupOne">One phone for everybody</h2>
+      <!-- A game on this device at once: players and mode are chosen below the button, the rest is the default -->
+      <button id="quickGo" type="button" class="btn way">
+        <i class="ico ico-quick" aria-hidden="true"></i>
+        <span class="way-text"><span class="way-title" data-i18n="app.quick">Quickplay</span> <span class="way-line" data-i18n="app.quickText">Random names and avatars, starts at once</span></span>
+      </button>
+      <details id="quickBox" class="quick">
+        <summary><span id="quickLine"></span><i class="ico ico-chevron" aria-hidden="true"></i></summary>
+        <div class="quick-in">
+          <div id="quickCount" class="counts" role="group" data-i18n-aria="app.quickPlayers"></div>
+          <label class="mode"><span data-i18n="app.quickMode">Game mode</span><select id="quickMode"></select></label>
+        </div>
+      </details>
+      <button id="device" type="button" class="btn way">
+        <i class="ico ico-device" aria-hidden="true"></i>
+        <span class="way-text"><span class="way-title" data-i18n="app.device">On this device</span> <span class="way-line" data-i18n="app.deviceLine">Everyone picks a name, avatar and colour</span></span>
+      </button>
+    </div>
+    <div class="group" role="group" aria-labelledby="groupMany">
+      <h2 id="groupMany" data-i18n="app.groupMany">Everyone with their own phone</h2>
+      <button id="join" type="button" class="btn way">
+        <i class="ico ico-scan" aria-hidden="true"></i>
+        <span class="way-text"><span class="way-title" data-i18n="app.join">Join a game</span> <span id="joinLine" class="way-line"></span></span>
+      </button>
+      <button id="joinAgain" type="button" class="btn again" hidden></button>
+      <button id="lan" type="button" class="btn way">
+        <i class="ico ico-host" aria-hidden="true"></i>
+        <span class="way-text"><span class="way-title" data-i18n="app.lan">Host a game</span> <span id="lanLine" class="way-line"></span></span>
+      </button>
+    </div>
+    <button id="prefsOpen" type="button" class="btn way">
+      <i class="ico ico-system" aria-hidden="true"></i>
+      <span class="way-text"><span class="way-title" data-i18n="app.console">Settings</span> <span class="way-line" data-i18n="con.look">Look and language</span></span>
+    </button>
+  </div>
+</section>
+<!-- The settings of the app without a game: the same ones as in the console's tab System (prefs in shell.js) -->
+<section id="prefs" class="start" aria-labelledby="prefsTitle" hidden>
+  <div class="conn">
+    <div class="conn-head">
+      <button id="prefsBack" type="button" class="btn conn-back"><i class="ico ico-chevron" aria-hidden="true"></i><span data-i18n="app.backBtn">Back</span></button>
+      <h1 id="prefsTitle" tabindex="-1" data-i18n="app.console">Settings</h1>
+    </div>
+    <label class="mode"><span data-i18n="set.language">Language</span><select id="prefLang"></select></label>
+    <label class="mode"><span data-i18n="set.theme">Look</span><select id="prefTheme"></select></label>
+    <label class="pref-switch"><span data-i18n="set.anim">Animations enabled</span><input id="prefAnim" type="checkbox" role="switch" switch></label>
+    <label id="prefBarRow" class="pref-switch" hidden><span data-i18n="app.hideBar">Hide the status bar in a game</span><input id="prefBar" type="checkbox" role="switch" switch></label>
+    <label class="pref-switch"><span data-i18n="awake">Keep screen on</span><input id="prefAwake" type="checkbox" role="switch" switch></label>
+  </div>
+</section>
+<!-- Joining a game on a server (connect.js): one of the three views at a time -->
+<section id="connect" class="start" aria-labelledby="connTitle" hidden>
+  <div class="conn">
+    <div class="conn-head">
+      <button id="connBack" type="button" class="btn conn-back"><i class="ico ico-chevron" aria-hidden="true"></i><span data-i18n="app.backBtn">Back</span></button>
+      <h1 id="connTitle" tabindex="-1" data-i18n="app.joinTitle">Connect to a server</h1>
+    </div>
+    <div id="connForm" class="conn-form">
+      <div class="conn-scan">
+        <button id="scan" type="button" class="btn conn-main"><i class="ico ico-scan" aria-hidden="true"></i><span data-i18n="app.scan">Scan QR code</span></button>
+        <div id="scanError" class="conn-problem" role="alert" hidden>
+          <p id="scanErrorText"></p>
+          <button id="scanSettings" type="button" class="btn" data-i18n="app.openSettings" hidden>Open system settings</button>
+        </div>
+        <button id="find" type="button" class="btn conn-main"><i class="ico ico-host" aria-hidden="true"></i><span id="findText" data-i18n="app.find">Search the network</span></button>
+        <p id="findStatus" class="find-status" role="status" hidden></p>
+        <div id="findError" class="conn-problem" role="alert" hidden>
+          <p id="findErrorText"></p>
+          <button id="findSettings" type="button" class="btn" data-i18n="app.openSettings" hidden>Open system settings</button>
+        </div>
+        <ul id="foundList" class="servers" aria-labelledby="findText" hidden></ul>
+      </div>
+      <form id="addrForm" class="addr" novalidate>
+        <label for="addr" data-i18n="app.addrLabel">Address of the server</label>
+        <input id="addr" type="text" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="addrError addrHint">
+        <p id="addrHint" class="addr-hint" data-i18n="app.addrHint">For example 192.168.1.5 or fortyfall.local</p>
+        <p id="addrError" class="conn-problem" role="alert" hidden></p>
+        <button id="connGo" type="submit" class="btn conn-main" data-i18n="app.connect">Connect</button>
+      </form>
+      <div id="recent" class="recent" role="group" aria-labelledby="recentTitle" hidden>
+        <h2 id="recentTitle" data-i18n="app.recent">Last servers</h2>
+        <ul id="recentList" class="servers"></ul>
+      </div>
+    </div>
+    <div id="connBusy" class="conn-state" hidden>
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="connBusyText" role="status"></p>
+      <button id="connCancel" type="button" class="btn big" data-i18n="dlg.cancel">Cancel</button>
+    </div>
+    <div id="connError" class="conn-state" hidden>
+      <i class="ico ico-warn" aria-hidden="true"></i>
+      <p id="connErrorText" role="alert"></p>
+      <button id="connSettings" type="button" class="btn big" data-i18n="app.openSettings" hidden>Open system settings</button>
+      <button id="connAgain" type="button" class="btn big" data-i18n="app.tryAgain">Try again</button>
+      <button id="connOther" type="button" class="btn big" data-i18n="app.other">Other address</button>
+      <button id="connLeave" type="button" class="btn big" data-i18n="app.leave">Leave</button>
+    </div>
+  </div>
+</section>
+<div id="game" class="game" hidden>
+  <div id="stage" class="stage">
+    <!-- Over the top edge of the page: the line after a start, and the one after an interruption -->
+    <div class="lines">
+      <p id="hint" class="hint" data-i18n="app.keepOpen" hidden>Keep this app open: other phones can join only while it is open.</p>
+      <p id="status" class="status" role="status" hidden></p>
+    </div>
+  </div>
+  <div id="notice" class="notice" role="alert" hidden>
+    <p id="noticeText" class="line"></p>
+    <button id="noticeSettings" type="button" class="btn primary big" data-i18n="app.openSettings" hidden>Open system settings</button>
+    <button id="noticeAgain" type="button" class="btn primary big" data-i18n="app.startAgain">Start again</button>
+    <button id="noticeLeave" type="button" class="btn big" data-i18n="app.leave">Leave</button>
+  </div>
+</div>
+<dialog id="menu" class="sheet" data-i18n-aria="app.menu" aria-label="Menu">
+  <div role="menu" data-i18n-aria="app.menu" aria-label="Menu"></div>
+</dialog>
+<script src="native.js"></script>
+<script src="host.js"></script>
+<script src="address.js"></script>
+<script src="menu.js"></script>
+<script src="connect.js"></script>
+<script src="shell.js"></script>
+</body>
+</html>

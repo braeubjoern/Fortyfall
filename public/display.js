@@ -20,6 +20,7 @@
   // ---------------------------------------------------------------- QR
   // Addresses are links: a click opens the page in a new tab (e.g. to test it on this computer).
   // Not in the Android TV app, which adds VibeLifeTV/<version> to its user agent: there they are plain text.
+  // keeps the old name: the token of the TV app's user agent, see DashActivity.java
   const TV_APP = /\bVibeLifeTV\//.test(navigator.userAgent);
   function link(el, url) {
     if (TV_APP) { el.textContent = url; return; }
@@ -34,21 +35,31 @@
     try {
       const r = await fetch('/api/join-info');
       const info = await r.json();
+      // An empty url: nobody else can join (the phone app without other phones). No join blocks, no error.
+      const join = !!info.url;
+      $('qr').closest('.qr-card').classList.toggle('hidden', !join);
+      document.body.classList.toggle('no-join', !join); // the console leaves out what needs other devices
       $('qr').innerHTML = info.svg;
       link($('joinUrl'), info.url);
       $('consoleQr').innerHTML = info.svg;
       link($('consoleJoinUrl'), info.url);
-      // Firewall hint with the port the phones actually use.
-      $('fwHint').dataset.i18nParams = JSON.stringify({ port: new URL(info.url).port || (info.url.startsWith('https:') ? '443' : '80') });
-      I18N.apply($('fwHint').parentElement);
+      // The help is about the firewall of the computer that runs the app: not for a container.
+      $('fwHint').parentElement.classList.toggle('hidden', !!info.container);
+      if (join) {
+        // Firewall hint with the port the phones actually use.
+        $('fwHint').dataset.i18nParams = JSON.stringify({ port: new URL(info.url).port || (info.url.startsWith('https:') ? '443' : '80') });
+        I18N.apply($('fwHint').parentElement);
+      }
+      $('dashUrl').classList.toggle('hidden', !info.dashUrl);
       link($('dashUrl'), info.dashUrl);
-      // The local name (vibelife.local) as a second address to type in.
+      // The local name (fortyfall.local) as a second address to type in.
       for (const id of ['localUrl', 'consoleLocalUrl']) {
         $(id).classList.toggle('hidden', !info.localUrl);
         if (info.localUrl) link($(id).lastElementChild, info.localUrl);
       }
+      if (MODE === 'admin' && state) consoleUi.render();
     } catch (e) {
-      $('joinUrl').textContent = t('qr.failed');
+      $('joinUrl').textContent = $('consoleJoinUrl').textContent = t('qr.failed');
     }
   }
   loadQr();
@@ -58,13 +69,13 @@
   // ---------------------------------------------------------------- state
   socket.on('connect', () => {
     $('status').textContent = '';
-    lastRollId = null; // a roll made while offline is not replayed
+    rollView.forget(); // a roll made while offline is not replayed
     if (MODE !== 'admin') socket.emit('display:hello');
   });
   socket.on('disconnect', () => { $('status').textContent = t('status.disconnected'); });
 
   socket.on('state', (s) => {
-    if (VL.checkVersion(s.version)) return; // server updated: reloading with fresh files
+    if (VL.checkVersion(s)) return; // server updated: reloading with fresh files
     const prevRound = lastRound;
     state = s;
     $('appVersion').textContent = s.version ? `v${s.version}` : '';
@@ -72,6 +83,7 @@
     if (adr !== addresses) { addresses = adr; loadQr(); }
     clockOffset = s.serverNow - Date.now();
     lastRound = s.round;
+    VLThemes.set(s.settings.theme);
     if (I18N.setLang(s.settings.language)) { setTitle(); $('board').innerHTML = ''; } // rebuild everything in the new language
     render();
     if (MODE !== 'admin') rollSeen(s.roll);
@@ -82,6 +94,8 @@
     const running = state.phase === 'running';
     $('formatName').textContent = VL.formatLabel(state);
     $('turnInfo').innerHTML = turnInfoHtml();
+    const bar = VL.gameBarHtml(state);
+    if ($('gameBar').dataset.html !== bar) { $('gameBar').dataset.html = bar; $('gameBar').innerHTML = bar; }
     $('lobby').classList.toggle('hidden', running);
     $('board').classList.toggle('hidden', !running);
     if (MODE !== 'admin') {
@@ -106,7 +120,7 @@
     }
     const p = VL.activePlayer(state);
     return t('turn.now', { n: tn.number, name: VL.esc(p ? p.name : '–') }) + '<span class="tt" data-turn-timer></span>'
-      + (VL.inCombat(state) ? ` <span class="tt-combat">${t('turn.combat')}</span>` : '');
+      + (VL.inCombat(state) ? ` <span class="tt-combat">${VL.icon('attack')}${t('turn.combat')}</span>` : '');
   }
   setInterval(() => VL.tickTimers(state, clockOffset), 250);
   // The change badge on a tile goes away 4 s after the change (a new state brings the next one).
@@ -120,8 +134,7 @@
   function clearGameOverlays() {
     renderWinner(null);
     stopDraw();
-    rollRun += 1;
-    $('rollOv').classList.add('hidden');
+    rollView.hide();
     $('fx').innerHTML = '';
     $('board').innerHTML = ''; // next game starts without "life changed" comparisons
   }
@@ -132,7 +145,7 @@
     $('lobbyHint').classList.toggle('restore', !!state.restore);
     $('lobbyCount').textContent = `${state.players.length} / ${state.maxPlayers}`;
     const items = state.players.map((p) => {
-      const hex = VL.colorHex(state, p.color);
+      const hex = VL.hexOf(state, p);
       return `<li style="--c:${hex};--t:${VL.textOn(hex)}">
         ${avatar(p)}
         <span class="name">${VL.esc(p.name)}</span>
@@ -190,15 +203,28 @@
 
   // Poison and own counters as chips next to the commander damage, only when above 0.
   function extraChips(p) {
-    let html = '';
-    if (p.poison) {
-      const lethal = VL.poisonLethal(p, state);
-      html += `<div class="cmd has poison ${lethal ? 'lethal' : ''}" title="${t('ctr.poison')}"><span class="cmd-name">☠</span><b>${p.poison}</b></div>`;
-    }
-    for (const c of p.counters || []) {
-      if (c.value) html += `<div class="cmd has ctr"><span class="cmd-name">${VL.esc(c.name)}</span><b>${c.value}</b></div>`;
-    }
-    return html;
+    return VL.counterRows(state, p).filter((r) => r.value && r.kind !== 'tax').map((r) => r.kind === 'ctr'
+      ? `<div class="cmd has ctr"><span class="cmd-name">${VL.esc(r.name)}</span><b>${r.value}</b></div>`
+      : `<div class="cmd has ${r.kind} ${r.lethal ? 'lethal' : ''}" title="${t('ctr.' + r.kind)}"><span class="cmd-name">${VL.icon(r.kind)}</span><b>${r.value}</b></div>`).join('');
+  }
+
+  // Facts about the running game, for the cell that stays free with an odd number of players.
+  function statTile(span) {
+    const st = state.stats;
+    if (!st) return '';
+    const who = (id) => VL.esc((state.players.find((p) => p.id === id) || {}).name || '');
+    const row = (label, e, sign, none) => {
+      const to = e && (e.pids.length > 1 ? t('stat.many', { n: e.pids.length }) : who(e.pids[0]));
+      return `<div><dt>${t(label)}</dt><dd>${e
+        ? `<span class="st-who">${e.by && !e.pids.includes(e.by) ? `${who(e.by)} → ` : ''}${to}</span><span class="st-n ${sign === '+' ? 'gain' : 'loss'}">${sign}${e.n}</span>`
+        : `<span class="st-none">${t(none)}</span>`}</dd></div>`;
+    };
+    return `<section class="stat-tile" style="grid-column:span ${span}"><h2>${t('stat.title')}</h2><dl>
+      ${row('stat.dmg', st.damage, '−', 'stat.none')}
+      ${row('stat.heal', st.heal, '+', 'stat.noneHeal')}
+      ${row('stat.big', st.hit, '−', 'stat.none')}
+      <div><dt>${t('stat.time')}</dt><dd class="st-n" data-game-time></dd></div>
+    </dl></section>`;
   }
 
   function renderBoard() {
@@ -216,26 +242,22 @@
 
     const hits = []; // [playerId, lifeChange]
     const tile = (p) => {
-      const hex = VL.colorHex(state, p.color);
+      const hex = VL.hexOf(state, p);
       const dead = VL.isDead(p, state);
       const isStart = p.id === state.startPlayerId;
       const others = state.players.filter((o) => o.id !== p.id);
       // Opponent with two commanders: both values in the same chip ("3·5").
-      const cmd = others.map((o) => {
+      const cmd = (VL.partOn(state, 'cmd') ? others : []).map((o) => {
         const v1 = VL.cmdValue(p, o.id, 1);
         const v2 = o.partner ? VL.cmdValue(p, o.id, 2) : 0;
-        const oh = VL.colorHex(state, o.color);
-        const vals = o.partner ? `<b class="${v1 >= 21 ? 'lethal-v' : ''}">${v1}</b><i class="cmd-sep">·</i><b class="${v2 >= 21 ? 'lethal-v' : ''}">${v2}</b>` : `<b>${v1}</b>`;
-        return `<div class="cmd ${v1 || v2 ? 'has' : ''} ${v1 >= 21 || v2 >= 21 ? 'lethal' : ''}" title="${t(o.partner ? 'tile.cmdFrom2' : 'tile.cmdFrom', { name: VL.esc(o.name) })}">
+        const oh = VL.hexOf(state, o);
+        const vals = o.partner ? `<b class="${VL.cmdLethal(state, v1) ? 'lethal-v' : ''}">${v1}</b><i class="cmd-sep">·</i><b class="${VL.cmdLethal(state, v2) ? 'lethal-v' : ''}">${v2}</b>` : `<b>${v1}</b>`;
+        return `<div class="cmd ${v1 || v2 ? 'has' : ''} ${[v1, v2].some((v) => VL.cmdLethal(state, v)) ? 'lethal' : ''}" title="${t(o.partner ? 'tile.cmdFrom2' : 'tile.cmdFrom', { name: VL.esc(o.name) })}">
           <span class="dot" style="background:${oh}"></span><span class="cmd-name">${VL.esc(o.name)}</span>${vals}
         </div>`;
       }).join('') + extraChips(p);
       // One pill per marker the player holds (Monarch, Initiative), styled like the Starting player pill.
-      const markerPills = (pid) => {
-        const m = state.markers || {};
-        const pill = (kind, icon) => m[kind] === pid ? `<span class="badge tile-mk" title="${t('mk.' + kind)}" aria-label="${t('mk.' + kind)}">${icon}<span class="mk-l">${t('mk.' + kind)}</span></span>` : '';
-        return pill('monarch', '👑') + pill('initiative', '🏰');
-      };
+      const markerPills = (q) => VL.marksOf(state, q).map((kind) => `<span class="badge tile-mk" title="${t('mk.' + kind)}" aria-label="${t('mk.' + kind)}">${VL.icon(kind)}<span class="mk-l">${t('mk.' + kind)}</span></span>`).join('');
       // Last change of a player, only while it is young. Only the name may be cut when the tile is narrow; the full text is the title.
       // An open direct attack on the player replaces it: sword, the attacker's avatar and the damage, below it the commander part and how many more wait.
       const attackBadge = (pid) => {
@@ -245,40 +267,43 @@
         const from = state.players.find((x) => x.id === a.from);
         const n = list.length - 1;
         // Narrow tiles hide the words (.atk-w); the title has the full text with all names.
-        const cmd = a.cmd ? `<span class="atk-c">\u{1F396} ${a.cmd}<span class="atk-w"> Cmd</span></span>` : '';
+        const cmd = a.cmd ? `<span class="atk-c">${a.cmd} Cmd</span>` : '';
         const more = n ? `<span class="atk-n"><span class="atk-w">${t(n === 1 ? 'tile.atkMore1' : 'tile.atkMore', { n })}</span><span class="atk-s">+${n}</span></span>` : '';
         const title = list.map((x) => VL.attackLine(state, x, 'from')).join('; ');
-        return `<span class="tile-chg tile-atk" title="${title.replace(/"/g, '&quot;')}"><span class="atk-top"><span class="atk-i">\u2694</span>${from ? avatar(from, 'atk-av') : ''}<b class="atk-v">${a.dmg}</b></span>${cmd || more ? `<span class="atk-sub">${cmd}${more}</span>` : ''}</span>`;
+        return `<span class="tile-chg tile-atk" title="${title.replace(/"/g, '&quot;')}"><span class="atk-top"><span class="atk-i">${VL.icon('attack')}</span>${from ? avatar(from, 'atk-av') : ''}<b class="atk-v">${a.dmg}</b></span>${cmd || more ? `<span class="atk-sub">${cmd}${more}</span>` : ''}</span>`;
       };
+      // The signs of the text (VL.changeLabel) as icons of the look.
+      const drawn = (lead) => lead.replace('\u2694', VL.icon('attack')).replace('\u2620', VL.icon('poison'));
       const changeBadge = (pid) => {
         const atk = attackBadge(pid);
         if (atk) return atk;
         const e = VL.badgeEntry(state, pid, Date.now() + clockOffset);
         if (!e) return '';
         const { lead, name, gm } = VL.changeParts(state, e);
-        return `<span class="tile-chg${gm ? ' by-gm' : ''}" data-at="${e.at}" title="${VL.changeLabel(state, e)}">${lead}${name ? `<span class="chg-n"> ${name}</span>` : ''}${gm ? `<span class="chg-gm">${gm}</span>` : ''}</span>`;
+        return `<span class="tile-chg${gm ? ' by-gm' : ''}" data-at="${e.at}" title="${VL.changeLabel(state, e)}"><span class="chg-l">${drawn(lead)}</span>${name ? `<span class="chg-n"> ${name}</span>` : ''}${gm ? `<span class="chg-gm">${gm}</span>` : ''}</span>`;
       };
       const tax = p.tax || [0, 0];
-      const taxText = p.partner ? (tax[0] || tax[1] ? `${tax[0]} · ${tax[1]}` : '') : tax[0] ? String(tax[0]) : '';
+      const taxText = !VL.partOn(state, 'tax') ? '' : p.partner ? (tax[0] || tax[1] ? `${tax[0]} · ${tax[1]}` : '') : tax[0] ? String(tax[0]) : '';
       let flash = '';
       if (prev[p.id] !== undefined && prev[p.id] !== p.life) flash = p.life < prev[p.id] ? 'down' : 'up';
       if (flash) hits.push([p.id, p.life - prev[p.id]]);
       const isActive = active && active.id === p.id;
       const cell = place && place[p.id];
       const pos = cell ? `grid-row:${cell.r + 1};grid-column:${cell.c + 1};` : '';
-      return `<div class="tile ${dead ? 'dead' : ''} ${winIds.has(p.id) ? 'won' : ''} ${isActive ? 'active' : ''} ${flash}" data-id="${p.id}" data-life="${p.life}" style="${pos}--ld:${String(p.life).length};--c:${hex};--t:${VL.textOn(hex)}">
+      return `<div ${VL.lookAttrs(state, p, `tile ${dead ? 'dead' : ''} ${winIds.has(p.id) ? 'won' : ''} ${isActive ? 'active' : ''} ${flash}`)} data-id="${p.id}" data-life="${p.life}" style="${pos}--ld:${String(p.life).length};--c:${hex};--t:${VL.textOn(hex)}">
         <div class="tile-head">
           ${avatar(p, 'tile-av')}
           <span class="tile-name">${VL.esc(p.name)}</span>
-          ${markerPills(p.id)}
-          ${taxText ? `<span class="tile-tax" title="${t('ctr.tax')}">${t('ctr.taxShort', { v: taxText })}</span>` : ''}
-          ${isActive ? `<span class="badge turn">${VL.inCombat(state) ? '⚔' : t('tile.turn')} <span data-turn-timer></span></span>` : ''}
+          ${markerPills(p)}
+          ${taxText ? `<span class="tile-tax" title="${t('ctr.tax')}">${VL.icon('tax')}<span class="tax-l">${t('ctr.taxShort', { v: '' }).trim()}</span> ${taxText}</span>` : ''}
+          ${isActive ? `<span class="badge turn">${VL.inCombat(state) ? VL.icon('attack') : t('tile.turn')} <span data-turn-timer></span></span>` : ''}
           ${isStart && !isActive ? `<span class="badge">${t('tile.start')}</span>` : ''}
+          ${VL.outOpen(p, state) ? `<span class="badge">${t('out.open')}</span>` : ''}
         </div>
-        <div class="life">${p.life}</div>
+        <div class="life">${VL.lifeHtml(state, p)}</div>
         ${changeBadge(p.id)}
         ${cmd ? `<div class="cmds">${cmd}</div>` : ''}
-        ${dead ? `<div class="dead-label">${VL.outLabel(p)}</div>` : ''}
+        ${dead ? `<div class="dead-label">${VL.outLabel(p, state)}</div>` : ''}
       </div>`;
     };
 
@@ -292,7 +317,7 @@
       board.style.setProperty('--rows', rows);
       board.style.setProperty('--fs', fallbackFs(W, H, cols, rows));
       place = tablePlacement(cols, rows);
-      board.innerHTML = state.players.map(tile).join('');
+      board.innerHTML = state.players.map(tile).join('') + (n > 1 && cols * rows > n ? statTile(cols * rows - n) : '');
     } else {
       // One framed box per team; players without a team get their own unframed box.
       const sides = VL.sides(state);
@@ -312,7 +337,7 @@
           ${sd.team ? `<div class="side-label">${t('team', { n: sd.team })}${state.settings.sharedLife ? t('side.shared', { life: sd.players[0].life }) : ''}${out ? t('side.out') : ''}</div>` : ''}
           <div class="side-tiles">${sd.players.map(tile).join('')}</div>
         </div>`;
-      }).join('');
+      }).join('') + (gc * gr > sides.length ? statTile(gc * gr - sides.length) : '');
     }
 
     if (state.settings.animations !== false) {
@@ -333,12 +358,17 @@
     const key = win ? (win.team ? 't' + win.team : 'p' + win.players[0].id) : null;
     if (!key || MODE === 'admin') { ov.classList.add('hidden'); shownWinner = null; return; }
     const chip = (p) => {
-      const hex = VL.colorHex(state, p.color);
+      const hex = VL.hexOf(state, p);
       return `<span class="win-chip" style="--c:${hex}"><span class="win-av">${VL.avatarSvg(state, p)}</span>${VL.esc(p.name)}</span>`;
     };
-    $('winName').innerHTML = win.team
+    const mw = VL.matchWinner(state);
+    const wonMatch = !!mw && VL.sideKeyOf(mw) === VL.sideKeyOf(win);
+    const score = VL.matchHtml(state);
+    $('winName').innerHTML = (win.team
       ? `<div class="win-team">${t('team', { n: win.team })}</div><div class="win-members">${win.players.map(chip).join('')}</div>`
-      : chip(win.players[0]);
+      : chip(win.players[0]))
+      + (wonMatch ? `<div class="win-match">${t('match.won')}</div>` : '')
+      + (score ? `<div>${score}</div>` : '');
     ov.classList.toggle('has-recap', !!state.recap);
     const recap = VLRecap.html(state);
     if (recap !== shownRecap) { $('winRecap').innerHTML = recap; shownRecap = recap; }
@@ -355,14 +385,13 @@
   function stopDraw() {
     drawRun += 1;
     drawing = false;
-    pendingRoll = null;
+    rollView.drop();
     $('draw').classList.add('hidden');
   }
   function playDraw() {
     if (drawing) return;
     drawing = true;
-    rollRun += 1;
-    $('rollOv').classList.add('hidden');
+    rollView.stop();
     const run = ++drawRun;
     const ov = $('draw');
     const nameEl = $('drawName');
@@ -374,8 +403,8 @@
     let i = Math.floor(Math.random() * players.length);
     let delay = 60;
     const show = (p) => {
-      const hex = VL.colorHex(state, p.color);
-      nameEl.textContent = p.name;
+      const hex = VL.hexOf(state, p);
+      nameEl.innerHTML = `<span class="win-av">${VL.avatarSvg(state, p)}</span><span class="draw-text">${VL.esc(p.name)}</span>`;
       nameEl.style.setProperty('--c', hex);
     };
     const step = () => {
@@ -387,11 +416,7 @@
         setTimeout(() => { if (run === drawRun) {
           ov.classList.add('hidden');
           drawing = false;
-          if (pendingRoll) {
-            const r = pendingRoll;
-            pendingRoll = null;
-            if (Date.now() + clockOffset - r.at <= 5000) playRoll(r); // not a stale one
-          }
+          rollView.flush();
         } }, 3200);
         return;
       }
@@ -404,47 +429,10 @@
   }
 
   // ---------------------------------------------------------------- dice and coin
-  // A roll is animated once, when its id is newer than the last one this page has seen. The first state
-  // after a (re)load only remembers the id. A newer roll replaces the running one. The start-player draw
-  // wins: a roll that arrives while it runs is only remembered. A roll older than 5 s (a restored
-  // session) is not animated either.
-  let lastRollId = null;
-  let rollRun = 0;
-  let pendingRoll = null;
-  function rollSeen(roll) {
-    const id = roll ? roll.id : 0;
-    if (lastRollId === null) { lastRollId = id; return; }
-    if (!roll || id <= lastRollId) { if (id < lastRollId) lastRollId = id; return; } // id lower: new session
-    lastRollId = id;
-    if (Date.now() + clockOffset - roll.at > 5000) return; // an old roll, e.g. from a restored session
-    if (drawing) pendingRoll = roll; // shown right after the draw
-    else playRoll(roll);
-  }
-  function playRoll(roll) {
-    const run = ++rollRun;
-    const ov = $('rollOv');
-    const resEl = $('rollResult');
-    const byEl = $('rollBy');
-    const txt = VL.rollText(state, roll);
-    const done = () => {
-      resEl.textContent = txt.result;
-      byEl.innerHTML = txt.byHtml;
-      ov.classList.add('done');
-      setTimeout(() => { if (run === rollRun) ov.classList.add('hidden'); }, 3000);
-    };
-    ov.classList.remove('hidden', 'done');
-    if (state.settings.animations === false) { done(); return; }
-    byEl.textContent = '';
-    const faces = VL.rollFaces(roll.kind);
-    const t0 = Date.now();
-    const spin = () => {
-      if (run !== rollRun) return;
-      if (Date.now() - t0 >= VL.ROLL_SPIN_MS) { done(); return; }
-      resEl.textContent = faces[Math.floor(Math.random() * faces.length)];
-      setTimeout(spin, 70 + (Date.now() - t0) / 8);
-    };
-    spin();
-  }
+  // The picture of a roll (public/roll-view.js). The start-player draw wins: a roll that arrives while it runs
+  // is shown right after it.
+  const rollView = VLRoll.attach({ state: () => state, offset: () => clockOffset, busy: () => drawing });
+  const rollSeen = (roll) => rollView.seen(roll);
 
   // ---------------------------------------------------------------- dashboard extras
   $('fsBtn').onclick = () => {
@@ -452,6 +440,7 @@
     if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
     else if (el.requestFullscreen || el.webkitRequestFullscreen) (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
   };
+  if (VL.shell() || VL.inServerView) $('fsBtn').style.display = 'none'; // the phone app fills the screen anyway
   // The Android TV app shows the dashboard full screen anyway; instead it gets a reload button,
   // which keeps the focus (nothing else to select on the TV), so OK on the remote reloads.
   if (TV_APP) {
@@ -476,6 +465,9 @@
     VLKeepAwake.start();
     window.addEventListener('resize', () => state && state.phase === 'running' && renderBoard());
   }
+
+  // In the phone app: the button for its menu. The console has its own in the status line.
+  if (MODE !== 'admin') VL.appMenu(document.querySelector('.topbar'), { place: 'start' });
 
   // ---------------------------------------------------------------- console (console.js)
   const consoleUi = VLConsole.init({

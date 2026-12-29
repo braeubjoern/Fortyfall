@@ -3,6 +3,7 @@
 // Limits keep the dashboard smooth when life changes come in quickly.
 (() => {
   // Lighter effects in the Android TV app (weak GPUs), which adds VibeLifeTV/<version> to its user agent.
+  // keeps the old name: the token of the TV app's user agent, see DashActivity.java
   const TV_APP = /\bVibeLifeTV\//.test(navigator.userAgent);
   const $ = (id) => document.getElementById(id);
   const FX_MAX = 6; // effects of one kind on screen at once

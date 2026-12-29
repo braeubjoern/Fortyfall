@@ -13,7 +13,7 @@ const { execFileSync, spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 
 test('the pruned app passes the server and security tests', { timeout: 180000 }, () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vibelife-pruned-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fortyfall-pruned-'));
   try {
     for (const f of ['server.js', 'server', 'package.json', 'public', 'gamemodes', 'node_modules']) {
       fs.cpSync(path.join(ROOT, f), path.join(dir, f), { recursive: true });
@@ -24,9 +24,11 @@ test('the pruned app passes the server and security tests', { timeout: 180000 },
     assert.ok(!fs.existsSync(path.join(dir, 'node_modules/yargs')), 'qrcode command line tool removed');
     assert.ok(fs.existsSync(path.join(dir, 'node_modules/express/LICENSE')), 'license files kept');
 
-    const r = spawnSync(process.execPath, ['--test', 'test/server.test.js', 'test/security.test.js', 'test/gamemodes.test.js'], {
+    // The tap reporter by name: the default one differs between Node.js versions.
+    const r = spawnSync(process.execPath, ['--test', '--test-reporter=tap', 'test/server.test.js', 'test/security.test.js', 'test/gamemodes.test.js'], {
       cwd: ROOT,
       // NODE_TEST_CONTEXT would make the inner run report to this one instead of running on its own.
+      // keeps the old name: VIBELIFE_ROOT is the variable the tests read
       env: { ...process.env, NODE_TEST_CONTEXT: undefined, VIBELIFE_ROOT: dir },
       encoding: 'utf8',
     });

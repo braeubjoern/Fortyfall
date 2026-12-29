@@ -1,0 +1,4 @@
+/* The reason the system shows once for the local network (Info.plist has the same text). */
+"NSLocalNetworkUsageDescription" = "Fortyfall connects to games in this Wi-Fi, and other phones join yours. Without this, they cannot connect.";
+/* The reason the system shows once for the camera, when a QR code is scanned. */
+"NSCameraUsageDescription" = "Scan the QR code of a game to join it.";

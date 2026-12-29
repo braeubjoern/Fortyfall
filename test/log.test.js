@@ -18,7 +18,7 @@ test('actions are logged with IP, player and result, secrets are not', async () 
     await call(p.socket, 'player:life', { delta: -5 });
     await call(gm, 'admin:kick', { id: p.id });
     await call(await srv.connect(), 'admin:auth', { pin: 'wrong-pin' });
-    const file = path.join(srv.dir, 'logs', 'vibelife.log');
+    const file = path.join(srv.dir, 'logs', 'fortyfall.log');
     await waitFor(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('admin:kick'));
     const log = fs.readFileSync(file, 'utf8');
 
@@ -48,7 +48,7 @@ test('versions are logged; the console can view the log, others cannot', async (
     const version = require('../package.json').version;
     await srv.connect({ auth: { v: '0.0.9' } });
     const gm = await admin(srv);
-    const file = path.join(srv.dir, 'logs', 'vibelife.log');
+    const file = path.join(srv.dir, 'logs', 'fortyfall.log');
     await waitFor(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('client v0.0.9'));
     const log = fs.readFileSync(file, 'utf8');
     assert.match(log, new RegExp(`server started, new session \\(server v${version.replace(/\./g, '\\.')}, Node v`));
@@ -73,11 +73,11 @@ test('log files rotate: at most 10 files, none over the size limit', async () =>
     const [p] = await joinPlayers(srv, 1);
     await call(gm, 'admin:start', {});
     for (let i = 0; i < 120; i++) await call(p.socket, 'player:life', { delta: i % 2 ? 1 : -1 });
-    await waitFor(() => readLogs(srv.dir).includes('vibelife.9.log'));
+    await waitFor(() => readLogs(srv.dir).includes('fortyfall.9.log'));
     for (let i = 0; i < 20; i++) await call(p.socket, 'player:life', { delta: 1 });
     const files = readLogs(srv.dir);
-    assert.deepEqual(files, ['vibelife.1.log', 'vibelife.2.log', 'vibelife.3.log', 'vibelife.4.log', 'vibelife.5.log',
-      'vibelife.6.log', 'vibelife.7.log', 'vibelife.8.log', 'vibelife.9.log', 'vibelife.log']);
+    assert.deepEqual(files, ['fortyfall.1.log', 'fortyfall.2.log', 'fortyfall.3.log', 'fortyfall.4.log', 'fortyfall.5.log',
+      'fortyfall.6.log', 'fortyfall.7.log', 'fortyfall.8.log', 'fortyfall.9.log', 'fortyfall.log']);
     for (const f of files) assert.ok(fs.statSync(path.join(srv.dir, 'logs', f)).size <= max, f);
     // The oldest lines are gone: the first event (join) is no longer in any file.
     const all = files.map((f) => fs.readFileSync(path.join(srv.dir, 'logs', f), 'utf8')).join('');

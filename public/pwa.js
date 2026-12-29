@@ -10,12 +10,14 @@
   // Phone or tablet: iOS, Android or another mobile browser, or a touch screen without a mouse.
   const mobile = ios || /Android|Mobi|Tablet/i.test(navigator.userAgent)
     || (matchMedia('(pointer: coarse)').matches && matchMedia('(hover: none)').matches);
+  // A page in the phone app (in the frame of its shell, or a server's page) is never installable: no buttons, no service worker.
+  const inApp = window !== window.top || VL.inServerView;
   const root = document.documentElement;
   const fsFn = root.requestFullscreen || root.webkitRequestFullscreen;
   const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
 
   function sync() {
-    const app = standalone();
+    const app = standalone() || inApp;
     document.querySelectorAll('.pwa-install, .pwa-hint').forEach((el) => el.classList.toggle('hidden', app || !mobile));
     document.querySelectorAll('.pwa-fs').forEach((el) => el.classList.toggle('hidden', app || !fsFn || isFs()));
   }
@@ -45,7 +47,7 @@
     else if (e.target.closest('.pwa-fs')) fullscreen();
   });
   // Service workers need https (or localhost); over plain http the page still works, just not installable in Chrome.
-  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if (!inApp && 'serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
   window.VLPwa = { standalone, mobile, sync, install, fullscreen };
   sync();

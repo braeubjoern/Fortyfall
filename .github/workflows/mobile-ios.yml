@@ -1,0 +1,72 @@
+name: Phone app for iOS
+
+# Tests the LAN part of the Fortyfall phone app (mobile/lanserver-ios, Swift) and builds the app for the iOS
+# simulator without signing. The conformance suite checks the LAN part through the bridge (mobile/conformance/bridge.mjs).
+# The running app is not checked here.
+# Only runs when started by hand (Actions → Phone app for iOS → Run workflow), or by another workflow.
+# Not part of this workflow: signing for the App Store and TestFlight. That needs the owner's Apple developer
+# account, certificates and provisioning profile, which are not in the repository; the signed build
+# would be added here with them (not with secrets in the command line).
+# The app project is mobile/ios (App scheme).
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    # The same macOS runner as the desktop app (desktop.yml).
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # The Xcode with the iOS 27 SDK; the runner image has several Xcode versions.
+      - name: Select Xcode with the iOS 27 SDK
+        run: |
+          set -euo pipefail
+          found=""
+          for app in /Applications/Xcode*.app; do
+            if ls "$app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs" 2>/dev/null | grep -q '^iPhoneSimulator27'; then
+              found="$app"
+            fi
+          done
+          if [ -z "$found" ]; then
+            echo "::error::No Xcode with the iOS 27 SDK on this runner."
+            exit 1
+          fi
+          sudo xcode-select -s "$found"
+          xcodebuild -version
+
+      - name: Install the server and the app's files
+        run: |
+          set -euo pipefail
+          npm ci
+          node mobile/scripts/build.mjs --native capacitor
+          (cd mobile && npm ci && npx cap sync ios)
+
+      - name: Swift tests of the LAN part
+        run: |
+          set -euo pipefail
+          (cd mobile/lanserver-ios && swift test)
+
+      # The bridge starts the LAN part and puts the real game host behind it (mobile/conformance/bridge.mjs).
+      - name: Conformance suite against the LAN part
+        run: |
+          set -euo pipefail
+          (cd mobile/lanserver-ios && swift build -c release --product lanserver-cli)
+          node mobile/conformance/bridge.mjs -- mobile/lanserver-ios/.build/release/lanserver-cli
+
+      # mobile/ios: the App project. Simulator build, no code signing.
+      - name: Build the app for the simulator
+        run: |
+          set -euo pipefail
+          (cd mobile/ios/App && xcodebuild -scheme App -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO build)
+          app=$(find "$RUNNER_TEMP/derived/Build/Products" -maxdepth 2 -name '*.app' | head -1)
+          test -n "$app"

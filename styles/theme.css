@@ -1,7 +1,11 @@
 /*
- * VibeLife design system – shared by the dashboard, the console and the phones.
- * Tokens live in @theme (Tailwind v4), so they are usable as utilities (bg-abyss-900, text-gold-300,
- * font-heading …) and as CSS variables (var(--color-gold-300)) inside the component classes below.
+ * Fortyfall design system – shared by the dashboard, the console and the phones.
+ * Tokens live in @theme (Tailwind v4), so they are usable as utilities (bg-surface-900, text-accent-300,
+ * font-heading …) and as CSS variables (var(--color-accent-300)) inside the component classes below.
+ * They are named after their job, not their look. The values here are the theme "fantasy", the base of the others;
+ * a theme in styles/themes/ only sets other values (see docs/development.md, "Themes"). The default look is the first
+ * one in public/themes.js.
+ * Never write a colour into a component: use a token, with --alpha(var(--color-…) / 40%) for transparency.
  */
 
 @theme {
@@ -9,60 +13,120 @@
   --font-heading: "Cinzel", Georgia, "Times New Roman", serif;
   --font-sans: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
 
-  /* night-sky stone */
-  --color-abyss-950: #05060a;
-  --color-abyss-900: #0a0c13;
-  --color-abyss-850: #0f121b;
-  --color-abyss-800: #141824;
-  --color-abyss-700: #1c2131;
-  --color-abyss-600: #272d41;
-  --color-abyss-500: #394058;
+  /* surface: page, cards, controls (950 = darkest). fantasy: night-sky stone */
+  --color-surface-950: #05060a;
+  --color-surface-900: #0a0c13;
+  --color-surface-850: #0f121b;
+  --color-surface-800: #141824;
+  --color-surface-700: #1c2131;
+  --color-surface-600: #272d41;
+  --color-surface-500: #394058;
 
-  /* parchment / ivory text */
-  --color-mist-50: #f6f1e4;
-  --color-mist-100: #ebe4d2;
-  --color-mist-300: #c9c0a9;
-  --color-mist-500: #918a77;
-  --color-mist-700: #5f5a4e;
+  /* ink: text (50 = strongest). fantasy: parchment */
+  --color-ink-50: #f6f1e4;
+  --color-ink-100: #ebe4d2;
+  --color-ink-300: #c9c0a9;
+  --color-ink-400: #ada58f;
+  --color-ink-500: #918a77;
+  --color-ink-700: #5f5a4e;
 
-  /* gilt */
-  --color-gold-50: #fff9e6;
-  --color-gold-100: #f7e8bd;
-  --color-gold-200: #ecd48e;
-  --color-gold-300: #e0bd62;
-  --color-gold-400: #cfa142;
-  --color-gold-500: #b0832c;
-  --color-gold-600: #8a6420;
-  --color-gold-700: #5f4416;
-  --color-gold-800: #33250d;
+  /* accent: headings, borders, primary buttons. fantasy: gilt */
+  --color-accent-50: #fff9e6;
+  --color-accent-100: #f7e8bd;
+  --color-accent-200: #ecd48e;
+  --color-accent-300: #e0bd62;
+  --color-accent-400: #cfa142;
+  --color-accent-500: #b0832c;
+  --color-accent-600: #8a6420;
+  --color-accent-700: #5f4416;
+  --color-accent-800: #33250d;
+  --color-accent-900: #211808;
 
-  /* damage, healing, magic */
-  --color-blood-300: #f08a7e;
-  --color-blood-400: #e0574a;
-  --color-blood-500: #b3261e;
-  --color-blood-700: #6e1410;
-  --color-blood-900: #2a0a09;
-  --color-verdant-300: #8ae8ad;
-  --color-verdant-400: #3fcf78;
-  --color-verdant-600: #1f8a4c;
-  --color-verdant-900: #0b2616;
-  --color-arcane-300: #b9a8ff;
-  --color-arcane-500: #7a62e0;
+  /* harm: damage, danger; heal: life gain, ok; magic: background glow */
+  --color-harm-300: #f08a7e;
+  --color-harm-400: #e0574a;
+  --color-harm-500: #b3261e;
+  --color-harm-700: #6e1410;
+  --color-harm-900: #2a0a09;
+  --color-heal-300: #8ae8ad;
+  --color-heal-400: #3fcf78;
+  --color-heal-600: #1f8a4c;
+  --color-heal-900: #0b2616;
+  --color-magic-300: #b9a8ff;
+  --color-magic-500: #7a62e0;
+  --color-poison-300: #8ae8ad;
+  --color-poison-600: #1f8a4c;
+  --color-warn: #ffb24d;
+  --color-warn-dark: #9a3d00; /* on accent */
 
-  --radius-rune: 0.6rem;
+  --color-sheen: #fff0c8; /* light edge on raised surfaces, faint lines */
+  --color-scrim: #030407; /* behind dialogs */
+  --color-edge: #6a7290; /* border of fields, checkboxes and switches: at least 3:1 on the surfaces */
+  --color-table-1: #5a4020; /* the table top in the console */
+  --color-table-2: #2d1f0f;
+  --color-player-none: #3a3f52; /* before a player has a colour */
 
-  --shadow-plate: inset 0 1px 0 rgb(255 240 200 / 0.08), inset 0 0 0 1px rgb(0 0 0 / 0.5), 0 8px 24px -10px rgb(0 0 0 / 0.8);
-  --shadow-glow: 0 0 0 1px var(--color-gold-400), 0 0 22px rgb(224 189 98 / 0.45);
+  /* dashboard effects (public/fx.js) */
+  --color-fx-hit: #8a0707;
+  --color-fx-hit-glow: #ff2a1a;
+  --color-fx-heal-100: #b9ffcf;
+  --color-fx-heal-200: #7dffaa;
+  --color-fx-heal-400: #3dff8a;
+  --color-fx-heal-600: #00c853;
+
+  --radius-rune: 0.6rem; /* cards, buttons, fields */
+  --radius-pill: 9999px; /* badges, chips, small round buttons */
+
+  --shadow-plate: inset 0 1px 0 color-mix(in oklab, var(--color-sheen) 8%, transparent), inset 0 0 0 1px rgb(0 0 0 / 0.5), 0 8px 24px -10px rgb(0 0 0 / 0.8);
 
   --animate-rise-in: rise-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-  --animate-shimmer: shimmer 6s linear infinite;
 
   @keyframes rise-in {
     from { transform: translateY(8px) scale(0.97); opacity: 0; }
   }
-  @keyframes shimmer {
-    to { background-position: 200% 0; }
+}
+
+/* Images and backgrounds of the theme (no utilities, so not in @theme). */
+@layer theme {
+  :root, .look {
+    --app-bar: #0d1019; /* the system's bars in the Android app: app_background in its colors.xml */
+    --img-frame: url("/img/frame.svg"); /* card frame, border-image with slice 24 */
+    --img-logo: url("/img/themes/fantasy-logo.svg"); /* start screen of the phone app; drawn by scripts/icons.mjs */
+    --img-texture: url("/img/grain.svg"); /* behind the page; left out in the TV app */
+    --img-select: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23cfa142' stroke-width='1.8'/%3E%3C/svg%3E");
+    --bg-glow:
+      radial-gradient(1100px 650px at 50% -12%, --alpha(var(--color-accent-500) / 20%), transparent 62%),
+      radial-gradient(800px 600px at 105% 105%, --alpha(var(--color-magic-500) / 16%), transparent 60%),
+      radial-gradient(800px 600px at -5% 105%, --alpha(var(--color-heal-600) / 10%), transparent 60%);
+    --ornament: "❖"; /* beside "Victory" */
+    --bg-title: linear-gradient(180deg, var(--color-accent-50) 0%, var(--color-accent-200) 38%, var(--color-accent-400) 62%, var(--color-accent-600) 100%); /* big titles */
+    --bg-primary: linear-gradient(180deg, var(--color-accent-100), var(--color-accent-300) 45%, var(--color-accent-500)); /* main button */
+    --bg-active: linear-gradient(180deg, var(--color-accent-100), var(--color-accent-400)); /* whose turn, winner */
+    --bg-plate: linear-gradient(180deg, var(--color-surface-800), var(--color-surface-850)); /* panels, cards, rows */
+    --bg-card: linear-gradient(180deg, var(--color-surface-800), var(--color-surface-900)); /* dialogs and sheets */
+    --bg-btn: linear-gradient(180deg, var(--color-surface-600), var(--color-surface-700) 55%, var(--color-surface-800)); /* quiet button */
+    --cut: none; /* clip-path of a panel, for a look whose edges are not straight */
+    --tint: 1; /* strength of the player colours on tiles and phones (0-1) */
+    --line: --alpha(var(--color-accent-700) / 75%); /* hairlines, borders of rows */
+    --bg-tab-on: linear-gradient(180deg, --alpha(var(--color-accent-800) / 95%), --alpha(var(--color-accent-900) / 70%)); /* the open tab */
+    --tab-mark: polygon(0 0, 100% 0, 58% 45%, 50% 100%, 42% 45%); /* clip-path of the mark at its edge */
   }
+  /* sizes, the same in every theme */
+  :root {
+    --tap: 2.75rem; /* smallest touch target */
+    --inset-left: env(safe-area-inset-left, 0px); --inset-right: env(safe-area-inset-right, 0px);
+    --inset-bottom: env(safe-area-inset-bottom, 0px);
+    --inset-top: env(safe-area-inset-top, 0px); /* kept free at the top edge; setCut in public/themes.js changes it */
+    --status-h: 2.75rem; /* status line of the console */
+    --tabs-h: 3.5rem; /* tabs at the bottom, the safe area comes on top */
+    --rail-w: 4rem; /* tabs at the side: only icons with a small word */
+    --rail-wide-w: 12rem; /* tabs at the side: icon beside the word */
+    --page-x: 0.75rem; /* space at the sides of a panel */
+    --page-r: max(var(--page-x), var(--inset-right)); --page-l: max(var(--page-x), var(--inset-left));
+  }
+  @media (min-width: 700px) { :root { --page-x: 1.25rem; } }
+  @media (min-width: 1024px) { :root { --page-x: 1.75rem; } }
+  @media (min-width: 1600px) and (min-height: 800px) { :root { --page-x: 5vw; } }
 }
 
 /* ---------- fonts (served locally from node_modules/@fontsource, see server.js) */
@@ -82,37 +146,40 @@
 @layer base {
   html, body { @apply m-0 h-full; }
   body {
-    @apply font-sans text-mist-100 antialiased;
-    background-color: var(--color-abyss-950);
-    background-image:
-      radial-gradient(1100px 650px at 50% -12%, rgb(176 131 44 / 0.20), transparent 62%),
-      radial-gradient(800px 600px at 105% 105%, rgb(122 98 224 / 0.16), transparent 60%),
-      radial-gradient(800px 600px at -5% 105%, rgb(31 138 76 / 0.10), transparent 60%),
-      url("/img/grain.svg");
+    @apply font-sans text-ink-100 antialiased;
+    background-color: var(--color-surface-950);
+    background-image: var(--bg-glow), var(--img-texture);
     background-attachment: fixed;
   }
+  /* Android app: the page ends at the system's bars, so what is drawn behind it runs out into their colour. */
+  :root[data-bars] body {
+    background-image: linear-gradient(var(--app-bar), transparent 4rem calc(100% - 3rem), var(--app-bar)), var(--bg-glow), var(--img-texture);
+  }
   h1, h2, h3 { @apply font-heading font-bold tracking-wide; }
-  ::selection { background: var(--color-gold-600); color: var(--color-gold-50); }
-  :focus-visible { outline: 2px solid var(--color-gold-300); outline-offset: 2px; }
+  ::selection { background: var(--color-accent-600); color: var(--color-accent-50); }
+  :focus-visible { outline: 2px solid var(--color-accent-300); outline-offset: 2px; }
+  /* A part of the page in the look of a player: data-theme says which one (scripts/look-css.mjs). */
+  .look { @apply font-sans text-ink-100; font-feature-settings: normal; word-spacing: normal; }
 }
 
 /* ---------- reusable surfaces (utilities, so components can @apply them) */
-/* gilded card frame (corner ornaments from /img/frame.svg) */
+/* gilded card frame (corner ornaments from --img-frame) */
 @utility frame {
   border: 14px solid transparent;
-  border-image: url("/img/frame.svg") 24 / 14px stretch;
+  border-image: var(--img-frame) 24 / 14px stretch;
   border-radius: 6px;
 }
 /* stone plate with a fine gold rim – panels, cards, list rows */
 @utility plate {
   border-radius: var(--radius-rune);
-  border: 1px solid rgb(95 68 22 / 0.75);
+  border: 1px solid --alpha(var(--color-accent-700) / 75%);
   box-shadow: var(--shadow-plate);
-  background: linear-gradient(180deg, var(--color-abyss-800), var(--color-abyss-850));
+  background: var(--bg-plate);
+  clip-path: var(--cut);
 }
 /* gold leaf text */
 @utility gilded {
-  background: linear-gradient(180deg, var(--color-gold-50) 0%, var(--color-gold-200) 38%, var(--color-gold-400) 62%, var(--color-gold-600) 100%);
+  background: var(--bg-title);
   -webkit-background-clip: text; background-clip: text; color: transparent;
   -webkit-box-decoration-break: clone; box-decoration-break: clone;
 }
@@ -120,89 +187,164 @@
 @utility rune-heading {
   display: flex; align-items: center; gap: 0.75rem;
   font-family: var(--font-heading); font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em;
-  color: var(--color-gold-300);
-  &::before, &::after { content: ""; height: 1px; flex: 1; background: linear-gradient(90deg, transparent, var(--color-gold-600)); }
-  &::after { background: linear-gradient(90deg, var(--color-gold-600), transparent); }
+  color: var(--color-accent-300);
+  &::before, &::after { content: ""; height: 1px; flex: 1; background: linear-gradient(90deg, transparent, var(--color-accent-600)); }
+  &::after { background: linear-gradient(90deg, var(--color-accent-600), transparent); }
 }
 
 /* ---------- shared components */
 @layer components {
   /* buttons */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-rune px-4 py-2.5 font-heading text-[0.92rem] font-bold tracking-wider text-gold-100 cursor-pointer select-none transition;
-    border: 1px solid var(--color-gold-700);
-    background: linear-gradient(180deg, var(--color-abyss-600), var(--color-abyss-700) 55%, var(--color-abyss-800));
-    box-shadow: inset 0 1px 0 rgb(255 240 200 / 0.12), 0 2px 6px rgb(0 0 0 / 0.5);
+    @apply inline-flex items-center justify-center gap-2 rounded-rune px-4 py-2.5 font-heading text-[0.92rem] font-bold tracking-wider text-accent-100 cursor-pointer select-none transition;
+    border: 1px solid var(--color-accent-700);
+    background: var(--bg-btn);
+    box-shadow: inset 0 1px 0 --alpha(var(--color-sheen) / 12%), 0 2px 6px rgb(0 0 0 / 0.5);
   }
-  .btn:hover:not(:disabled) { border-color: var(--color-gold-500); color: var(--color-gold-50); box-shadow: inset 0 1px 0 rgb(255 240 200 / 0.18), 0 0 14px rgb(224 189 98 / 0.25); }
+  .btn:hover:not(:disabled) { border-color: var(--color-accent-500); color: var(--color-accent-50); box-shadow: inset 0 1px 0 --alpha(var(--color-sheen) / 18%), 0 0 14px --alpha(var(--color-accent-300) / 25%); }
   .btn:active:not(:disabled) { transform: translateY(1px); }
   .btn:disabled { @apply opacity-40 cursor-not-allowed; }
   .btn.primary {
-    @apply text-abyss-950;
-    border-color: var(--color-gold-300);
-    background: linear-gradient(180deg, var(--color-gold-100), var(--color-gold-300) 45%, var(--color-gold-500));
+    @apply text-surface-950;
+    border-color: var(--color-accent-300);
+    background: var(--bg-primary);
     text-shadow: 0 1px 0 rgb(255 255 255 / 0.35);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), inset 0 -2px 0 rgb(0 0 0 / 0.15), 0 4px 14px -4px rgb(224 189 98 / 0.55);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), inset 0 -2px 0 rgb(0 0 0 / 0.15), 0 4px 14px -4px --alpha(var(--color-accent-300) / 55%);
   }
-  .btn.primary:hover:not(:disabled) { color: var(--color-abyss-950); filter: brightness(1.07); }
+  .btn.primary:hover:not(:disabled) { color: var(--color-surface-950); filter: brightness(1.07); }
   .btn.danger {
-    @apply text-mist-50;
-    border-color: var(--color-blood-400);
-    background: linear-gradient(180deg, var(--color-blood-400), var(--color-blood-500) 50%, var(--color-blood-700));
+    @apply text-ink-50;
+    border-color: var(--color-harm-400);
+    background: linear-gradient(180deg, var(--color-harm-500), var(--color-harm-500) 50%, var(--color-harm-700));
   }
   .btn.ghost { background: transparent; box-shadow: none; }
 
-  /* confirmation dialog (public/dialog.js) */
+  /* The menu button of the phone app: 44 px to touch, a disc of 32 px to see (VL.appMenu). */
+  :is(.app-menu, .bar-dice) {
+    @apply relative isolate inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-1.5 border-0 bg-transparent p-0 text-accent-100;
+    min-width: var(--tap); height: var(--tap);
+    -webkit-tap-highlight-color: transparent;
+  }
+  :is(.app-menu, .bar-dice)::before {
+    content: ""; @apply absolute -z-10 rounded-pill border border-accent-600;
+    inset: calc((var(--tap) - 2rem) / 2);
+    background: --alpha(var(--color-surface-900) / 92%);
+  }
+  :is(.app-menu, .bar-dice):hover::before { border-color: var(--color-accent-400); }
+  :is(.app-menu, .bar-dice):active::before { background: var(--color-surface-600); }
+  :is(.app-menu, .bar-dice) .ico { width: 1.125rem; height: 1.125rem; }
+  /* with its word */
+  .app-menu:has(> span) { @apply px-3 font-heading text-[0.95rem] font-bold; }
+  .app-menu:has(> span)::before { inset-inline: 0; }
+  .app-menu[data-app-menu=corner] { @apply absolute z-20; top: calc(0.5rem + var(--inset-top)); left: calc(0.5rem + var(--inset-left)); }
+
+  /* A question (public/dialog.js). As <dialog> it fills the page too: a tap beside the box hits the dialog itself. */
+  dialog.vl-dialog { @apply m-0 size-full max-h-none max-w-none border-0 text-inherit; }
+  dialog.vl-dialog::backdrop { background: transparent; }
   .vl-dialog {
     @apply fixed inset-0 z-[300] flex items-center justify-center p-4;
-    background: rgb(3 4 7 / 0.72); backdrop-filter: blur(3px);
+    background: --alpha(var(--color-scrim) / 72%); backdrop-filter: blur(3px);
   }
   .vl-dialog-box {
     @apply frame w-[min(440px,100%)] p-6;
     border-width: 18px; border-image-width: 18px;
-    background: linear-gradient(180deg, var(--color-abyss-800), var(--color-abyss-900));
+    background: var(--bg-card);
     background-clip: border-box; background-origin: border-box;
     box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.9);
   }
-  .vl-dialog-text { @apply m-0 mb-6 text-lg leading-snug text-mist-100; }
-  .vl-dialog-actions { @apply flex flex-wrap justify-end gap-3; }
+  .vl-dialog-text { @apply m-0 mb-6 text-lg leading-snug text-ink-100; }
+  /* Both answers have the same size, also when they stand below each other. */
+  .vl-dialog-actions { @apply grid gap-3; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); grid-auto-rows: 1fr; }
+  .vl-dialog-actions .btn { min-width: 0; min-height: var(--tap); overflow-wrap: anywhere; }
+
+  /* a <dialog> that comes up from the bottom edge, e.g. the menu of the phone app */
+  .sheet {
+    @apply fixed inset-x-0 top-auto bottom-0 mx-auto my-0 overflow-y-auto overscroll-contain text-ink-100;
+    width: min(100%, 28rem); max-width: none; max-height: 85dvh;
+    padding: 0.75rem max(0.75rem, var(--inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, var(--inset-left));
+    border: 1px solid var(--color-accent-600); border-bottom: 0;
+    border-radius: var(--radius-rune) var(--radius-rune) 0 0;
+    background: var(--bg-card);
+    box-shadow: 0 -20px 60px -20px rgb(0 0 0 / 0.9);
+    animation: sheet-in 180ms ease-out;
+  }
+  /* Its entries, all the same size and look: <button class="sheet-item" role="menuitem"><i class="ico ico-table"></i> Table</button>.
+     The way back (Cancel) is an entry too. aria-current marks the view that is shown. */
+  .sheet-item {
+    @apply relative flex w-full cursor-pointer select-none items-center gap-3 border-0 bg-transparent px-4 py-2 text-left font-heading text-base font-bold tracking-wide text-accent-100;
+    min-height: 3.5rem;
+    border-radius: var(--radius-rune);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .sheet-item + .sheet-item::before { content: ""; @apply absolute inset-x-0 top-0 h-px; background: var(--line); }
+  .sheet-item:hover { background: var(--color-surface-700); }
+  .sheet-item:active { background: var(--color-surface-600); }
+  .sheet-item[aria-current] { background: var(--bg-tab-on); color: var(--color-accent-50); }
+  .sheet-item:focus-visible { outline-offset: -2px; }
+  .sheet::backdrop { background: --alpha(var(--color-scrim) / 72%); }
+  @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
 
   /* form controls */
   .input, .select, :where(input[type=text], input[type=number], input[type=password], select) {
-    @apply rounded-rune border border-abyss-500 bg-abyss-900 px-3 py-2 text-mist-100 font-sans text-base;
+    @apply rounded-rune border border-edge bg-surface-900 px-3 py-2 text-ink-100 font-sans text-base;
     box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.55);
   }
-  .input:focus, .select:focus, :where(input[type=text], input[type=number], input[type=password], select):focus { @apply outline-none border-gold-400; box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.55), 0 0 0 3px rgb(224 189 98 / 0.22); }
+  .input:focus, .select:focus, :where(input[type=text], input[type=number], input[type=password], select):focus { @apply outline-none border-accent-400; box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.55), 0 0 0 3px --alpha(var(--color-accent-300) / 22%); }
   .select, :where(select) {
     @apply appearance-none pr-9;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23cfa142' stroke-width='1.8'/%3E%3C/svg%3E");
+    background-image: var(--img-select);
     background-repeat: no-repeat; background-position: right 0.75rem center; background-size: 0.7rem;
   }
-  :where(select) option { background: var(--color-abyss-800); color: var(--color-mist-100); }
+  :where(select) option { background: var(--color-surface-800); color: var(--color-ink-100); }
   .checkbox, :where(input[type=checkbox]) {
-    @apply appearance-none size-5 shrink-0 rounded-[4px] border border-gold-600 bg-abyss-900 cursor-pointer grid place-content-center;
+    @apply appearance-none size-5 shrink-0 rounded-[4px] border border-edge bg-surface-900 cursor-pointer grid place-content-center;
   }
-  :where(input[type=checkbox])::before { content: ""; @apply size-2.5 scale-0 transition-transform; background: var(--color-gold-300); clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%); }
-  :where(input[type=checkbox]):checked { @apply border-gold-400; background: var(--color-gold-800); }
+  :where(input[type=checkbox])::before { content: ""; @apply size-2.5 scale-0 transition-transform; background: var(--color-accent-300); clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%); }
+  :where(input[type=checkbox]):checked { @apply border-accent-400; background: var(--color-accent-800); }
   :where(input[type=checkbox]):checked::before { @apply scale-100; }
+
+  /* on/off, acts at once: <input type="checkbox" role="switch" switch>. The track is 26 px high, the touch area 44 px. */
+  .switch, input[role=switch] {
+    @apply relative m-0 inline-block shrink-0 align-middle cursor-pointer appearance-none rounded-pill border border-edge bg-surface-900 transition-colors;
+    width: 2.75rem; height: 1.625rem;
+    box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.55);
+  }
+  :is(.switch, input[role=switch])::before {
+    content: ""; @apply absolute scale-100 rounded-pill transition-transform;
+    left: 3px; top: 3px; width: 1.125rem; height: 1.125rem;
+    background: var(--color-ink-400); clip-path: none;
+  }
+  :is(.switch, input[role=switch])::after { content: ""; position: absolute; inset: calc((1.625rem - var(--tap)) / 2 - 1px) -1px; }
+  :is(.switch, input[role=switch]):checked { border-color: var(--color-accent-300); background: var(--color-accent-800); }
+  :is(.switch, input[role=switch]):checked::before { transform: translateX(1.125rem); background: var(--color-accent-300); }
+  :is(.switch, input[role=switch]):disabled { @apply cursor-not-allowed opacity-40; }
+  @media (prefers-reduced-motion: reduce) { .switch, input[role=switch], :is(.switch, input[role=switch])::before { transition: none; } }
+  @media (forced-colors: active) {
+    :is(.switch, input[role=switch])::before { forced-color-adjust: none; background: ButtonText; }
+    :is(.switch, input[role=switch]):checked::before { background: Highlight; }
+  }
 
   /* avatar portrait with a gold rim; red = not connected */
   .av {
     @apply inline-block shrink-0 overflow-hidden rounded-full;
     width: 2.4em; height: 2.4em;
-    box-shadow: 0 0 0 2px var(--color-abyss-950), 0 0 0 3px var(--color-gold-600);
+    box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 3px var(--color-accent-600);
   }
-  .av.off { box-shadow: 0 0 0 2px var(--color-abyss-950), 0 0 0 4px var(--color-blood-400), 0 0 12px rgb(224 87 74 / 0.45); }
+  .av.off { box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 4px var(--color-harm-400), 0 0 12px --alpha(var(--color-harm-400) / 45%); }
   .av svg { @apply block size-full; }
 
   .spinner {
     @apply size-11 rounded-full animate-spin;
-    border: 3px solid var(--color-abyss-600); border-top-color: var(--color-gold-300);
-    box-shadow: 0 0 18px rgb(224 189 98 / 0.2);
+    border: 3px solid var(--color-surface-600); border-top-color: var(--color-accent-300);
+    box-shadow: 0 0 18px --alpha(var(--color-accent-300) / 20%);
   }
 
-  .hint { @apply text-mist-500; }
-  .error { @apply text-blood-300 min-h-[1.2em]; }
+  .hint { @apply text-ink-500; }
+  .error { @apply text-harm-300 min-h-[1.2em]; }
 }
 
+/* Outside the layers, so that no layout class ever shows a closed dialog. */
+dialog:not([open]) { display: none; }
+
+@keyframes sheet-in { from { transform: translateY(100%); } }
 @keyframes blink { 50% { opacity: 0.45; } }

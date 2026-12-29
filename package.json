@@ -1,6 +1,7 @@
 {
-  "name": "vibelife",
-  "version": "0.4.5",
+  "name": "fortyfall",
+  "version": "0.5.0",
+  "build": 80,
   "description": "Life tracker for Commander games with phone sign-in via QR code",
   "main": "server.js",
   "scripts": {
@@ -8,25 +9,31 @@
     "test": "node --test \"test/*.test.js\"",
     "test:e2e": "node --test --test-concurrency=1 \"test/e2e/*.test.js\"",
     "test:all": "npm test && npm run test:e2e",
-    "build:css": "tailwindcss -i styles/display.css -o public/css/display.css --minify && tailwindcss -i styles/play.css -o public/css/play.css --minify && tailwindcss -i styles/about.css -o public/css/about.css --minify",
-    "watch:css": "tailwindcss -i styles/display.css -o public/css/display.css --watch & tailwindcss -i styles/play.css -o public/css/play.css --watch & tailwindcss -i styles/about.css -o public/css/about.css --watch",
+    "build:css": "node scripts/build-css.mjs",
+    "watch:css": "node scripts/build-css.mjs --watch",
     "licenses": "node scripts/licenses.mjs",
+    "version": "node mobile/scripts/ios-version.mjs && git add mobile/ios/App/App.xcodeproj/project.pbxproj",
     "desktop:dev": "node desktop/scripts/stage.mjs && cd desktop && hutch install --frozen-lockfile && hutch electrobun build",
     "desktop:build": "node desktop/scripts/stage.mjs && cd desktop && hutch install --frozen-lockfile && hutch electrobun build --env=stable && node -e \"process.platform==='darwin'&&require('child_process').execSync('sh scripts/mac-sign.sh stable',{stdio:'inherit'})\" && node scripts/portable.mjs"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/braeubjoern/VibeLife.git"
+    "url": "git+https://github.com/braeubjoern/Fortyfall.git"
   },
   "license": "GPL-3.0",
   "bugs": {
-    "url": "https://github.com/braeubjoern/VibeLife/issues"
+    "url": "https://github.com/braeubjoern/Fortyfall/issues"
   },
-  "homepage": "https://github.com/braeubjoern/VibeLife#readme",
+  "homepage": "https://github.com/braeubjoern/Fortyfall#readme",
   "dependencies": {
     "@fontsource/alegreya-sans": "^5.3.0",
+    "@fontsource/berkshire-swash": "^6.0.0",
+    "@fontsource/chakra-petch": "^6.0.1",
     "@fontsource/cinzel": "^5.3.0",
     "@fontsource/cinzel-decorative": "^5.3.0",
+    "@fontsource/grenze": "^6.0.1",
+    "@fontsource/new-rocker": "6.0.0",
+    "@fontsource/rajdhani": "^6.0.0",
     "express": "^5.3.0",
     "multicast-dns": "^7.2.5",
     "qrcode": "^1.5.4",
@@ -34,9 +41,11 @@
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",
+    "esbuild": "0.28.2",
     "playwright": "^1.63.0",
     "socket.io-client": "^4.8.4",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "ws": "8.23.4"
   },
   "allowScripts": {
     "@parcel/watcher@2.6.0": true

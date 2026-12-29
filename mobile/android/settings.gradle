@@ -1,0 +1,6 @@
+include ':app'
+
+// The LAN server of the phone app (mobile/lanserver-android): the app depends on it by its group and name.
+includeBuild('../lanserver-android')
+
+apply from: 'capacitor.settings.gradle'

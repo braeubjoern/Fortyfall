@@ -6,12 +6,12 @@ const fs = require('fs');
 const net = require('net');
 const os = require('os');
 const path = require('path');
-const { PORT, OWN_URL_DEFAULT, ALLOWED_HOSTS, TRUSTED_PROXIES, PROXY_FILE, localName, IN_CONTAINER, ownUrl } = require('./config');
+const { PORT, OWN_URL_DEFAULT, TV_SERVER, ALLOWED_HOSTS, TRUSTED_PROXIES, PROXY_FILE, localName, IN_CONTAINER, ownUrl } = require('./config');
 const { store } = require('./state');
 
 // The own address for QR codes and links, e.g. https://game.example.net: from the console
 // (settings.publicUrl) or else PUBLIC_URL or ALLOWED_HOSTS; '' = none.
-const ownAddress = () => ownUrl(store.state.settings.publicUrl) || OWN_URL_DEFAULT;
+const ownAddress = () => (!TV_SERVER && ownUrl(store.state.settings.publicUrl)) || OWN_URL_DEFAULT;
 // Its parsed URL and the one from the environment: both stay reachable, so a typo in the console locks nobody out.
 function ownUrls() {
   return [ownAddress(), OWN_URL_DEFAULT].flatMap((a) => {

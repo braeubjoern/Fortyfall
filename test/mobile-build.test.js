@@ -1,0 +1,219 @@
+// The phone app's build (mobile/scripts/build.mjs): the app root, the folder other phones may load (lan/),
+// and the rules the two must keep. The build runs in a temp folder; nothing of the repository changes.
+'use strict';
+
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync, spawnSync } = require('child_process');
+const crypto = require('crypto');
+
+const ROOT = path.join(__dirname, '..');
+const BUILD = path.join(ROOT, 'mobile', 'scripts', 'build.mjs');
+const ROUTES = JSON.parse(fs.readFileSync(path.join(ROOT, 'mobile', 'routes.json'), 'utf8'));
+
+// Files other phones must never get: the game master, the dashboard and the app's own code.
+const FORBIDDEN_IN_LAN = ['index.html', 'dashboard.html', 'console.js', 'console-game.js', 'console-players.js', 'console-seats.js', 'console-settings.js', 'display.js', 'host.js', 'shell.js', 'native.js', 'menu.js', 'connect.js', 'address.js'];
+// Links that lan/ does not serve on purpose: /admin is the game master (PIN), / is the app's start screen.
+const LAN_EXCLUDED = ['/admin', '/'];
+// play.html links its manifest, which the app root does not have (the manifest is for the lan/ pages only).
+// The link is a harmless 404 inside the shell's frame, where the page is not installable anyway.
+const APP_EXCLUDED = ['/manifest.webmanifest'];
+
+let out;
+let second;
+function build(dir) {
+  execFileSync(process.execPath, [BUILD, dir], { cwd: ROOT, stdio: 'pipe' });
+}
+
+// Every file of a tree as { relative path: sha256 }.
+function tree(dir) {
+  const files = {};
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else files[path.relative(dir, p).split(path.sep).join('/')] = crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+    }
+  };
+  walk(dir);
+  return files;
+}
+
+// The references of a file: src, href and css url(). Data and external links are not checked.
+function refsOf(file, text) {
+  const refs = [];
+  if (file.endsWith('.html')) {
+    for (const m of text.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/g)) refs.push(m[1]);
+  } else if (file.endsWith('.css')) {
+    for (const m of text.matchAll(/url\(\s*["']?([^"')]+?)["']?\s*\)/g)) refs.push(m[1]);
+  }
+  return refs.filter((r) => !/^(data:|https?:|\/\/|mailto:|javascript:|#)/.test(r) && r !== '');
+}
+
+// Resolves a reference of a file in dir to a path of the served root ('/x/y') without query and hash.
+function served(file, ref) {
+  const clean = ref.split(/[?#]/)[0];
+  if (clean.startsWith('/')) return clean;
+  return '/' + path.posix.normalize(path.posix.join(path.posix.dirname(file), clean));
+}
+
+// A route counts when its table has it; '/' is the root's index.html.
+function resolves(dir, file, ref, routes) {
+  const target = served(file, ref);
+  if (routes[target]) return true;
+  if (target === '/') return fs.existsSync(path.join(dir, 'index.html'));
+  return fs.existsSync(path.join(dir, target)) && fs.statSync(path.join(dir, target)).isFile();
+}
+
+function pagesAndStyles(dir) {
+  return Object.keys(tree(dir)).filter((f) => /\.(html|css)$/.test(f));
+}
+
+// Two builds of the same sources: the second one checks that the output is the same.
+before(() => {
+  out = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-build-'));
+  second = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-build2-'));
+  build(out);
+  build(second);
+});
+after(() => {
+  if (out) fs.rmSync(out, { recursive: true, force: true });
+  if (second) fs.rmSync(second, { recursive: true, force: true });
+});
+
+test('routes.json: an app table and a lan table, each path points to a page of public/', () => {
+  assert.deepEqual(Object.keys(ROUTES).sort(), ['app', 'lan']);
+  for (const table of [ROUTES.app, ROUTES.lan]) {
+    for (const [route, file] of Object.entries(table)) {
+      assert.match(route, /^\//);
+      // dashboard.html is public/index.html under another name (see scripts/build.mjs)
+      const source = file === 'dashboard.html' ? 'index.html' : file;
+      assert.ok(fs.existsSync(path.join(ROOT, 'public', source)), `${route} -> ${file}`);
+    }
+  }
+  assert.equal(ROUTES.app['/play'], 'play.html');
+  assert.equal(ROUTES.app['/admin'], 'dashboard.html');
+  assert.equal(ROUTES.lan['/admin'], undefined, 'other phones get no console route');
+});
+
+test('app root: the shell is index.html, the dashboard is dashboard.html, no service worker or manifest', () => {
+  const files = tree(out);
+  for (const f of ['index.html', 'shell.js', 'menu.js', 'connect.js', 'address.js', 'native.js', 'host.js', 'css/shell.css', 'dashboard.html', 'play.html', 'about.html', 'socket.io/socket.io.js']) {
+    assert.ok(files[f], `${f} is in the app root`);
+  }
+  assert.ok(!files['sw.js'] && !files['manifest.webmanifest'], 'sw.js and the manifest are not for the app root');
+  const shell = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
+  assert.match(shell, /shell\.js/);
+  assert.equal(fs.readFileSync(path.join(out, 'dashboard.html'), 'utf8'), fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8'));
+});
+
+test('host.js: the game host is bundled for the browser, without a source map, with the version and the modes', () => {
+  const host = fs.readFileSync(path.join(out, 'host.js'), 'utf8');
+  assert.match(host, /FortyfallApp/);
+  assert.ok(!/sourceMappingURL/.test(host), 'no source map');
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.ok(host.includes(pkg.version), 'version from package.json');
+  // The file names are in the bundle as JSON strings (the names themselves are escaped by esbuild).
+  for (const f of fs.readdirSync(path.join(ROOT, 'gamemodes')).filter((x) => x.endsWith('.json'))) {
+    assert.ok(host.includes(JSON.stringify(f)), `game mode ${f} is built in`);
+  }
+  assert.ok(!/require\(\s*['"]fs['"]\s*\)|require\(\s*['"]express['"]\s*\)|require\(\s*['"]socket\.io['"]\s*\)/.test(host), 'no Node module in the host');
+});
+
+test('every src, href and css url() of the root pages and styles resolves to a file or a route of routes.json', () => {
+  const broken = [];
+  for (const file of pagesAndStyles(out)) {
+    for (const ref of refsOf(file, fs.readFileSync(path.join(out, file), 'utf8'))) {
+      if (APP_EXCLUDED.includes(served(file, ref))) continue;
+      if (!resolves(out, file, ref, ROUTES.app)) broken.push(`${file}: ${ref}`);
+    }
+  }
+  assert.deepEqual(broken, []);
+});
+
+test('lan/: every reference resolves to a file or to a route of the lan table; excluded links are listed', () => {
+  const lan = path.join(out, 'lan');
+  assert.ok(fs.existsSync(lan), 'lan/ exists');
+  const broken = [];
+  const excluded = new Set();
+  for (const file of pagesAndStyles(lan)) {
+    for (const ref of refsOf(file, fs.readFileSync(path.join(lan, file), 'utf8'))) {
+      const target = served(file, ref);
+      if (LAN_EXCLUDED.includes(target)) {
+        excluded.add(target);
+        continue;
+      }
+      if (!resolves(lan, file, ref, ROUTES.lan)) broken.push(`${file}: ${ref}`);
+    }
+  }
+  // play.html links to the console (/admin): the phone shows it, but other phones have no console here.
+  assert.deepEqual([...excluded].sort(), ['/admin'], 'only the console link is excluded');
+  assert.deepEqual(broken, []);
+});
+
+test('lan/: none of the game master or app files, and no file mentions the admin login', () => {
+  const lan = path.join(out, 'lan');
+  const files = tree(lan);
+  for (const f of FORBIDDEN_IN_LAN) assert.ok(!files[f], `${f} is not in lan/`);
+  for (const f of Object.keys(files)) {
+    const text = fs.readFileSync(path.join(lan, f));
+    assert.ok(!text.includes('admin:auth'), `${f} has no admin login`);
+  }
+});
+
+test('lan/: has what the pages load by script and the client, manifest and service worker', () => {
+  const files = tree(path.join(out, 'lan'));
+  for (const f of ['play.html', 'about.html', 'socket.io/socket.io.js', 'manifest.webmanifest', 'sw.js', 'licenses.json', 'licenses.txt', 'keep-awake.mp4', 'img/icon-192.png']) {
+    assert.ok(files[f], `${f} is in lan/`);
+  }
+});
+
+test('the fonts: only the files the built css uses, under the same URLs', () => {
+  const css = pagesAndStyles(path.join(out, 'css')).map((f) => fs.readFileSync(path.join(out, 'css', f), 'utf8')).join('\n');
+  const used = [...css.matchAll(/url\(\s*["']?\/fonts\/([^"')]+)/g)].map((m) => m[1]);
+  const files = tree(path.join(out, 'fonts'));
+  assert.ok(used.length > 0);
+  for (const u of used) assert.ok(files[u], `fonts/${u} exists`);
+  assert.equal(Object.keys(files).length, new Set(used).size, 'no font that the css does not use');
+});
+
+test('the pictures of the avatars are in the app root and in lan/', () => {
+  for (const dir of [out, path.join(out, 'lan')]) {
+    for (const f of ['avatar-styles.js', ...fs.readdirSync(path.join(ROOT, 'public', 'avatars')).map((x) => `avatars/${x}`)]) {
+      assert.equal(fs.readFileSync(path.join(dir, f), 'utf8'), fs.readFileSync(path.join(ROOT, 'public', f), 'utf8'), f);
+    }
+  }
+});
+
+test('two builds give identical trees', () => {
+  assert.deepEqual(tree(second), tree(out));
+});
+
+test('a foreign non-empty folder is refused and left as it is', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-foreign-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'keep.txt'), 'mine');
+    const r = spawnSync(process.execPath, [BUILD, dir], { cwd: ROOT, stdio: 'pipe' });
+    assert.notEqual(r.status, 0);
+    assert.deepEqual(fs.readdirSync(dir), ['keep.txt']);
+    assert.equal(fs.readFileSync(path.join(dir, 'keep.txt'), 'utf8'), 'mine');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an earlier build folder is replaced, and an empty folder is used', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-again-'));
+  try {
+    build(dir);
+    fs.writeFileSync(path.join(dir, 'stale.txt'), 'old');
+    build(dir);
+    assert.ok(!fs.existsSync(path.join(dir, 'stale.txt')));
+    assert.deepEqual(tree(dir), tree(out));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

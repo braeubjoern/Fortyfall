@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The player's own servers and other phones answer over plain http in the own network. Address ranges cannot be
+     written here, so http is allowed for all and the limit is in the code: ServerRules lets http through only for
+     private addresses, .local names and names without a dot (the probe, the page and what the page loads). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

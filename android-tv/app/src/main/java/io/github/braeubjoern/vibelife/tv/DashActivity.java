@@ -61,6 +61,7 @@ public class DashActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         // Tells the dashboard it runs in the TV app, which is full screen already: it hides its fullscreen button.
+        // keeps the old name: display.js and fx.js look for this token
         s.setUserAgentString(s.getUserAgentString() + " VibeLifeTV/" + BuildConfig.VERSION_NAME);
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -92,7 +93,7 @@ public class DashActivity extends Activity {
         notice.setTextColor(Color.WHITE);
         notice.setTextSize(22);
         notice.setGravity(Gravity.CENTER);
-        notice.setBackgroundColor(0xCC05060A);
+        notice.setBackgroundColor(0xCC0D1019);
         notice.setVisibility(View.GONE);
         root.addView(notice, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 

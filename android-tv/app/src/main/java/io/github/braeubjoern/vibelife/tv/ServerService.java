@@ -23,7 +23,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * Runs the VibeLife server (server.js from the repository) on this TV as a foreground service.
+ * Runs the Fortyfall server (server.js from the repository) on this TV as a foreground service.
  * Node.js (built for Android, see android-tv/node) comes in the APK as lib/<abi>/libnode.so and
  * runs as a child process; stopping the service stops that process.
  *
@@ -39,7 +39,7 @@ public class ServerService extends Service {
     static final String ENDED = "### server ended";
     private static final String EXTRA_PIN = "pin";
     private String firstPin; // handed to the server once; only its hash is stored (data/admin.json)
-    private static final String TAG = "VibeLifeServer";
+    private static final String TAG = "FortyfallServer";
     private static final String CHANNEL = "server";
     private static final int NOTIFICATION = 1;
 
@@ -93,6 +93,7 @@ public class ServerService extends Service {
             env.put("LD_LIBRARY_PATH", libs); // libc++_shared.so
             env.put("PORT", String.valueOf(PORT));
             env.put("OPEN_BROWSER", "0");
+            env.put("FORTYFALL_TV", "1"); // the console leaves out what a TV does not need
             env.put("STATE_FILE", new File(data, "state.json").getPath());
             env.put("HOME", getFilesDir().getPath());
             env.put("TMPDIR", getCacheDir().getPath());
@@ -208,21 +209,21 @@ public class ServerService extends Service {
         f.delete();
     }
 
-    /** Multicast for vibelife.local and the service announcement; Wi-Fi and CPU stay awake while the server runs. */
+    /** Multicast for fortyfall.local and the service announcement; Wi-Fi and CPU stay awake while the server runs. */
     private void holdLocks() {
         WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         if (wm != null) {
-            multicast = wm.createMulticastLock("vibelife-mdns");
+            multicast = wm.createMulticastLock("fortyfall-mdns");
             multicast.setReferenceCounted(false);
             multicast.acquire();
             //noinspection deprecation
-            wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "vibelife-server");
+            wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "fortyfall-server");
             wifi.setReferenceCounted(false);
             wifi.acquire();
         }
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (pm != null) {
-            cpu = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vibelife:server");
+            cpu = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "fortyfall:server");
             cpu.setReferenceCounted(false);
             cpu.acquire(); // without timeout: held until the server is stopped (onDestroy)
         }

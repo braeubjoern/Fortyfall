@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 56" preserveAspectRatio="none">
+  <!-- Theme "underwater": the hall above the water of a player's tile, with the edge of the waves. Repeats sideways. -->
+  <linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#12475a"/><stop offset="1" stop-color="#1f6678"/></linearGradient>
+  <path d="M0 48Q15 40 30 48T60 48Q75 42 90 48T120 48V0H0Z" fill="#d8fff6" opacity=".28"/>
+  <path d="M0 44Q20 52 40 44T80 44Q100 38 120 44V0H0Z" fill="url(#h)"/>
+  <path d="M0 48Q15 40 30 48T60 48Q75 42 90 48T120 48" fill="none" stroke="#d8fff6" stroke-width="1.6" vector-effect="non-scaling-stroke" opacity=".75"/>
+</svg>

@@ -1,4 +1,4 @@
-// VibeLife for Android TV: finds VibeLife servers in the network and shows the dashboard.
+// Fortyfall for Android TV: finds Fortyfall servers in the network and shows the dashboard.
 pluginManagement {
     repositories {
         google()
@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "VibeLifeTV"
+rootProject.name = "FortyfallTV"
 include(":app")
