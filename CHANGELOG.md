@@ -2,6 +2,10 @@
 
 Release notes are taken from the section of the version being released.
 
+## Unreleased
+
+- Windows: the download of 0.5.0 did not start ("The installer package is incomplete"). The ZIP now contains the app itself.
+
 ## 0.5.0
 
 VibeLife is now **Fortyfall**. This is the biggest update so far: new looks, a tidier console, many more game modes, and an app for phones that you can try.

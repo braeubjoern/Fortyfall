@@ -3,15 +3,18 @@
 //   macOS    Fortyfall-<version>-macos-arm64.dmg      Fortyfall.app + link to Applications
 //   Windows  Fortyfall-<version>-windows-x64.zip      Fortyfall\Fortyfall.cmd starts bin\launcher.exe
 //   Linux    Fortyfall-<version>-linux-x64.AppImage   single file; AppRun starts bin/launcher
-//            of the real app (not Electrobun's self-extractor, which would install to the user folder)
+//
+// On Windows and Linux Electrobun builds a self-extractor that installs to the user folder.
+// The packages carry the real app from inside it instead.
 //
 // Usage: node scripts/portable.mjs [stable|dev]   (after `hutch electrobun build`)
-// Linux needs zstd, patchelf and appimagetool (https://github.com/AppImage/appimagetool, on the PATH or in $APPIMAGETOOL).
+// Linux needs patchelf and appimagetool (https://github.com/AppImage/appimagetool, on the PATH or in $APPIMAGETOOL).
 import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { zstdDecompressSync } from 'node:zlib';
 import { bundleLinuxLibs } from './bundle-linux-libs.mjs';
 
 const desktop = fileURLToPath(new URL('..', import.meta.url));
@@ -40,11 +43,20 @@ function tree(dir, depth) {
 console.log(`App layout (${target}):`);
 tree(appDir, 2);
 
-function findLauncher(exe) {
-  const candidates = [join('bin', exe), exe];
-  const hit = candidates.find((c) => existsSync(join(appDir, c)));
-  if (!hit) throw new Error(`Launcher ${exe} not found in ${appDir}`);
-  return hit;
+// Unpacks the real app from the self-extractor's Resources/<hash>.tar.zst into `into`, returns its folder name.
+function unpackApp(into, launcher) {
+  const archives = readdirSync(join(appDir, 'Resources')).filter((f) => f.endsWith('.tar.zst'));
+  if (archives.length !== 1) throw new Error(`Expected one .tar.zst in ${appDir}/Resources, found: ${archives.join(', ') || 'none'}`);
+  const tmp = mkdtempSync(join(tmpdir(), 'fortyfall-tar-'));
+  const tarFile = join(tmp, 'app.tar');
+  writeFileSync(tarFile, zstdDecompressSync(readFileSync(join(appDir, 'Resources', archives[0]))));
+  execFileSync('tar', ['-xf', tarFile, '-C', into], { stdio: 'inherit' });
+  rmSync(tmp, { recursive: true, force: true });
+  const inner = readdirSync(into);
+  if (inner.length !== 1 || !existsSync(join(into, inner[0], 'bin', launcher))) {
+    throw new Error(`Unexpected archive layout in ${archives[0]}: ${inner.join(', ')}`);
+  }
+  return inner[0];
 }
 
 const outDir = join(desktop, 'portable');
@@ -63,26 +75,19 @@ if (os === 'macos') {
   execFileSync('hdiutil', ['create', '-quiet', '-volname', 'Fortyfall', '-srcfolder', stage, '-fs', 'HFS+', '-format', 'UDZO', out], { stdio: 'inherit' });
   rmSync(stage, { recursive: true, force: true });
 } else if (os === 'win') {
-  const launcher = findLauncher('launcher.exe').replace(/\//g, '\\');
-  writeFileSync(join(appDir, 'Fortyfall.cmd'), `@echo off\r\nstart "" /D "%~dp0" "%~dp0${launcher}"\r\n`);
+  const stage = mkdtempSync(join(tmpdir(), 'fortyfall-zip-'));
+  const inner = unpackApp(stage, 'launcher.exe');
+  writeFileSync(join(stage, inner, 'Fortyfall.cmd'), '@echo off\r\nstart "" /D "%~dp0" "%~dp0bin\\launcher.exe"\r\n');
   out = join(outDir, `${base}.zip`);
   // Windows 10+ ships bsdtar, which writes zip files with -a.
-  execFileSync('tar', ['-a', '-c', '-f', out, '-C', buildDir, app], { stdio: 'inherit' });
+  execFileSync('tar', ['-a', '-c', '-f', out, '-C', stage, inner], { stdio: 'inherit' });
+  rmSync(stage, { recursive: true, force: true });
 } else if (os === 'linux') {
-  // On Linux the build is a self-extractor: bin/launcher unpacks Resources/<hash>.tar.zst into
-  // ~/.local/share/<identifier>/<channel>/app, adds a menu entry and an uninstaller, then exits.
-  // The AppImage carries the unpacked app instead, so it runs straight from the AppImage.
-  const archives = readdirSync(join(appDir, 'Resources')).filter((f) => f.endsWith('.tar.zst'));
-  if (archives.length !== 1) throw new Error(`Expected one .tar.zst in ${appDir}/Resources, found: ${archives.join(', ') || 'none'}`);
   const stage = mkdtempSync(join(tmpdir(), 'fortyfall-appimage-'));
   const appImageDir = join(stage, 'Fortyfall.AppDir');
   mkdirSync(appImageDir);
-  execFileSync('tar', ['--zstd', '-xf', join(appDir, 'Resources', archives[0]), '-C', appImageDir], { stdio: 'inherit' });
-  const inner = readdirSync(appImageDir);
-  if (inner.length !== 1 || !existsSync(join(appImageDir, inner[0], 'bin', 'launcher'))) {
-    throw new Error(`Unexpected archive layout in ${archives[0]}: ${inner.join(', ')}`);
-  }
-  bundleLinuxLibs(join(appImageDir, inner[0]));
+  const inner = unpackApp(appImageDir, 'launcher');
+  bundleLinuxLibs(join(appImageDir, inner));
   const appRun = join(appImageDir, 'AppRun');
   // WebKitGTK & co. are bundled (bundle-linux-libs.mjs); only base libraries such as graphics
   // drivers, X11/Wayland and fontconfig come from the system. If one is missing, Electrobun only
@@ -109,7 +114,7 @@ e.g. on Ubuntu / Debian:
 fi
 cd "$APP" && exec ./bin/launcher "$@"
 `;
-  writeFileSync(appRun, appRunScript.replace('@INNER@', inner[0]));
+  writeFileSync(appRun, appRunScript.replace('@INNER@', inner));
   chmodSync(appRun, 0o755);
   writeFileSync(join(appImageDir, 'fortyfall.desktop'), [
     '[Desktop Entry]',
