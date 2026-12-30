@@ -1,0 +1,70 @@
+/*
+ * The winner and the recap of a game (public/recap.js): on the dashboard (display.css) and in the dialog at the end
+ * of a game on the phones and the table (play.css). They say how the parts lie on the page.
+ */
+@layer components {
+  .win-name { @apply flex flex-col items-center gap-[2vh]; }
+  .win-team { @apply font-heading font-black uppercase tracking-[0.1em] text-ink-50 text-[clamp(2rem,6vw,5.5rem)]; text-shadow: 0 0 30px --alpha(var(--color-accent-300) / 40%); }
+  .win-members { @apply flex flex-wrap justify-center gap-[1.5vw]; }
+  .win-chip, .draw-name {
+    @apply inline-flex max-w-[90vw] items-center gap-[0.4em] font-heading font-black text-ink-50 frame;
+    overflow-wrap: anywhere;
+    padding: 0.15em 0.7em;
+    background:
+      radial-gradient(120% 120% at 50% 0%, color-mix(in oklab, var(--c, #555) calc(70% * var(--tint)), transparent), transparent 75%),
+      linear-gradient(180deg, color-mix(in oklab, var(--c, #555) calc(35% * var(--tint)), var(--color-surface-850)), var(--color-surface-950));
+    background-clip: border-box; background-origin: border-box;
+    text-shadow: 0 3px 12px rgb(0 0 0 / 0.8);
+    filter: drop-shadow(0 0 40px --alpha(var(--color-accent-300) / 45%));
+  }
+  .win-chip { font-size: clamp(1.8rem, 5vw, 5rem); }
+  .win-members .win-chip { font-size: clamp(1.3rem, 3.4vw, 3.2rem); }
+  .win-av { @apply size-[1.3em] shrink-0 overflow-hidden rounded-full; box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 4px var(--color-accent-300); }
+  .win-av svg { @apply block size-full; }
+
+  .rec-card { @apply flex min-h-0 min-w-0 flex-col p-[1em] plate; }
+  .rec-card h3 { @apply mb-[0.7em] uppercase leading-none tracking-[0.12em] text-accent-300 text-[0.72em]; }
+  .rec-av { @apply inline-block size-[2em] shrink-0 overflow-hidden rounded-full bg-surface-950; box-shadow: 0 0 0 0.14em color-mix(in oklab, var(--c) 60%, white); }
+  .rec-av svg { @apply block size-full; }
+
+  /* life totals: axis labels sit in the padding around the plot */
+  .rec-course { @apply flex-1 pr-[2.6em] pb-[3.4em] pl-[3em]; }
+  .rec-course h3 { @apply mb-[2em] -ml-[2em]; }
+  .rec-plot { @apply relative min-h-0 flex-1; }
+  .rec-plot svg { @apply absolute inset-0 block size-full; }
+  .rec-plot > svg { @apply overflow-visible; }
+  .rec-mark svg { @apply static; }
+  .rec-grid { fill: none; stroke: --alpha(var(--color-sheen) / 10%); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .rec-line { fill: none; stroke: color-mix(in oklab, var(--c) 60%, white); stroke-width: 0.16em; stroke-linejoin: round; opacity: 0.8; vector-effect: non-scaling-stroke; }
+  .rec-line.won { stroke-width: 0.3em; opacity: 1; }
+  .rec-area { fill: color-mix(in oklab, var(--c) 60%, white); opacity: 0.12; }
+  .rec-y, .rec-t { @apply absolute whitespace-nowrap leading-none tabular-nums text-ink-300 text-[0.8em]; }
+  .rec-y { @apply right-full mr-[0.8em] -translate-y-1/2; }
+  .rec-t { @apply top-full mt-[2em] -translate-x-1/2; }
+  .rec-dot { @apply absolute size-[0.6em] -translate-x-1/2 -translate-y-1/2 rounded-full; background: color-mix(in oklab, var(--c) 60%, white); }
+  .rec-mark { @apply absolute flex -translate-x-1/2 -translate-y-1/2; }
+  .rec-mark .rec-av + .rec-av { @apply -ml-[0.6em]; }
+  .rec-mark.won { @apply z-10 text-[1.35em]; }
+  .rec-mark.won .rec-av { box-shadow: 0 0 0 0.12em var(--color-accent-300), 0 0 1em --alpha(var(--color-accent-300) / 60%); }
+
+  .rec-side { @apply flex min-h-0 w-[36%] shrink-0 flex-col gap-[1.2vw]; }
+  .rec-stats { @apply flex shrink-0 gap-[1.2vw]; }
+  .rec-stats .rec-card { @apply flex-1; }
+  .rec-big { @apply whitespace-nowrap font-heading font-black leading-none text-ink-50 text-[1.9em]; }
+  .rec-hit > div { @apply flex flex-wrap items-center justify-between gap-[0.6em]; }
+  .rec-hit .rec-big { @apply text-harm-300; }
+  .rec-duel { @apply flex items-center gap-[0.45em]; }
+  .rec-duel i { @apply not-italic text-ink-300; }
+
+  .rec-ranks { @apply flex-1; }
+  .rec-ranks ol { @apply flex min-h-0 flex-1 flex-col; }
+  .rec-ranks li { @apply flex min-h-0 flex-1 items-center gap-[0.8em] px-[0.5em]; max-height: 5.6em; }
+  .rec-ranks li + li { border-top: 1px solid --alpha(var(--color-sheen) / 8%); }
+  .rec-ranks li.won { @apply rounded-rune; background: linear-gradient(90deg, --alpha(var(--color-accent-300) / 22%), transparent); }
+  .rec-place { @apply w-[1.2em] shrink-0 text-center font-heading font-black text-ink-300 text-[1.2em]; }
+  .won .rec-place { @apply text-accent-300; }
+  .rec-who { @apply min-w-0 flex-1 leading-tight; }
+  .rec-who b { @apply block line-clamp-2 break-words text-ink-50 text-[1.05em]; overflow-wrap: anywhere; }
+  .rec-who small { @apply block truncate text-ink-300 text-[0.82em]; }
+  .rec-time { @apply shrink-0 tabular-nums text-ink-300 text-[0.9em]; }
+}

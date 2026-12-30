@@ -1,4 +1,4 @@
-// Removes every file from <app>/node_modules that VibeLife does not use at runtime (see
+// Removes every file from <app>/node_modules that Fortyfall does not use at runtime (see
 // runtime-files.mjs). Run on a copy after `npm ci --omit=dev`: the desktop build (stage.mjs) and the
 // container image do this, so they ship only the needed files and their license files.
 //   node scripts/prune-deps.mjs <app dir>

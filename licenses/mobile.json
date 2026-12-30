@@ -1,0 +1,24 @@
+{
+ "about": "Components of the phone app (Capacitor, Android libraries are in android-app.json) that the app ships. Versions are read from the files named in version, never typed in here (a library a plugin pins has is, checked against the plugin's version in of); texts are in licenses/mobile/.",
+ "components": [
+  {"name": "@capacitor/core", "license": "MIT", "url": "https://capacitorjs.com", "text": "licenses/mobile/capacitor-core.txt", "version": {"file": "mobile/package-lock.json", "npm": "@capacitor/core"}},
+  {"name": "@capacitor/android", "license": "MIT", "url": "https://capacitorjs.com", "text": "licenses/mobile/capacitor-android.txt", "version": {"file": "mobile/package-lock.json", "npm": "@capacitor/android"}},
+  {"name": "@capacitor/ios", "license": "MIT", "url": "https://capacitorjs.com", "text": "licenses/mobile/capacitor-ios.txt", "version": {"file": "mobile/package-lock.json", "npm": "@capacitor/ios"}},
+  {"name": "@capacitor/app", "license": "MIT", "url": "https://capacitorjs.com", "text": "licenses/mobile/capacitor-app.txt", "version": {"file": "mobile/package-lock.json", "npm": "@capacitor/app"}},
+  {"name": "@capacitor/filesystem", "license": "MIT", "url": "https://capacitorjs.com", "text": "licenses/mobile/capacitor-filesystem.txt", "version": {"file": "mobile/package-lock.json", "npm": "@capacitor/filesystem"}},
+  {"name": "IONFilesystemLib (ion-ios-filesystem)", "license": "MIT", "url": "https://github.com/ionic-team/ion-ios-filesystem", "text": "licenses/mobile/ion-ios-filesystem.txt", "version": {"file": "mobile/package-lock.json", "npm": "@capacitor/filesystem", "of": "9.0.0", "is": "2.0.1"}},
+  {"name": "Netty (io.netty modules)", "license": "Apache-2.0", "url": "https://netty.io", "apache": true, "notice": "licenses/mobile/netty.NOTICE.txt", "version": {"file": "mobile/lanserver-android/build.gradle.kts", "regex": "io\\.netty:netty-codec-http:([0-9A-Za-z.]+)"}},
+  {"name": "JBzip2 (in Netty)", "license": "MIT", "url": "https://code.google.com/p/jbzip2/", "text": "licenses/mobile/netty-jbzip2.txt", "version": {"file": "mobile/lanserver-android/build.gradle.kts", "regex": "io\\.netty:netty-codec-http:([0-9A-Za-z.]+)"}},
+  {"name": "libdivsufsort (in Netty)", "license": "MIT", "url": "https://github.com/y-256/libdivsufsort", "text": "licenses/mobile/netty-libdivsufsort.txt", "version": {"file": "mobile/lanserver-android/build.gradle.kts", "regex": "io\\.netty:netty-codec-http:([0-9A-Za-z.]+)"}},
+  {"name": "jfastlz (in Netty)", "license": "MIT", "url": "https://code.google.com/p/jfastlz/", "text": "licenses/mobile/netty-jfastlz.txt", "version": {"file": "mobile/lanserver-android/build.gradle.kts", "regex": "io\\.netty:netty-codec-http:([0-9A-Za-z.]+)"}},
+  {"name": "JCTools (shaded in netty-common)", "license": "Apache-2.0", "url": "https://github.com/JCTools/JCTools", "apache": true, "version": {"file": "mobile/lanserver-android/build.gradle.kts", "regex": "io\\.netty:netty-codec-http:([0-9A-Za-z.]+)"}},
+  {"name": "ZXing (com.google.zxing:core)", "license": "Apache-2.0", "url": "https://github.com/zxing/zxing", "apache": true, "notice": "licenses/mobile/zxing.NOTICE.txt", "version": {"file": "mobile/android/variables.gradle", "regex": "zxingVersion = '([0-9.]+)'"}},
+  {"name": "libyuv (in androidx.camera:camera-core)", "license": "BSD-3-Clause", "url": "https://chromium.googlesource.com/libyuv/libyuv", "text": "licenses/mobile/libyuv.txt", "version": {"file": "mobile/android/variables.gradle", "regex": "androidxCameraVersion = '([0-9.]+)'"}},
+  {"name": "SwiftNIO (swift-nio)", "license": "Apache-2.0", "url": "https://github.com/apple/swift-nio", "apache": true, "notice": "licenses/mobile/swift-nio.NOTICE.txt", "version": {"file": "mobile/lanserver-ios/Package.resolved", "swift": "swift-nio"}},
+  {"name": "swift-atomics", "license": "Apache-2.0", "url": "https://github.com/apple/swift-atomics", "apache": true, "version": {"file": "mobile/lanserver-ios/Package.resolved", "swift": "swift-atomics"}},
+  {"name": "swift-collections", "license": "Apache-2.0", "url": "https://github.com/apple/swift-collections", "apache": true, "version": {"file": "mobile/lanserver-ios/Package.resolved", "swift": "swift-collections"}},
+  {"name": "llhttp (in SwiftNIO)", "license": "MIT", "url": "https://github.com/nodejs/llhttp", "text": "licenses/mobile/swift-nio-llhttp.txt", "version": {"file": "mobile/lanserver-ios/Package.resolved", "swift": "swift-nio"}},
+  {"name": "cpp_magic.h from uSHET (in SwiftNIO)", "license": "MIT", "url": "https://github.com/18sg/uSHET", "text": "licenses/mobile/swift-nio-cpp-magic.txt", "version": {"file": "mobile/lanserver-ios/Package.resolved", "swift": "swift-nio"}},
+  {"name": "sha1 from FreeBSD (in SwiftNIO)", "license": "BSD-3-Clause", "url": "https://github.com/freebsd/freebsd-src", "text": "licenses/mobile/swift-nio-sha1.txt", "version": {"file": "mobile/lanserver-ios/Package.resolved", "swift": "swift-nio"}}
+ ]
+}

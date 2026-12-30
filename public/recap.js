@@ -1,4 +1,4 @@
-// The recap under the winner on the dashboard: life totals over time, who went out and how, the
+// The recap under the winner on the dashboard and in the dialog at the end of a game (end.js): life totals over time, who went out and how, the
 // biggest hit and the duration. Built from state.recap (server/recap.js).
 (function (root) {
   const isNode = typeof module !== 'undefined';
@@ -36,13 +36,17 @@
       const end = out ? out.t : ms;
       const pts = points.filter((x) => x.life[p.id] !== undefined && x.t <= end).map((x) => [x.t, x.life[p.id]]);
       if (!pts.length) continue; // joined after the end
-      list.push({ team: shared ? p.team : null, players: [p], hex: VL.colorHex(state, p.color), pts, end, out: !!out, life: pts[pts.length - 1][1] });
+      list.push({ team: shared ? p.team : null, players: [p], hex: VL.hexOf(state, p), pts, end, out: !!out, life: pts[pts.length - 1][1] });
     }
     // The ones still in come last, so they are drawn on top.
     return list.sort((a, b) => (b.out - a.out) || (a.end - b.end));
   }
 
-  const avatar = (state, p, cls = '') => `<span class="rec-av ${cls}" style="--c:${VL.colorHex(state, p.color)}">${VL.avatarSvg(state, p)}</span>`;
+  // The chart's title and the line of a player still in: points when the game counts them.
+  const chartTitle = (state) => t(VL.countsPoints(state) ? 'rec.chartPoints' : 'rec.chart');
+  const leftText = (state, p) => (VL.countsPoints(state) ? t('rec.points', { n: p.life }) : t('rec.left', { n: p.life }));
+
+  const avatar = (state, p, cls = '') => `<span class="rec-av ${cls}" style="--c:${VL.hexOf(state, p)}">${VL.avatarSvg(state, p)}</span>`;
 
   function chart(state) {
     const list = series(state);
@@ -62,7 +66,7 @@
     // Life changes in steps, so the lines do too.
     const line = (s) => s.pts.map(([x, y], i) => (i ? `H${r(X(x))}V${r(Y(y))}` : `M${r(X(x))} ${r(Y(y))}`)).join('') + `H${r(X(s.end))}`;
     const marks = spread(list.map((s) => ({ s, x: X(s.end), y: Y(s.life) })).reverse(), 6, 13);
-    return `<div class="rec-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${VL.esc(t('rec.chart'))}">
+    return `<div class="rec-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${VL.esc(chartTitle(state))}">
         ${ticks.map((v) => `<path class="rec-grid" d="M0 ${r(Y(v))}H100"/>`).join('')}
         ${list.filter((s) => !s.out).map((s) => `<path class="rec-area" style="--c:${s.hex}" d="${line(s)}V100H${r(X(s.pts[0][0]))}Z"/>`).join('')}
         ${list.map((s) => `<path class="rec-line${s.out ? '' : ' won'}" style="--c:${s.hex}" d="${line(s)}"/>`).join('')}
@@ -99,11 +103,11 @@
       return [by ? t('rec.by', { name: by.name }) : '', o.how === 'life' ? (by ? '' : t('rec.life')) : t('rec.' + o.how)].filter(Boolean).join(' · ');
     };
     const row = ({ p, won, out, place }) => `<li class="${won ? 'won' : ''}"><span class="rec-place">${place}</span>${avatar(state, p)}
-      <span class="rec-who"><b>${VL.esc(p.name)}</b><small>${VL.esc(out ? why(out) : t('rec.left', { n: p.life }))}</small></span>
+      <span class="rec-who"><b>${VL.esc(p.name)}</b><small>${VL.esc(out ? why(out) : leftText(state, p))}</small></span>
       ${out ? `<span class="rec-time">${VL.esc(duration(out.t))}</span>` : ''}</li>`;
     const hit = rec.hit && find(rec.hit.pid);
     const by = rec.hit && find(rec.hit.by);
-    return `<section class="rec-card rec-course"><h3>${VL.esc(t('rec.chart'))}</h3>${chart(state)}</section>
+    return `<section class="rec-card rec-course"><h3>${VL.esc(chartTitle(state))}</h3>${chart(state)}</section>
       <div class="rec-side">
         <div class="rec-stats">
           <section class="rec-card"><h3>${VL.esc(t('rec.time'))}</h3><b class="rec-big">${VL.esc(duration(rec.ms))}</b></section>
@@ -113,6 +117,19 @@
       </div>`;
   }
 
-  const VLRecap = { html, duration, spread, places };
+  // Who won, and the score of the match.
+  function winnerHtml(state) {
+    const win = VL.winner(state);
+    const chip = (p) => `<span class="win-chip" style="--c:${VL.hexOf(state, p)}"><span class="win-av">${VL.avatarSvg(state, p)}</span>${VL.esc(p.name)}</span>`;
+    const mw = VL.matchWinner(state);
+    const score = VL.matchHtml(state);
+    return (win.team
+      ? `<div class="win-team">${t('team', { n: win.team })}</div><div class="win-members">${win.players.map(chip).join('')}</div>`
+      : chip(win.players[0]))
+      + (mw && VL.sideKeyOf(mw) === VL.sideKeyOf(win) ? `<div class="win-match">${t('match.won')}</div>` : '')
+      + (score ? `<div>${score}</div>` : '');
+  }
+
+  const VLRecap = { html, winnerHtml, duration, spread, places };
   if (isNode) module.exports = VLRecap; else root.VLRecap = VLRecap;
 })(typeof window !== 'undefined' ? window : globalThis);

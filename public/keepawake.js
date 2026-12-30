@@ -1,7 +1,7 @@
 // Keeps the screen on while the page is open (phones, TV browsers).
 //
 // The Screen Wake Lock API only exists on secure pages (HTTPS or localhost),
-// but VibeLife is usually opened over plain http://<IP>:3000. There we fall
+// but Fortyfall is usually opened over plain http://<IP>:3000. There we fall
 // back to a tiny silent video: while a video plays, phones keep the display
 // on. Browsers only start it after a tap, so every tap retries until the
 // screen is held.
@@ -10,7 +10,14 @@
 // an audio track, is not muted and does not loop. So keep-awake.mp4 carries
 // a silent audio track, we jump back before the end instead of looping, and
 // on iOS the video plays unmuted (it is silent anyway).
+//
+// In the phone app the system does it, without any of this: the shell for its own pages, and the app for the page
+// of a server (mobile/shell/shell.js, syncAwake).
 (function () {
+  function shell() {
+    try { return (window.parent !== window && window.parent.FortyfallShell) || null; } catch (e) { return null; } // a frame of another site
+  }
+  const bySystem = () => /\bFortyfallApp\//.test(navigator.userAgent) || !!shell()?.syncAwake;
   let lock = null;
   let video = null;
   let enabled = true;
@@ -39,7 +46,7 @@
   }
 
   async function acquire() {
-    if (!enabled || document.visibilityState !== 'visible') return;
+    if (!enabled || bySystem() || document.visibilityState !== 'visible') return;
     if ('wakeLock' in navigator) {
       if (lock || requesting) return;
       requesting = true;
@@ -65,6 +72,23 @@
     if (video) video.pause();
   }
 
+  // The choice of this device: on unless switched off. The other pages open on it follow (in the phone app the console
+  // changes it for the page of the players).
+  const KEY = 'vl-keep-awake';
+  function saved() {
+    try { return localStorage.getItem(KEY) !== '0'; } catch (e) { return true; }
+  }
+  function save(on) {
+    try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { /* storage blocked */ }
+    setEnabled(on);
+    shell()?.syncAwake?.();
+  }
+  function startSaved() {
+    setEnabled(saved());
+    window.addEventListener('storage', (e) => { if (e.key === KEY) setEnabled(saved()); });
+    start();
+  }
+
   // Turn keeping the screen on or off (e.g. a player's setting).
   function setEnabled(on) {
     enabled = !!on;
@@ -82,6 +106,9 @@
 
   window.VLKeepAwake = {
     start,
+    startSaved,
+    saved,
+    save,
     setEnabled,
     get enabled() { return enabled; },
     // for diagnostics: which method holds the screen

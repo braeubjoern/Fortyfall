@@ -1,0 +1,9 @@
+{
+  "name": "Riftbound 2v2",
+  "life": 0,
+  "goal": 11,
+  "sharedLife": true,
+  "steps": [1, null],
+  "parts": { "cmd": false, "tax": false, "poison": false, "monarch": false, "initiative": false, "blessing": false, "attack": false, "drain": false },
+  "order": 111
+}

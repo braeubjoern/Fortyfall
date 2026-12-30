@@ -19,6 +19,7 @@ val repoRoot = rootDir.resolve("..")
 val nodeEnv = rootDir.resolve("node/node.env").readLines()
     .filter { it.contains("=") && !it.trimStart().startsWith("#") }
     .associate { it.substringBefore("=").trim() to it.substringAfter("=").trim() }
+// keeps the old name: VIBELIFE_NODE_DIR is read by existing build setups
 val nodeDir = (providers.gradleProperty("VIBELIFE_NODE_DIR").orNull ?: System.getenv("VIBELIFE_NODE_DIR"))
     ?.takeIf { it.isNotBlank() }?.let { file(it) } ?: rootDir.resolve("node/out")
 val nodeAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64").filter { nodeDir.resolve("$it/node").isFile }
@@ -109,6 +110,7 @@ val serverAssets by tasks.registering(ServerAssets::class) {
 }
 
 android {
+    // keeps the old name: the package name identifies the installed TV app and its updates
     namespace = "io.github.braeubjoern.vibelife.tv"
     compileSdk = 36
     buildFeatures {
@@ -116,6 +118,7 @@ android {
     }
 
     defaultConfig {
+        // keeps the old name: the application id identifies the installed TV app and its updates
         applicationId = "io.github.braeubjoern.vibelife.tv"
         minSdk = 24
         targetSdk = 36
@@ -132,6 +135,7 @@ android {
         }
     }
 
+    // keeps the old name: VIBELIFE_* variables and secrets are used by existing setups
     // Release signing: your own key from the environment (VIBELIFE_KEYSTORE, …_PASSWORD, …_ALIAS);
     // without it the public debug key, only for test builds (the release workflow refuses it).
     val keystore = System.getenv("VIBELIFE_KEYSTORE")?.takeIf { it.isNotBlank() }

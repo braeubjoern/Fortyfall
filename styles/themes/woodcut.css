@@ -1,0 +1,311 @@
+/*
+ * Theme "woodcut", the default: made from the logo (scripts/icons.mjs). A printed sheet in night blue, brass, blood and bone.
+ * There is only ink or no ink: flat tones, hewn edges, knife cuts that run out to a point. No light, no shadow, no gradient.
+ * The bold place is the player's tile: a frame in the player's colour, rough rays, and a dark middle for the number.
+ * Brass marks what matters now: the main button, the open tab, whose turn it is, what is chosen.
+ */
+/* Grenze has much empty room above its letters. The overrides take it away, so that words stand in the middle of a button. */
+@font-face { font-family: "Grenze"; font-weight: 400 500; font-display: swap; size-adjust: 108%; ascent-override: 86%; descent-override: 23%; line-gap-override: 0%; src: url("/fonts/grenze/files/grenze-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Grenze"; font-weight: 600 700; font-display: swap; size-adjust: 108%; ascent-override: 86%; descent-override: 23%; line-gap-override: 0%; src: url("/fonts/grenze/files/grenze-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Grenze"; font-weight: 800 900; font-display: swap; size-adjust: 108%; ascent-override: 86%; descent-override: 23%; line-gap-override: 0%; src: url("/fonts/grenze/files/grenze-latin-800-normal.woff2") format("woff2"); }
+@font-face { font-family: "Grenze"; font-style: italic; font-weight: 400 500; font-display: swap; size-adjust: 108%; ascent-override: 86%; descent-override: 23%; line-gap-override: 0%; src: url("/fonts/grenze/files/grenze-latin-500-italic.woff2") format("woff2"); }
+/* The life totals: the same figures, larger and in the middle of their line (Grenze has low figures and much room above them).
+   The space is in the range so that this face, not the next one, sets the height of the line. */
+@font-face { font-family: "Grenze Life"; font-weight: 700 900; font-display: swap; size-adjust: 120%; ascent-override: 84%; descent-override: 21%; line-gap-override: 0%; unicode-range: U+20, U+2D, U+30-39, U+2212; src: url("/fonts/grenze/files/grenze-latin-800-normal.woff2") format("woff2"); }
+
+@layer theme {
+  :root[data-theme="woodcut"] {
+    --font-display: "Grenze", Georgia, serif;
+    --font-heading: "Grenze", Georgia, serif;
+    --font-sans: "Grenze", Georgia, serif;
+
+    /* night blue, up to the blue of the rays */
+    --color-surface-950: #0d1019;
+    --color-surface-900: #121724;
+    --color-surface-850: #161c2c;
+    --color-surface-800: #1a2235;
+    --color-surface-700: #222c45;
+    --color-surface-600: #2d3a59;
+    --color-surface-500: #44547a;
+
+    /* bone */
+    --color-ink-50: #f3ead6;
+    --color-ink-100: #e8dec8;
+    --color-ink-300: #c6bda9;
+    --color-ink-400: #aca595;
+    --color-ink-500: #979184;
+    --color-ink-700: #625f5c;
+
+    /* brass */
+    --color-accent-50: #f8e9c8;
+    --color-accent-100: #f0d7a0;
+    --color-accent-200: #e4bb6c;
+    --color-accent-300: #cf9a3c;
+    --color-accent-400: #b5822d;
+    --color-accent-500: #966a22;
+    --color-accent-600: #75531c;
+    --color-accent-700: #553d18;
+    --color-accent-800: #3a2b16;
+    --color-accent-900: #241c13;
+
+    /* blood */
+    --color-harm-300: #f09382;
+    --color-harm-400: #e4695a;
+    --color-harm-500: #b92d22;
+    --color-harm-700: #7a1d17;
+    --color-harm-900: #2e1216;
+    /* verdigris */
+    --color-heal-300: #a5cf9f;
+    --color-heal-400: #6aab74;
+    --color-heal-600: #33694a;
+    --color-heal-900: #14271f;
+    --color-magic-300: #a5b6dc;
+    --color-magic-500: #33477a;
+    --color-poison-300: #c0cf7e;
+    --color-poison-600: #66782e;
+    --color-warn: #f2a154;
+    --color-warn-dark: #8a2c08;
+
+    --color-sheen: #f3ead6;
+    --color-scrim: #070910;
+    --color-edge: #707ea3;
+    --color-table-1: #3a2b16;
+    --color-table-2: #241c13;
+    --color-player-none: #44547a;
+
+    --color-fx-hit: #b92d22;
+    --color-fx-hit-glow: #e4695a;
+    --color-fx-heal-100: #a5cf9f;
+    --color-fx-heal-200: #a5cf9f;
+    --color-fx-heal-400: #6aab74;
+    --color-fx-heal-600: #33694a;
+
+    --radius-rune: 2px 5px 3px 6px;
+    --radius-pill: 3px 5px 2px 6px;
+    --radius-md: 2px 4px 3px 5px;
+    --radius-lg: 2px 5px 3px 6px;
+    --radius-xl: 3px 6px 4px 7px;
+    --radius-2xl: 3px 7px 4px 8px;
+
+    --img-frame: url("/img/themes/woodcut-frame.svg");
+    --img-logo: url("/img/themes/woodcut-logo.svg");
+    --img-texture: none;
+    --img-select: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M.4 1.2 2.6.8 6 4.8 9.6.6 11.6 1.3 6.1 7.6z' fill='%23cf9a3c'/%3E%3C/svg%3E");
+    --bg-glow: url("/img/themes/woodcut-rays.svg");
+    --bg-title: var(--color-accent-300);
+    --bg-primary: var(--color-accent-300);
+    --bg-active: var(--color-accent-300);
+    --bg-plate: var(--color-surface-800);
+    --bg-card: var(--color-surface-800);
+    --bg-btn: var(--color-surface-600);
+    /* a panel: corners cut off unevenly, long edges not quite straight */
+    --cut: polygon(0 5px, 7px 1px, 38% 0, 71% 2px, calc(100% - 5px) 0, 100% 8px, calc(100% - 1px) 61%, 100% calc(100% - 4px), calc(100% - 9px) 100%, 57% calc(100% - 2px), 24% 100%, 4px calc(100% - 1px), 0 calc(100% - 9px), 1px 44%);
+    /* a button, and the same turned round for every second one */
+    --cut-block: polygon(0 4px, 5px 0, 43% 2px, calc(100% - 9px) 0, 100% 5px, calc(100% - 2px) 56%, 100% calc(100% - 3px), calc(100% - 6px) 100%, 61% calc(100% - 2px), 3px 100%, 0 calc(100% - 7px), 2px 47%);
+    --cut-block-2: polygon(1px 7px, 3px 0, 36% 0, 72% 2px, calc(100% - 4px) 0, 100% 6px, calc(100% - 1px) 40%, calc(100% - 2px) calc(100% - 5px), calc(100% - 9px) 100%, 52% calc(100% - 2px), 6px 100%, 0 calc(100% - 3px));
+    --tint: 0.6;
+    --ornament: "✦";
+    --line: var(--color-surface-600);
+    --bg-tab-on: var(--color-surface-700);
+    --tab-mark: polygon(0 0, 100% 0, 97% 45%, 64% 62%, 31% 100%, 4% 58%);
+  }
+}
+
+/* ================================================================ flat ink
+   Nothing glows and nothing throws a shadow. What a ring says (chosen, not connected) comes back below. */
+:where(:root[data-theme="woodcut"]) :where(*, *::before, *::after) { box-shadow: none; text-shadow: none; }
+:root[data-theme="woodcut"] {
+  font-feature-settings: "lnum"; /* figures of one height */
+  word-spacing: 0.07em; /* the spaces of Grenze are narrow */
+
+  & body { background-size: 100% 100%; }
+  & body.mode-admin { background-image: none; } /* behind lists the sheet stays empty */
+  & :is(.brand, .qr, .win-label, .win-chip, .draw-name, .roll-result, .form h1, .confirm-card) { filter: none; }
+  & :is(.vl-dialog, .confirm-box, .seat-ov) { backdrop-filter: none; }
+  & .seat-ov { background: --alpha(var(--color-scrim) / 95%); } /* denser, as nothing behind it is blurred */
+  & :is(.brand, .win-label, .roll-result, .con-brand) { padding-bottom: 0.16em; } /* room for "y" and "p" inside the coloured box */
+  & .die b { font-feature-settings: "lnum"; }
+  & button { word-spacing: inherit; }
+  & :focus-visible { outline: 3px solid var(--color-ink-50); }
+
+  /* Headings: words as they are written, no capitals with wide spaces. */
+  & :is(h1, h2, h3, h4, .rune-heading, .format-name, .badge, .side-label, .win-team, .dead-label, .draw-label, .me-sub, .g-dead, .s-cmd, .sheet-sub, .about-group, .field > span, .con-tab, .btn, .tile-name) {
+    text-transform: none; letter-spacing: 0;
+  }
+  & :is(h1, h2, h3, .btn, .tile-name, .life, .g-life, .brand, .win-label) { font-weight: 800; }
+  & :is(.life, .g-life) { font-family: "Grenze Life", var(--font-display); }
+  /* A line is one cut that runs out to a point. */
+  & :is(.rune-heading, .lobby-players h2)::before { height: 6px; background: var(--color-accent-500); clip-path: polygon(0 42%, 100% 0, 98% 100%); }
+  & :is(.rune-heading, .lobby-players h2)::after { height: 6px; background: var(--color-accent-500); clip-path: polygon(2% 0, 100% 55%, 0 100%); }
+  & .form h1::after { height: 7px; background: var(--color-accent-500); clip-path: polygon(0 45%, 34% 0, 72% 20%, 100% 60%, 58% 78%, 29% 100%); }
+
+  /* ================================================================ blocks: buttons and everything that is pressed
+     The block lies behind the text (::before), so that the outline of the focus is never cut off.
+     It covers the border on the left and top only: on the other sides it would count as content that does not fit. */
+  & :is(.btn, .mini, .lbtn, .cbtn, .dice-btn, .atk-btn, .undo-btn, .s-cmd, .reroll, .sheet-close, .dice-open, .mk-chip, .atk-chip, .adm-atk-more) {
+    --block: var(--bg-btn); --shape: var(--cut-block);
+    isolation: isolate; border-color: transparent; background: none; clip-path: none;
+    &::before { content: ""; position: absolute; inset: -1px 0 0 -1px; z-index: -1; background: var(--block); clip-path: var(--shape); }
+    &:nth-child(even) { --shape: var(--cut-block-2); }
+  }
+  & :is(.btn, .mini, .lbtn, .cbtn, .dice-btn, .atk-btn, .undo-btn, .s-cmd, .reroll, .sheet-close, .dice-open, .mk-chip, .atk-chip):not(.adm-atk-more) { position: relative; }
+  & :is(.btn, .mini, .cbtn, .dice-btn, .reroll, .adm-atk-more):hover:not(:disabled) { --block: var(--color-surface-500); border-color: transparent; }
+  & :is(.btn, .mini, .cbtn, .dice-btn, .undo-btn, .atk-btn, .lbtn):active:not(:disabled) { transform: translateY(1px); }
+  & :is(.mk-chip, .atk-chip, .dice-open, .sheet-close) { --block: var(--color-surface-700); }
+  /* knife cuts at the end of the brass */
+  & :is(.btn.primary) {
+    --block: var(--color-accent-300); color: var(--color-surface-950);
+    &::before {
+      -webkit-mask: url("/img/themes/woodcut-cuts.svg") right 8px bottom 0 / 58px 18px no-repeat, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask: url("/img/themes/woodcut-cuts.svg") right 8px bottom 0 / 58px 18px no-repeat, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+    }
+    &:hover:not(:disabled) { --block: var(--color-accent-200); filter: none; }
+  }
+  & .btn.danger { --block: var(--color-harm-500); color: var(--color-ink-50); }
+  & .btn.danger:hover:not(:disabled) { --block: color-mix(in oklab, var(--color-harm-500) 88%, black); }
+  & .btn.ghost { --block: transparent; }
+  & .combat-btn.on, & .s-combat.on { --block: var(--color-harm-700); color: var(--color-ink-50); }
+  & .lbtn { --block: var(--color-harm-700); }
+  & .lbtn.plus { --block: var(--color-heal-600); }
+  /* chosen: brass, like the main button but without its cuts */
+  & :is(.counts .btn[aria-pressed="true"], .mk-chip.on, .atk-chip.sel, .mini.mk.on) { --block: var(--color-accent-300); color: var(--color-surface-950); }
+  & :is(.mk-chip.on, .atk-chip.sel, .mini.mk.on) * { color: inherit; }
+  & .atk-chip.sel .cmd-dot { box-shadow: 0 0 0 2px var(--color-surface-950); }
+  & .way:disabled { --block: var(--color-surface-850); }
+
+  /* ================================================================ panels */
+  & .plate { border-color: transparent; }
+  & :is(.plate, .g-turn, .cmd-panel, .stat-tile, .rec-card, .atk-out-row, .s-turn, .g-win, .info-panel) { border-color: transparent; border-radius: 0; }
+  & .info-panel { background: var(--color-surface-600); }
+  /* whose turn: the panel is brass */
+  & :is(.g-turn, .s-turn).mine { background: var(--color-accent-800); }
+  & .sheet { border: 0; border-top: 6px solid var(--color-accent-300); border-radius: 0; box-shadow: none; }
+  & .topbar { background: var(--color-surface-950); }
+  & .topbar::after { height: 5px; background: var(--color-accent-600); clip-path: polygon(0 40%, 27% 0, 61% 30%, 100% 0, 100% 62%, 74% 100%, 38% 60%, 0 88%); }
+  & :is(.format-name, .badge, .lteam, .tile-tax, .g-dead) { border-color: transparent; border-radius: 0; clip-path: var(--cut-block); }
+  & :is(.format-name, .lteam) { background: var(--color-surface-600); }
+  & .badge { background: var(--color-accent-800); }
+  & .badge.turn { background: var(--color-accent-300); }
+  & :is(.tile-tax, .cmd) { background: var(--color-surface-950); }
+  & .cmd.lethal { background: var(--color-harm-500); }
+  & .side.team { border-color: transparent; background: var(--color-surface-800); }
+  & .side.won { background: var(--color-accent-700); }
+
+  /* ================================================================ the player's tile */
+  & .tile {
+    --frame: clamp(7px, 1.25vmin, 17px);
+    --life-fs: min(58cqh, calc(58cqw - var(--ld, 2) * 9cqw));
+    border: 0; border-image: none; border-radius: 0;
+    padding: calc(var(--frame) + clamp(8px, 1.4vmin, 20px)) calc(var(--frame) + clamp(8px, 1.6vmin, 24px));
+    background: var(--c); clip-path: var(--cut);
+  }
+  /* The night-blue plate lies on the colour. Its rays are holes: there the colour shows, darkened by the plate's own ground. */
+  & .tile::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; backdrop-filter: none;
+    background: url("/img/themes/woodcut-tile.svg") center / 100% 100% no-repeat, color-mix(in oklab, var(--c) calc(75% * var(--tint)), var(--color-surface-950));
+    clip-path: polygon(calc(var(--frame) * 1.1) calc(var(--frame) * 1.2), 31% calc(var(--frame) * 0.75), 68% calc(var(--frame) * 1.1), calc(100% - var(--frame) * 1.3) calc(var(--frame) * 0.8), calc(100% - var(--frame) * 0.8) 34%, calc(100% - var(--frame) * 1.1) calc(100% - var(--frame) * 1.3), 64% calc(100% - var(--frame) * 0.8), 22% calc(100% - var(--frame) * 1.15), calc(var(--frame) * 1.3) calc(100% - var(--frame) * 0.8), calc(var(--frame) * 0.75) 58%);
+  }
+  & .tile-chg { right: calc(var(--frame) * 1.6); border-color: transparent; border-radius: 0; background: var(--color-surface-700); clip-path: var(--cut-block); }
+  & .tile-chg.tile-atk { background: var(--color-harm-900); }
+  /* whose turn, who won: the edge of the paper shows. Brass would be lost beside a yellow player. */
+  & .tile.active::after, & .tile.won::after {
+    border-radius: 0; box-shadow: none; background: var(--color-ink-50); animation: none;
+    clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, calc(var(--frame) * 0.55) calc(var(--frame) * 0.6), calc(var(--frame) * 0.4) calc(100% - var(--frame) * 0.5), 47% calc(100% - var(--frame) * 0.7), calc(100% - var(--frame) * 0.6) calc(100% - var(--frame) * 0.45), calc(100% - var(--frame) * 0.4) calc(var(--frame) * 0.6), 58% calc(var(--frame) * 0.4), calc(var(--frame) * 0.55) calc(var(--frame) * 0.6));
+  }
+  /* out: no colour left, and a band of blood across */
+  & .tile.dead::before { background: var(--color-surface-900); }
+  & .tile.dead { background: var(--color-surface-700); }
+  & .dead-label { color: var(--color-ink-50); }
+  & .dead-label::before { content: ""; position: absolute; z-index: -1; left: -10%; right: -10%; height: 1.7em; background: var(--color-harm-500); clip-path: polygon(0 12%, 34% 0, 78% 9%, 100% 0, 100% 91%, 69% 100%, 27% 90%, 0 100%); }
+  /* no two sheets of the same print side by side */
+  & :is(.tile, .side, .seat):nth-child(even)::before { scale: -1 1; }
+  & :is(.tile, .side, .seat):nth-child(3n)::before { scale: 1 -1; }
+
+  & #lobbyList li:not(.empty), & .ap { border: 0; border-left: 10px solid var(--c); background: var(--color-surface-800); }
+  & #lobbyList li.empty { border-color: var(--color-surface-500); border-radius: 0; background: none; clip-path: none; }
+
+  /* the table in the app and the phones: the same plate behind the numbers */
+  & .screen.tinted {
+    background: url("/img/themes/woodcut-tile.svg") center top / 100% 100dvh no-repeat, linear-gradient(color-mix(in oklab, var(--c) calc(75% * var(--tint)), var(--color-surface-950)) 0 0) center top / 100% 100dvh no-repeat, var(--color-surface-950);
+  }
+  & .table { background: var(--color-surface-950); }
+  & .seat.tinted { --frame: 4px; background: var(--c); }
+  & .seat.tinted::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: url("/img/themes/woodcut-tile.svg") center / 100% 100% no-repeat, color-mix(in oklab, var(--c) calc(75% * var(--tint)), var(--color-surface-950));
+    clip-path: polygon(5px 5px, 34% 3px, 71% 5px, calc(100% - 6px) 3px, calc(100% - 3px) 38%, calc(100% - 5px) calc(100% - 6px), 62% calc(100% - 3px), 21% calc(100% - 5px), 5px calc(100% - 3px), 3px 57%);
+  }
+  & :is(.dice-card, .confirm-card, .seat-card, .vl-dialog-box) { background: var(--bg-card) border-box; }
+
+  /* The buttons stay in view while the card scrolls behind them: this area has the colour of the card. */
+  & :is(.atk-actions, .blk-acts, .confirm-acts) { background: var(--bg-card); box-shadow: 0 0 0 var(--rim, 0.5rem) var(--color-surface-800); }
+  & .atk-sheet .atk-actions { background: var(--color-surface-950); box-shadow: 0 0 0 var(--rim, 0.5rem) var(--color-surface-950); }
+
+  & .ov-chip { border: 0; border-top: 5px solid var(--oc); background: var(--color-surface-800); }
+  & .ov-chip.me { outline: 2px solid var(--color-accent-300); outline-offset: -2px; }
+  & .ov-chip.active { background: var(--color-accent-800); }
+  & .g-dead { background: var(--color-harm-500); color: var(--color-ink-50); }
+  & .join-bar::before { background: var(--color-surface-950); backdrop-filter: none; }
+  & .table-bar > :is(.bar-btn, .app-menu, .bar-dice) { background: var(--color-surface-700); border-color: transparent; }
+  & :is(.app-menu, .bar-dice, .seat-flip)::before { border-color: transparent; background: var(--color-surface-700); }
+  & .seat-bar { border-color: transparent; background: var(--color-surface-800); }
+
+  /* ================================================================ rings that say something */
+  & .av { box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 4px var(--color-surface-500); }
+  & .tile-av { box-shadow: 0 0 0 0.18rem var(--color-surface-950), 0 0 0 0.42rem var(--c); } /* the ground of the pictures is the night of the tile */
+  & :is(.me-av, .g-av, .seat-av, .win-av, .rec-av) { box-shadow: 0 0 0 0.16em var(--color-surface-950), 0 0 0 0.3em var(--c); }
+  & .av.off { box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 5px var(--color-harm-400); }
+  & .tile-av.off { box-shadow: none; outline: 0.28rem dashed var(--color-harm-400); outline-offset: 0.16rem; } /* a broken ring: a red player has a red one too */
+  & .rec-mark.won .rec-av { box-shadow: 0 0 0 0.16em var(--color-accent-300); }
+  & .atk-av { box-shadow: 0 0 0 2px var(--color-ink-300); }
+  & .dot { box-shadow: 0 0 0 1.5px var(--color-ink-300); }
+  & .cmd-dot { box-shadow: 0 0 0 1.5px var(--color-ink-300); }
+  & .swatch { border-radius: 3px 6px 2px 5px; box-shadow: none; &::after { content: none; } }
+  & :is(.swatch, .av-pick).sel { box-shadow: 0 0 0 3px var(--color-surface-950), 0 0 0 6px var(--color-ink-50); }
+  & :is(.con-status, .con-note) { box-shadow: inset 0 -2px 0 var(--line); }
+  & .con-tabs { box-shadow: inset 0 2px 0 var(--line); }
+  & .con-badge { box-shadow: 0 0 0 2px var(--color-surface-900); }
+  & :is(.input, .select, input, select):focus { border-color: var(--color-accent-300); box-shadow: 0 0 0 2px var(--color-accent-300); }
+
+  /* ================================================================ winner, draw, recap */
+  & .winner { background: --alpha(var(--color-surface-950) / 88%); }
+  & .winner.has-recap, & .draw { background: var(--bg-glow) center / 100% 100% no-repeat, var(--color-surface-950); }
+  & :is(.win-chip, .draw-name) { background: color-mix(in oklab, var(--c, var(--color-surface-600)) 45%, var(--color-surface-950)) border-box; }
+  & .rec-ranks li.won { background: var(--color-accent-800); }
+
+  /* ================================================================ console: seats */
+  & .tbl { border-color: transparent; background: var(--color-surface-850); }
+  & .tbl-top { border: 5px solid var(--color-accent-500); background: var(--color-table-1); }
+  & .tbl .seat:not(.empty) { box-shadow: 0 0 0 2px var(--color-surface-950); }
+  & .tbl .seat.active { box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 5px var(--color-accent-300); }
+  /* the code is printed on the bone too */
+  & .qr { background: var(--color-ink-50) border-box; }
+  & :is(.qr, .small-qr, .claim-qr) { isolation: isolate; & svg { mix-blend-mode: multiply; } }
+
+  /* ================================================================ life gained, coin and dice */
+  & .splat g { filter: none; } /* clear edges, as the blood of the logo */
+  & .heal-ring { border: calc(var(--s) * 0.035) solid var(--color-fx-heal-400); background: none; }
+  & .heal-spark { border-radius: 0; clip-path: polygon(50% 0, 100% 45%, 55% 100%, 0 55%); }
+  & .coin-face { background: var(--color-accent-300); box-shadow: inset 0 0 0 0.035em var(--color-accent-500); }
+  & :is(.coin, .die):not(.mini)::before { background: var(--color-surface-600); clip-path: polygon(0 50%, 22% 8%, 64% 0, 100% 46%, 71% 100%, 25% 92%); border-radius: 0; }
+  & .coin-body > i { background: var(--color-accent-500); }
+  & .coin-cut { fill: var(--color-accent-300); stroke: var(--color-accent-300); }
+  & .die-d6 .die-face { border-radius: 0.02em 0.05em 0.03em 0.06em; box-shadow: none; }
+
+  /* A number that changes: for a moment a second print stands beside it. */
+  & .tile.down .life, & .g-life.down { animation-name: print-harm; animation-duration: 0.7s; }
+  & .tile.up .life, & .g-life.up { animation-name: print-heal; animation-duration: 0.7s; }
+}
+@keyframes print-harm {
+  0%, 30% { transform: translate(-0.03em, -0.02em); text-shadow: 0.09em 0.06em 0 var(--color-harm-500); }
+  100% { transform: none; text-shadow: 0 0 0 var(--color-harm-500); }
+}
+@keyframes print-heal {
+  0%, 30% { transform: translate(-0.03em, 0.02em); text-shadow: 0.09em -0.06em 0 var(--color-heal-400); }
+  100% { transform: none; text-shadow: 0 0 0 var(--color-heal-400); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="woodcut"] :is(.tile.down .life, .tile.up .life, .g-life.down, .g-life.up) { animation: none; }
+}

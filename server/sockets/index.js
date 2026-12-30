@@ -5,21 +5,20 @@
 
 const { Server } = require('socket.io');
 const { VERSION } = require('../config');
-const { store, findPlayer } = require('../state');
-const game = require('../game');
-const { sockets, dropClaims } = require('../clients');
-const { hostAllowed, refuseHost, sameOrigin } = require('../network');
-const { writeLog, clientIp, who, logData, logResult, logAction } = require('../log');
+const { findPlayer } = require('../state');
+const { sockets } = require('../core/clients');
+const { connect } = require('../core/connect');
+const { hostAllowed, refuseHost, sameOrigin, clientAddress } = require('../network');
+const { writeLog, logEvent, clientIp, who, logData, logResult, logAction } = require('../log');
 const { attach, publicState, broadcast } = require('../broadcast');
-
-// Events per socket and second; more is dropped (a phone sends a few per second at most).
-const EVENTS_PER_SECOND = 20;
-
-const handlers = [require('./player'), require('./admin'), require('./table')];
+const adminHandler = require('./admin');
+const quickHandler = require('./quick');
+const tvHandler = require('./tv');
+const { EVENTS_PER_SECOND, MAX_MESSAGE_BYTES } = require('../core/limits');
 
 function createIo(httpServer) {
   const io = new Server(httpServer, {
-    maxHttpBufferSize: 64 * 1024, // the largest message is a few hundred bytes
+    maxHttpBufferSize: MAX_MESSAGE_BYTES,
     allowRequest: (req, cb) => {
       if (!hostAllowed(req.headers.host)) {
         refuseHost(req.headers.host);
@@ -30,20 +29,9 @@ function createIo(httpServer) {
   });
   attach(io);
 
-  // Removes a player from the game; their devices are told and go back to the join screen.
-  function removePlayer(id) {
-    dropClaims(id);
-    game.removePlayer(id);
-    for (const [sid, pid] of sockets) {
-      if (pid === id) {
-        sockets.delete(sid);
-        io.to(sid).emit('kicked');
-      }
-    }
-  }
-
   io.on('connection', (socket) => {
     const on = logged(socket);
+    socket.data.address = clientAddress(socket.handshake);
     rateLimit(socket);
     // The page reports the version of the files it loaded, so old cached pages show up in the log.
     const auth = socket.handshake.auth || {};
@@ -53,28 +41,7 @@ function createIo(httpServer) {
     writeLog(`${new Date().toISOString()} ${clientIp(socket)} connected (${client}, server v${VERSION}; ${String(socket.handshake.headers['user-agent'] || '').slice(0, 100)})`);
 
     socket.emit('state', publicState());
-
-    const ack = (cb, payload) => typeof cb === 'function' && cb(payload);
-    // Console actions: only after the PIN login, and nothing but the restore decision while a
-    // saved session waits. The handler returns an error key or nothing; everybody gets the new state.
-    const adminOn = (event, handler) => {
-      on(event, (data, cb) => {
-        if (!socket.data.isAdmin) return ack(cb, { error: 'err.noAdmin' });
-        if (store.pendingRestore && event !== 'admin:restore') return ack(cb, { error: 'err.restoreFirst' });
-        const err = handler(data || {});
-        ack(cb, err ? { error: err } : { ok: true });
-        broadcast();
-      });
-    };
-    const ctx = {
-      io, socket, on, ack, adminOn, removePlayer,
-      currentPlayer: () => findPlayer(sockets.get(socket.id)),
-    };
-    for (const h of handlers) h(ctx);
-
-    on('disconnect', () => {
-      if (sockets.delete(socket.id) || socket.data.isDisplay) broadcast();
-    });
+    connect({ io, socket, on, broadcast, logEvent, hostSettings: adminHandler.hostSettings, handlers: [adminHandler, quickHandler, tvHandler] });
   });
   return io;
 }

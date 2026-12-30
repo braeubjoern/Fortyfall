@@ -27,7 +27,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Finds VibeLife servers in the network in two ways at once:
+ * Finds Fortyfall servers in the network in two ways at once:
  * 1. the service _vibelife._tcp that every server announces (mDNS/DNS-SD, Android's NsdManager),
  * 2. as a fallback for routers that block multicast: asking every address of the own /24 network
  *    on the usual ports for /healthz.
@@ -39,6 +39,7 @@ final class Discovery {
         void onServer(Server server);
     }
 
+    // keeps the old name: servers of existing installs announce this service type
     private static final String SERVICE_TYPE = "_vibelife._tcp";
     private static final int[] SCAN_PORTS = {3000, 3001, 3002};
 
@@ -229,7 +230,7 @@ final class Discovery {
     }
 
     /**
-     * Asks url/healthz whether a VibeLife server answers there ({"ok": true, "app": "vibelife", …}).
+     * Asks url/healthz whether a Fortyfall server answers there ({"ok": true, "app": "vibelife", …}).
      * Blocking: call off the main thread. Returns null if there is none.
      */
     static Server probe(String url, int connectTimeout) {
@@ -242,6 +243,7 @@ final class Discovery {
             if (c.getResponseCode() != 200) return null;
             JSONObject j = new JSONObject(read(c.getInputStream()));
             if (!j.optBoolean("ok")) return null;
+            // keeps the old name: servers of existing installs answer with app "vibelife"
             if (!"vibelife".equals(j.optString("app"))) return null;
             String name = j.isNull("name") ? null : j.optString("name", null);
             String version = j.isNull("version") ? null : j.optString("version", null);

@@ -2,5 +2,6 @@
   "name": "Two-Headed Giant",
   "life": 30,
   "sharedLife": true,
+  "parts": { "cmd": false, "tax": false },
   "order": 50
 }

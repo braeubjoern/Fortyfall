@@ -1,0 +1,127 @@
+/*
+ * Theme "underwater": the hall of a sunken kingdom in clear water. Deep teal blue, never black, with light from the surface,
+ * pearl for the text and bronze with a green patina for the edges. Everything is round, like shells and bubbles.
+ * Only accent-50 to accent-300 are coral. They mark what matters now: titles, the main button, whose turn it is, selection.
+ * The other accent steps are patina, so that borders stay calm beside the 16 player colours.
+ * The bold place is the player's tile: water in the player's colour with waves on top.
+ */
+/* Headings: Berkshire Swash. It has one weight, so the heavier ones are not made up by the browser. Its figures differ
+   in height, so figures, + and − are left out here and come from the text font Alegreya Sans (styles/theme.css). */
+@font-face { font-family: "Berkshire Swash"; font-weight: 400 900; font-display: swap; unicode-range: U+20-2A, U+2C-2F, U+3A-FF, U+152-153, U+2013-2014, U+2018-201E, U+2026; src: url("/fonts/berkshire-swash/files/berkshire-swash-latin-400-normal.woff2") format("woff2"); }
+
+@layer theme {
+  :root[data-theme="underwater"] {
+    --font-display: "Berkshire Swash", "Alegreya Sans", Georgia, serif;
+    --font-heading: "Berkshire Swash", "Alegreya Sans", Georgia, serif;
+    --font-sans: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
+
+    /* deep water */
+    --color-surface-950: #041c26;
+    --color-surface-900: #072632;
+    --color-surface-850: #0a2f3d;
+    --color-surface-800: #0d3848;
+    --color-surface-700: #12475a;
+    --color-surface-600: #1a596e;
+    --color-surface-500: #2f7488;
+
+    /* pearl */
+    --color-ink-50: #f7fbf6;
+    --color-ink-100: #e3f0ec;
+    --color-ink-300: #bcd5d3;
+    --color-ink-400: #a5c3c3;
+    --color-ink-500: #94b4b6;
+    --color-ink-700: #5f8389;
+
+    /* coral, then patina */
+    --color-accent-50: #fff3ec;
+    --color-accent-100: #ffdccd;
+    --color-accent-200: #ffc8b4;
+    --color-accent-300: #ffac93;
+    --color-accent-400: #7dbdb0;
+    --color-accent-500: #559a93;
+    --color-accent-600: #3f7f7f;
+    --color-accent-700: #2c6470;
+    --color-accent-800: #174c5c;
+    --color-accent-900: #0e3a49;
+
+    /* crimson with some violet, apart from the coral */
+    --color-harm-300: #ff9fb4;
+    --color-harm-400: #fb7391;
+    --color-harm-500: #b9254f;
+    --color-harm-700: #741a3c;
+    --color-harm-900: #331428;
+    /* sea grass */
+    --color-heal-300: #8fe6b4;
+    --color-heal-400: #4fcf92;
+    --color-heal-600: #1f8560;
+    --color-heal-900: #0a3a30;
+    --color-magic-300: #c3bbff;
+    --color-magic-500: #6a62c4;
+    --color-poison-300: #cfe36f;
+    --color-poison-600: #6f8428;
+    --color-warn: #ffc65c;
+    --color-warn-dark: #8a3200;
+
+    --color-sheen: #d8fff6;
+    --color-scrim: #02121a;
+    --color-edge: #6fa0aa;
+    --color-table-1: #1f5f66;
+    --color-table-2: #0c3540;
+    --color-player-none: #35606e;
+
+    --color-fx-hit: #a01f49;
+    --color-fx-hit-glow: #ff5f86;
+    --color-fx-heal-100: #d9ffe9;
+    --color-fx-heal-200: #8fe6b4;
+    --color-fx-heal-400: #4fcf92;
+    --color-fx-heal-600: #1f8560;
+
+    --radius-rune: 1.1rem;
+    --radius-md: 0.75rem;
+    --radius-lg: 1rem;
+    --radius-xl: 1.25rem;
+    --radius-2xl: 1.5rem;
+
+    --img-frame: url("/img/themes/underwater-frame.svg");
+    --img-logo: url("/img/themes/underwater-logo.svg");
+    --img-texture: url("/img/themes/underwater-ripples.svg");
+    --img-select: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.4 1.6Q3 5.8 6 6.2 9 5.8 10.6 1.6' fill='none' stroke='%23ffac93' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E");
+    --bg-glow: url("/img/themes/underwater-light.svg"), radial-gradient(130% 75% at 50% -10%, --alpha(#2fa3a8 / 55%), transparent 70%);
+    --bg-title: linear-gradient(180deg, var(--color-accent-50) 15%, var(--color-accent-200) 50%, var(--color-accent-300) 85%);
+    --bg-primary: linear-gradient(180deg, var(--color-accent-100), var(--color-accent-300) 60%);
+    --bg-active: linear-gradient(180deg, var(--color-accent-100), var(--color-accent-300));
+    --bg-plate: linear-gradient(180deg, --alpha(var(--color-surface-700) / 92%), --alpha(var(--color-surface-850) / 94%));
+    --bg-card: linear-gradient(180deg, var(--color-surface-800), var(--color-surface-900));
+    --bg-btn: linear-gradient(180deg, var(--color-surface-600), var(--color-surface-700) 60%, var(--color-surface-800));
+    --tint: 0.8;
+    --ornament: "✺";
+    --line: --alpha(var(--color-accent-600) / 60%);
+    --bg-tab-on: linear-gradient(180deg, --alpha(var(--color-accent-300) / 20%), transparent);
+    /* a scallop */
+    --tab-mark: polygon(0 0, 100% 0, 94% 45%, 84% 62%, 74% 80%, 62% 88%, 50% 100%, 38% 88%, 26% 80%, 16% 62%, 6% 45%);
+  }
+}
+
+:root[data-theme="underwater"] {
+  font-feature-settings: "lnum"; /* figures of one height */
+  /* Words are written as they are: a swash letter in capitals is hard to read. */
+  & :is(h1, h2, h3, h4, .rune-heading, .format-name, .badge, .side-label, .win-team, .dead-label, .draw-label, .me-sub, .g-dead, .s-cmd, .sheet-sub, .about-group, .field > span, .con-tab, .btn, .tile-name) { text-transform: none; letter-spacing: 0.01em; }
+  /* Life totals and other counting figures keep the clear figures of the text font. */
+  & :is(.life, .g-life, .tile-chg, .roll-result, .st-n) { font-family: var(--font-sans); font-weight: 800; font-feature-settings: "lnum", "tnum"; }
+  /* Small labels with short forms (EDH): the swash H is hard to read there. */
+  & :is(.format-name, .badge, .lteam, .ov-team, .tile-tax) { font-family: var(--font-sans); }
+  & .life { text-shadow: 0 0.03em 0.1em --alpha(var(--color-surface-950) / 85%), 0 0 0.4em --alpha(var(--color-surface-950) / 45%); }
+
+  /* The tile: water in the player's colour. Above the waves, behind the name, is the hall. */
+  & .tile {
+    --water: color-mix(in oklab, var(--c) calc(62% * var(--tint)), var(--color-scrim));
+    background:
+      url("/img/themes/underwater-waves.svg") 0 0 / 50% 27% repeat-x,
+      linear-gradient(180deg, color-mix(in oklab, var(--water) 96%, var(--color-sheen)) 22%, var(--water) 45%, color-mix(in oklab, var(--water) 55%, var(--color-scrim)));
+    background-clip: border-box; background-origin: border-box;
+  }
+  & .tile.active::after { box-shadow: inset 0 0 0 0.45vmin var(--color-accent-300), inset 0 0 4vmin --alpha(var(--color-accent-300) / 40%); border-radius: var(--radius-rune); }
+  & .tile { border-radius: 0.9rem; }
+  & :is(.tile-av:not(.off), .me-av, .g-av, .seat-av) { box-shadow: 0 0 0 0.16rem var(--color-ink-50), 0 0 0 0.3rem var(--color-accent-600); }
+  & .btn:not(.primary, .danger, :disabled) { border-color: var(--color-accent-600); }
+}

@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Fortyfall</string>
+    <string name="title_activity_main">Fortyfall</string>
+    <string name="package_name">io.github.braeubjoern.fortyfall</string>
+    <string name="custom_url_scheme">io.github.braeubjoern.fortyfall</string>
+    <!-- The menu button over a server's page without one of its own; the shell gives the word. -->
+    <string name="menu_button" translatable="false">☰  %1$s</string>
+</resources>

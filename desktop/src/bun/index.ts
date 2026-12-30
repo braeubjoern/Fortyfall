@@ -1,4 +1,4 @@
-// VibeLife desktop app: starts the bundled VibeLife server inside the app and
+// Fortyfall desktop app: starts the bundled Fortyfall server inside the app and
 // shows the game master console in a native window. A tray icon keeps the
 // server reachable after the window is closed (phones and the TV still need it).
 import { ApplicationMenu, BrowserWindow, Tray, Utils } from "electrobun/main";
@@ -6,43 +6,10 @@ import Electrobun from "electrobun/main";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 
 const FIRST_PORT = Number(process.env.PORT) || 3000;
 const PORT_TRIES = 10;
-
-// Same preference as the server's lanAddress(): default-route interface first, then home
-// networks; VM bridges (virbr0 …), docker and VPN last.
-function defaultRouteInterface(): string | null {
-	try {
-		for (const line of readFileSync("/proc/net/route", "utf8").split("\n").slice(1)) {
-			const [iface, dest] = line.trim().split(/\s+/);
-			if (dest === "00000000") return iface;
-		}
-	} catch {
-		// not Linux
-	}
-	return null;
-}
-
-const VIRTUAL_IF = /docker|veth|br-|virbr|vmnet|vbox|lxcbr|lxdbr|podman|cni|flannel|tun|tap|wg|zt|tailscale|utun/i;
-
-function lanAddress(): string {
-	const candidates: { name: string; address: string }[] = [];
-	for (const [name, list] of Object.entries(networkInterfaces())) {
-		for (const a of list || []) {
-			if (a.family === "IPv4" && !a.internal) candidates.push({ name, address: a.address });
-		}
-	}
-	const route = defaultRouteInterface();
-	const score = (c: { name: string; address: string }) =>
-		(c.name === route && !VIRTUAL_IF.test(c.name) ? 10 : 0) +
-		(/^192\.168\./.test(c.address) ? 3 : /^10\./.test(c.address) ? 2 : /^172\./.test(c.address) ? 1 : 0) -
-		(VIRTUAL_IF.test(c.name) ? 5 : 0);
-	candidates.sort((a, b) => score(b) - score(a));
-	return candidates[0]?.address ?? "localhost";
-}
 
 // Probe on IPv4: without a host Bun's net server binds "::" and fails on systems with
 // IPv6 turned off, which made every port look busy. A server on "::" (dual stack) still
@@ -66,6 +33,7 @@ async function findPort(): Promise<number | null> {
 // Game state and admin PIN live in the user's app data folder, not in the app bundle.
 const dataDir = Utils.paths.userData;
 // The identifier changed with the GitHub owner name: take over the data of the old folder once.
+// keeps the old name: the identifiers name the data folders of installed desktop apps
 const OLD_ID = "io.github.bjoernbraeutigam.vibelife";
 const NEW_ID = "io.github.braeubjoern.vibelife";
 const oldDataDir = dataDir.split(NEW_ID).join(OLD_ID);
@@ -81,36 +49,36 @@ process.env.STATE_FILE ??= join(dataDir, "state.json");
 // Without a saved language: English, like the server.
 const TEXT = {
 	en: {
-		cantStart: "VibeLife cannot start.",
-		portsBusy: (a: number, b: number) => `Ports ${a}–${b} are all in use. Is VibeLife already running?`,
+		cantStart: "Fortyfall cannot start.",
+		portsBusy: (a: number, b: number) => `Ports ${a}–${b} are all in use. Is Fortyfall already running?`,
 		quitBtn: "Quit",
-		windowTitle: "VibeLife – Game Master",
+		windowTitle: "Fortyfall – Game Master",
 		openConsole: "Open game master console",
 		openDash: "Open dashboard in browser",
 		copyPlay: "Copy player address",
 		openData: "Open data folder",
-		quit: "Quit VibeLife",
+		quit: "Quit Fortyfall",
 		edit: "Edit",
 		window: "Window",
 		closeTitle: "Close the game master console?",
-		closeDetail: "This also stops the VibeLife server: phones and the dashboard lose the connection. The game state is saved and restored at the next start.",
+		closeDetail: "This also stops the Fortyfall server: phones and the dashboard lose the connection. The game state is saved and restored at the next start.",
 		closeQuit: "Close and stop server",
 		closeCancel: "Cancel",
 	},
 	de: {
-		cantStart: "VibeLife kann nicht starten.",
-		portsBusy: (a: number, b: number) => `Die Ports ${a}–${b} sind alle belegt. Läuft VibeLife schon?`,
+		cantStart: "Fortyfall kann nicht starten.",
+		portsBusy: (a: number, b: number) => `Die Ports ${a}–${b} sind alle belegt. Läuft Fortyfall schon?`,
 		quitBtn: "Beenden",
-		windowTitle: "VibeLife – Spielleiter",
+		windowTitle: "Fortyfall – Spielleiter",
 		openConsole: "Spielleiter-Konsole öffnen",
 		openDash: "Dashboard im Browser öffnen",
 		copyPlay: "Spieler-Adresse kopieren",
 		openData: "Datenordner öffnen",
-		quit: "VibeLife beenden",
+		quit: "Fortyfall beenden",
 		edit: "Bearbeiten",
 		window: "Fenster",
 		closeTitle: "Spielleiter-Konsole schließen?",
-		closeDetail: "Dabei wird auch der VibeLife-Server beendet: Handys und Dashboard verlieren die Verbindung. Der Spielstand wird gespeichert und beim nächsten Start wiederhergestellt.",
+		closeDetail: "Dabei wird auch der Fortyfall-Server beendet: Handys und Dashboard verlieren die Verbindung. Der Spielstand wird gespeichert und beim nächsten Start wiederhergestellt.",
 		closeQuit: "Schließen und Server beenden",
 		closeCancel: "Abbrechen",
 	},
@@ -130,7 +98,7 @@ const port = await findPort();
 if (port === null) {
 	await Utils.showMessageBox({
 		type: "error",
-		title: "VibeLife",
+		title: "Fortyfall",
 		message: T.cantStart,
 		detail: T.portsBusy(FIRST_PORT, FIRST_PORT + PORT_TRIES - 1),
 		buttons: [T.quitBtn],
@@ -145,7 +113,8 @@ const require = createRequire(import.meta.url);
 const server = require(join(import.meta.dir, "..", "server", "server.js"));
 
 const localUrl = `http://localhost:${port}`;
-const lanUrl = () => `http://${lanAddress()}:${port}`;
+// The address the console shows too: the game master's own one, else this computer's in the network.
+const lanUrl = () => server.baseUrl(`localhost:${port}`);
 
 let win: BrowserWindow | null = null;
 
@@ -185,7 +154,7 @@ async function confirmQuit() {
 	try {
 		const { response } = await Utils.showMessageBox({
 			type: "warning",
-			title: "VibeLife",
+			title: "Fortyfall",
 			message: T.closeTitle,
 			detail: T.closeDetail,
 			buttons: [T.closeQuit, T.closeCancel],
@@ -273,7 +242,7 @@ ApplicationMenu.on("application-menu-clicked", (event: any) => {
 	if (event?.data?.action === "console") openConsole();
 });
 
-// Quit from the dialog or the tray: save, tell the network that vibelife.local is gone, then quit.
+// Quit from the dialog or the tray: save, tell the network that fortyfall.local is gone, then quit.
 function quitApp() {
 	server.flushSave();
 	server.mdnsGoodbye(() => Utils.quit(0));
@@ -286,4 +255,4 @@ Electrobun.events.on("before-quit", () => server.flushSave());
 Electrobun.events.on("reopen", () => openConsole());
 
 openConsole();
-console.log(`VibeLife Desktop: server at ${localUrl}, data in ${dataDir}`);
+console.log(`Fortyfall Desktop: server at ${localUrl}, data in ${dataDir}`);

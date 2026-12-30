@@ -1,4 +1,4 @@
-// The files of node_modules that VibeLife really uses at runtime, found by following require()
+// The files of node_modules that Fortyfall really uses at runtime, found by following require()
 // from server.js through the app's own files (server/, public/), plus the files the server reads
 // or serves by path (Socket.IO browser client, the font files the CSS uses). Shared by prune-deps.mjs (what server, desktop app and container
 // ship) and licenses.mjs (what the about page lists).

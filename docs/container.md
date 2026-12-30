@@ -1,75 +1,73 @@
 # Container
 
-Runs VibeLife permanently on a server, NAS or Raspberry Pi in your local network (amd64 and arm64).
+Runs Fortyfall permanently on a server, NAS or Raspberry Pi in your local network (amd64 and arm64).
 Local network only, see [Setup → Security](setup.md#security).
 
 ## Start
 
 ```bash
-mkdir vibelife && cd vibelife
-curl -O https://raw.githubusercontent.com/braeubjoern/VibeLife/main/compose.yaml
+mkdir fortyfall && cd fortyfall
+curl -O https://raw.githubusercontent.com/braeubjoern/Fortyfall/main/compose.yaml
 echo "ADMIN_PIN=your-pin" > .env
 docker compose up -d
 ```
 
-`compose.yaml` pulls the published image and keeps the game state in the volume `vibelife-data`.
-The container runs without root, with a read-only file system and without extra rights.
-In a clone of the repository it can also build the image itself (`docker compose up -d --build`).
-
 Then open `http://<server address>:3000/admin`.
+
+`compose.yaml` pulls the published image and keeps the game state in the volume `vibelife-data` (the
+project's old name, so existing installations keep their games). The container runs as user `node`,
+without root, with a read-only file system and without extra rights. In a clone of the repository,
+`docker compose up -d --build` builds the image itself.
 
 Without compose:
 
 ```bash
-docker run -d --name vibelife --restart unless-stopped -p 3000:3000 \
-  -e ADMIN_PIN=your-pin -v vibelife-data:/data ghcr.io/braeubjoern/vibelife:latest
+docker run -d --name fortyfall --restart unless-stopped -p 3000:3000 \
+  -e ADMIN_PIN=your-pin -v vibelife-data:/data ghcr.io/braeubjoern/fortyfall:latest
 ```
 
 ## Settings
 
+All variables of [Setup → Settings](setup.md#settings) work. To set one, add it under `environment:` in
+`compose.yaml` and run `docker compose up -d` again. In a container these differ:
+
 | Variable | Note |
 |----------|------|
-| `ADMIN_PIN` | **Required.** In a container the PIN cannot be set in the console (only "on the server itself" is allowed, and the container sees every browser as remote). `compose.yaml` refuses to start without it. Alternative: `INITIAL_PIN` sets only the first PIN, which can then be changed in the console (remove the `ADMIN_PIN` line from `compose.yaml`). |
-| `PUBLIC_URL` | Address in QR codes and links, e.g. `http://192.168.1.20:3000`. Without it the address the console was opened with is used, so open the console via the server address, not `localhost`. |
-| `ALLOWED_HOSTS` | More host names, see [setup.md](setup.md#settings). An own domain such as `game.example.net` is also used in QR codes and links, with https. The console can set it as well (see [HTTPS](setup.md#https-with-your-own-domain)). |
-| `TRUSTED_PROXIES` | Only for several reverse proxies in a row (see [HTTPS](setup.md#without-the-console)). |
-| `PORT` | Port inside the container (default `3000`); change the published port in `ports:` instead. |
+| `ADMIN_PIN` | **Required.** The PIN cannot be set in the console, because the container sees every browser as remote. `compose.yaml` refuses to start without it. Alternative: `INITIAL_PIN` sets only the first PIN, which can then be changed in the console (remove the `ADMIN_PIN` line from `compose.yaml`). |
+| `PUBLIC_URL` | Without it, QR codes use the address the console was opened with. Open the console via the server address, not `localhost`. |
+| `PORT` | Port inside the container. Change the published port in `ports:` instead. |
 | `GAMEMODES_DIR` | Own game modes: mount a folder (e.g. `./gamemodes:/gamemodes:ro`) and set `GAMEMODES_DIR=/gamemodes`. Without it the modes in the image are used. |
-| `MDNS_NAME` | Local name `http://<name>.local:3000` (see [setup.md](setup.md#local-name-vibelifelocal)). Off in a container by default (`0` in the Dockerfile): it only works with host networking, see below. A name set in the console wins. |
-
-To set one of them, add it under `environment:` in `compose.yaml` and run `docker compose up -d` again.
+| `MDNS_NAME` | Off by default (`0` in the Dockerfile), because it only works with host networking, see below. While it is `0`, the console cannot turn it on. |
 
 The image contains only the dependency files the server uses (see
-[development.md](development.md#shipped-files-and-licenses)). Game state and PIN data are stored in the
-volume at `/data`. The container runs as user `node` (uid 1000), saves the state immediately on
-`docker stop` and offers a health check at `/healthz`.
+[Development](development.md#shipped-files-and-licenses)). State and PIN are stored in the volume at
+`/data`. The container saves the state at once on `docker stop` and offers a health check at `/healthz`.
 
-## Local name (`vibelife.local`)
+## Local name (`fortyfall.local`)
 
-mDNS does not leave Docker's default bridge network. For `http://vibelife.local:3000` the container
-needs the host's network (Linux only; not with Docker Desktop on macOS/Windows):
+mDNS does not leave Docker's default bridge network. For `http://fortyfall.local:3000` the container
+needs the host's network (Linux only, not Docker Desktop on macOS/Windows):
 
 ```yaml
 services:
-  vibelife:
+  fortyfall:
     network_mode: host      # instead of ports:
     environment:
-      MDNS_NAME: vibelife
+      MDNS_NAME: fortyfall
 ```
 
-The name can also be set in the console (wins, kept in `/data`) or when building your own image:
-`docker build --build-arg MDNS_NAME=vibelife .`.
+With `MDNS_NAME` set, the console can change the name (kept in `/data`). It can also be set when building
+your own image: `docker build --build-arg MDNS_NAME=fortyfall .`.
 
 If the server itself runs Avahi (most Linux distributions, many NAS), the simpler way is to let Avahi
-publish the name instead: `avahi-publish -a -R vibelife.local <server IP>`, or name the server itself
-`vibelife` (then it is `vibelife.local` already).
+publish the name: `avahi-publish -a -R fortyfall.local <server IP>`, or name the server `fortyfall`.
 
 ## Update and backup
 
 ```bash
 docker compose pull && docker compose up -d        # update
-docker compose cp vibelife:/data/state.json .     # backup the game state
+docker compose cp fortyfall:/data/state.json .     # back up the game state
 docker compose logs -f                            # action log live (also in /data/logs)
 ```
 
-After a restart the console offers to continue the saved session. A new version starts a new session.
+After a restart or an update the console offers to continue the saved game, see [Setup](setup.md#data-and-restart).

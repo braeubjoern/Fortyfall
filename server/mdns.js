@@ -1,17 +1,19 @@
 // Local name (mDNS): answers multicast DNS queries for <name>.local with this computer's network
-// address, so phones and the TV can open http://vibelife.local:3000 instead of the IP. If another
-// device already uses the name, the next free one is taken (vibelife-2.local …). Needs UDP port 5353.
-// Also announces the service _vibelife._tcp (DNS-SD), so apps (Android TV) find every VibeLife
+// address, so phones and the TV can open http://fortyfall.local:3000 instead of the IP. If another
+// device already uses the name, the next free one is taken (fortyfall-2.local …). Needs UDP port 5353.
+// Also announces the service _vibelife._tcp (DNS-SD), so apps (Android TV) find every Fortyfall
 // server in the network with its port and version.
 'use strict';
 
-const { PORT, VERSION, MDNS_DEFAULT, mdnsName } = require('./config');
+const os = require('os');
+const { PORT, VERSION, MDNS_DEFAULT, MDNS_LOCKED, mdnsName } = require('./config');
 const { store } = require('./state');
 const { lanAddresses } = require('./network');
 
+// keeps the old name: installed TV apps look for this service type
 const SERVICE = '_vibelife._tcp.local';
 const SERVICES = '_services._dns-sd._udp.local';
-let mdnsHost = null; // e.g. 'vibelife.local' once the name is ours
+let mdnsHost = null; // e.g. 'fortyfall.local' once the name is ours
 let mdns = null; // the running responder
 let mdnsRun = 0; // counts restarts: timers of an old run do nothing
 let mdnsError = null; // why the name is not available (e.g. the port is blocked)
@@ -24,6 +26,7 @@ const status = () => ({ host: mdnsHost, error: mdnsError });
 
 // The configured name: from the console (settings.mdnsName, '' = off) or else MDNS_NAME.
 function localName() {
+  if (MDNS_LOCKED) return '';
   const v = store.state.settings.mdnsName;
   return typeof v === 'string' && mdnsName(v) !== null ? mdnsName(v) : MDNS_DEFAULT;
 }
@@ -31,12 +34,24 @@ function localName() {
 function ipv4ToInt(ip) {
   return ip.split('.').reduce((n, x) => (n << 8) + Number(x), 0) >>> 0;
 }
+
+// All addresses of this computer, to tell its own answers from those of other devices.
+const ownAddresses = () => new Set(Object.values(os.networkInterfaces()).flat().map((a) => a.address));
+// The address of whoever else uses host, from an mDNS response sent by the address from; else null.
+// Our own address counts only when this computer sent it (a second server here): some routers keep
+// local names and still repeat ours after a restart. A record with TTL 0 is a goodbye.
+function usedBy(res, from, host, own) {
+  const a = (res.answers || []).find((x) => x.type === 'A' && x.ttl !== 0
+    && String(x.name).toLowerCase() === host && (!own.has(x.data) || own.has(from)));
+  return a ? a.data : null;
+}
+
 // Records with TTL 0 ("goodbye"): devices forget the name and the service at once.
 function goodbye(host) {
   const label = host.replace(/\.local$/, '');
   return [
     ...lanAddresses().map((a) => ({ name: host, type: 'A', ttl: 0, data: a.address })),
-    { name: SERVICE, type: 'PTR', ttl: 0, data: `VibeLife (${label}).${SERVICE}` },
+    { name: SERVICE, type: 'PTR', ttl: 0, data: `Fortyfall (${label}).${SERVICE}` },
   ];
 }
 
@@ -70,7 +85,7 @@ function restartMdns() {
   }
   const own = mdns;
   let host = null; // name being probed, then claimed
-  let n = 1; // vibelife.local, vibelife-2.local …
+  let n = 1; // fortyfall.local, fortyfall-2.local …
   let conflict = null; // address of another device that answers for the name being probed
   let claimedAt = 0;
   // The address in the asker's own network first; all of them if none matches.
@@ -79,8 +94,8 @@ function restartMdns() {
     const near = list.filter((a) => a.netmask && from && (ipv4ToInt(a.address) & ipv4ToInt(a.netmask)) === (ipv4ToInt(from) & ipv4ToInt(a.netmask)));
     return (near.length ? near : list).map((a) => ({ name: host, type: 'A', ttl: 120, flush: true, data: a.address }));
   };
-  // DNS-SD: the instance "VibeLife (vibelife)._vibelife._tcp.local" points to host and port.
-  const instance = () => `VibeLife (${host.replace(/\.local$/, '')}).${SERVICE}`;
+  // DNS-SD: the instance "Fortyfall (fortyfall)._vibelife._tcp.local" points to host and port.
+  const instance = () => `Fortyfall (${host.replace(/\.local$/, '')}).${SERVICE}`;
   const ptr = (ttl = 4500) => ({ name: SERVICE, type: 'PTR', ttl, data: instance() });
   const srvTxt = (ttl = 120) => [
     { name: instance(), type: 'SRV', ttl, flush: true, data: { port: PORT, target: host, priority: 0, weight: 0 } },
@@ -92,12 +107,12 @@ function restartMdns() {
     if (mdns === own) { mdns = null; mdnsHost = null; mdnsError = e.code || e.message; broadcast(); }
   });
   own.on('warning', () => {});
-  own.on('response', (res) => {
+  own.on('response', (res, rinfo) => {
     if (run !== mdnsRun || !host) return;
-    const theirs = (res.answers || []).filter((a) => a.type === 'A' && String(a.name).toLowerCase() === host);
+    // While probing this server does not answer yet: an answer from this computer is another server's.
+    if (!mdnsHost) { conflict = conflict || usedBy(res, rinfo.address, host, ownAddresses()); return; }
+    const theirs = (res.answers || []).filter((a) => a.type === 'A' && a.ttl !== 0 && String(a.name).toLowerCase() === host);
     if (!theirs.length) return;
-    // While probing this server does not answer yet: any answer means the name is taken.
-    if (!mdnsHost) { conflict = conflict || theirs[0].data; return; }
     // Claimed: an answer with another device's address means two servers use the name. The one that
     // came last (claimed it within the last few seconds, a probe answer was lost) moves on.
     const mine = new Set(lanAddresses().map((a) => a.address));
@@ -170,4 +185,4 @@ function restartMdns() {
   probe();
 }
 
-module.exports = { onChange, status, localName, restartMdns, mdnsGoodbye };
+module.exports = { usedBy, onChange, status, localName, restartMdns, mdnsGoodbye };

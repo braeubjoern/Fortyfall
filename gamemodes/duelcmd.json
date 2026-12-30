@@ -1,0 +1,6 @@
+{
+  "name": "Duel Commander",
+  "life": 20,
+  "parts": { "cmd": false },
+  "order": 35
+}

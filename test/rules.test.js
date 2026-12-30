@@ -7,13 +7,13 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vibelife-rules-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fortyfall-rules-'));
 const FILE = path.join(dir, 'state.json');
 process.env.STATE_FILE = FILE;
 const VL = require('../public/common.js');
 const state = require('../server/state');
-const game = require('../server/game');
-const recent = require('../server/recent');
+const game = require('../server/core/game');
+const recent = require('../server/core/recent');
 const { store, findPlayer } = state;
 
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -68,6 +68,38 @@ test('concede: a team with shared life gives up turn and markers together', () =
   assert.equal(st.markers.monarch, 'p1');
 });
 
+test('goal: a running game keeps the one it started with', () => {
+  const st = setup(2);
+  st.phase = 'lobby';
+  assert.equal(game.startGame(), null);
+  st.settings.goal = 20;
+  assert.equal(VL.goalOf(st), null);
+  assert.equal(VL.winner(st), null, '40 life is not 20 points');
+  st.phase = 'lobby';
+  assert.equal(VL.goalOf(st), 20);
+  assert.equal(game.startGame(), null);
+  assert.equal(VL.goalOf(st), 20);
+});
+
+test('attack: without commander damage there is no commander part, an open one is damage like any other', () => {
+  const st = setup(2);
+  assert.equal(game.attack('p0', 'p1', 5, 3, 1), null);
+  st.settings.parts.cmd = false;
+  assert.equal(game.answerAttack(st.attacks[0].id, 0, 1, 'p1'), null);
+  assert.deepEqual([findPlayer('p1').life, findPlayer('p1').cmd], [36, {}]);
+  assert.equal(game.attack('p0', 'p1', 5, 3, 1), 'err.partOff');
+  assert.equal(game.attack('p0', 'p1', 5, 0, 1), null);
+});
+
+test('roll: the lock ends by itself, also when the clock was set back', () => {
+  const st = setup(2);
+  st.roll = { id: 1, kind: 'd6', result: 1, by: 'gm', at: Date.now() + 3600000, until: Date.now() + 3600000 + VL.ROLL_LOCK_MS };
+  assert.equal(VL.rollLocked(st, Date.now()), false);
+  assert.equal(typeof game.roll('d6', 'gm'), 'object');
+  assert.equal(VL.rollLocked(st, Date.now()), true);
+  assert.equal(game.roll('d6', 'gm'), 'err.rollRunning');
+});
+
 test('undo: a large group is taken back completely, however many changes came after it', () => {
   const st = setup(8);
   for (let i = 0; i < 6; i++) game.drain(findPlayer('p0'), 1, 'sum');
@@ -88,7 +120,7 @@ test('changes: old ones are dropped, a flood is limited to whole groups', () => 
     for (const e of st.recent) sizes[e.group] = (sizes[e.group] || 0) + 1;
     assert.ok(Object.values(sizes).every((n) => n === 8), 'no group is cut');
     now += 60_000;
-    game.changePoison(findPlayer('p1'), 1, 'p1');
+    game.changeCount(findPlayer('p1'), 'poison', 1, {}, 'p1');
     assert.ok(st.recent.length <= 20);
   } finally {
     recent.now = clock;
@@ -161,7 +193,7 @@ test('saving: a stop while a save is being written keeps the latest state', asyn
 
 test('saving: a damaged file is kept and reported without its contents', () => {
   const { spawnSync } = require('child_process');
-  const own = fs.mkdtempSync(path.join(os.tmpdir(), 'vibelife-broken-'));
+  const own = fs.mkdtempSync(path.join(os.tmpdir(), 'fortyfall-broken-'));
   const file = path.join(own, 'state.json');
   fs.writeFileSync(file, '{"token":"secret-token');
   try {
@@ -174,5 +206,50 @@ test('saving: a damaged file is kept and reported without its contents', () => {
     assert.equal(fs.readFileSync(`${file}.broken`, 'utf8'), '{"token":"secret-token');
   } finally {
     fs.rmSync(own, { recursive: true, force: true });
+  }
+});
+
+test('counters and markers: one table for core and pages', () => {
+  const p = { id: 'p1', poison: 9, tax: [2, 4], partner: true, counters: [{ id: 'c1', name: 'Energy', value: 3 }], blessing: true, cmd: {} };
+  const state = { players: [p], settings: {}, markers: { monarch: 'p1', initiative: 'p2' } };
+  const short = () => VL.counterRows(state, p).map((r) => [r.kind, r.key, r.value, r.step]);
+  assert.deepEqual(short(), [['poison', '', 9, 1], ['tax', 1, 2, 2], ['tax', 2, 4, 2], ['ctr', 'c1', 3, 1]]);
+  assert.deepEqual(VL.marksOf(state, p), ['monarch', 'blessing']);
+  state.settings.parts = { cmd: false, poison: false, monarch: false };
+  assert.deepEqual(short(), [['tax', 1, 2, 2], ['ctr', 'c1', 3, 1]]);
+  assert.deepEqual(VL.markersOn(state), ['initiative', 'blessing']);
+  // Every entry has its part, a switch in the console and its texts.
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  for (const part of [...Object.values(VL.COUNTS).map((c) => c.part), ...Object.keys(VL.MARKERS)]) {
+    assert.ok(VL.PARTS.includes(part), part);
+    assert.ok(html.includes(`data-part="${part}"`), part);
+  }
+});
+
+test('countsPoints: a goal with 0 starting life counts points, anything else counts life', () => {
+  const st = state.freshState();
+  st.settings.goal = 20;
+  st.settings.startingLife = 0;
+  assert.equal(VL.countsPoints(st), true);
+  st.settings.startingLife = 40;
+  assert.equal(VL.countsPoints(st), false);
+  st.settings.startingLife = 0;
+  st.settings.goal = null;
+  assert.equal(VL.countsPoints(st), false);
+});
+
+test('formatName: built-in modes with a name of their own are translated, the others keep theirs', () => {
+  const I18N = require('../public/i18n.js');
+  global.I18N = I18N;
+  try {
+    I18N.setLang('de');
+    assert.equal(VL.formatName({ id: 'brawl', name: 'Brawl (2 players)' }), 'Brawl (2 Spieler)');
+    assert.equal(VL.formatName({ id: 'brawlmulti', name: 'Brawl (3 or more players)' }), 'Brawl (3 oder mehr Spieler)');
+    assert.equal(VL.formatName({ id: 'commander', name: 'Commander (EDH)' }), 'Commander (EDH)');
+    I18N.setLang('en');
+    assert.equal(VL.formatName({ id: 'brawl', name: 'Brawl (2 players)' }), 'Brawl (2 players)');
+  } finally {
+    I18N.setLang('en');
+    delete global.I18N;
   }
 });

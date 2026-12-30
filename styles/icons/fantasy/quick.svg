@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#000" fill-rule="evenodd">
+  <mask id="m"><path fill="#fff" d="M0 0h24v24H0z"/><path stroke="#000" stroke-width="3.4" d="M16.6.8L5.4 13.4H10.8L7.6 23.2 19 10.2H13.4Z"/></mask>
+  <g mask="url(#m)"><path d="M3 4.8Q12 5 20.4 3.2Q20.2 11.6 21.6 19Q12.6 19.4 4.4 21.2Q4.4 12.6 3 4.8Z"/></g>
+  <path d="M16.6.8L5.4 13.4H10.8L7.6 23.2 19 10.2H13.4Z"/>
+</svg>

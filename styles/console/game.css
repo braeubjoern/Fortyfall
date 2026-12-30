@@ -1,0 +1,116 @@
+/* Console: tab Game. Imported by styles/display.css. */
+@layer components {
+  .game-cols { @apply grid items-start gap-x-10; grid-template-columns: minmax(0, 1fr); }
+  .game-main { @apply mb-6 flex min-w-0 flex-col gap-4; }
+  .game-more { @apply min-w-0; }
+  .admin-actions .btn { @apply w-full; min-height: 3.5rem; }
+  .admin-actions .hint + .btn { @apply mt-3; }
+
+  /* whose turn it is (also #seatFix in the tab Seats) */
+  .turn-panel { @apply text-ink-300; }
+  .turn-panel > p { @apply mb-2.5; }
+  .turn-panel > .btn { @apply w-full sm:w-auto; min-height: var(--tap); }
+  .turn-panel .warn { @apply flex items-start gap-2 font-bold; color: var(--color-warn); }
+  .turn-now { @apply flex flex-wrap items-baseline gap-x-3 text-[1.15rem]; }
+  .turn-now b { @apply text-accent-100; }
+  .turn-panel .tt { @apply ml-auto font-heading text-[1.5rem] leading-none font-black tabular-nums text-accent-300; }
+  .turn-btns { @apply mb-2.5 grid gap-2.5; grid-template-columns: 1fr 2fr; }
+  .turn-btns .btn { min-height: 3.5rem; }
+  .turn-panel > .tt-combat { @apply mt-2.5 mb-0 ml-0 flex items-center gap-2 text-accent-200; }
+  /* One below the other on a phone: long labels never break, and nothing changes its place when a label does. */
+  #turnPanel .con-pair { grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
+  #againBtns { grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); }
+  .order { @apply m-0 mb-3 list-decimal pl-6 marker:font-heading marker:text-accent-500; }
+  .order li { @apply py-0.5; }
+  .order li span { @apply inline-block min-w-32 pr-4; }
+  .order li b { @apply text-[0.9em]; }
+  .order li.done { @apply text-heal-300; }
+  .order li.now { @apply font-bold text-accent-100; }
+
+  /* who is in: at most two rows of four portraits */
+  .lobby-chips { @apply grid grid-cols-4 gap-x-2 gap-y-3 cursor-pointer rounded-rune border-0 bg-transparent p-0 text-center text-[0.9rem] text-ink-100; min-height: var(--tap); }
+  .lobby-chips:hover { @apply text-accent-100; }
+  .lobby-chip { @apply flex min-w-0 flex-col items-center gap-1; }
+  .lobby-chip .ap-av { @apply size-12; }
+  .lobby-chip > span:last-child { @apply max-w-full truncate; }
+  .lobby-more { @apply justify-center font-heading text-[1.1rem] font-bold; }
+
+  /* values of the whole table: match, time limit, day and night, storm */
+  .shared-row { @apply flex flex-wrap items-center gap-x-4 gap-y-2.5 font-heading font-bold text-ink-300 tabular-nums; }
+  .shared-row > :is(.mk-row, .ctr-row) { @apply w-full; }
+  .shared-row .mk-row { @apply grid grid-cols-2 gap-2.5; }
+  .shared-row .ctr-row { @apply flex items-center gap-2.5; }
+  .shared-row .ctr-name { @apply mr-auto flex items-center gap-1.5; }
+  .shared-row .cmd-val { @apply min-w-8 text-center text-[1.2rem] text-ink-50; }
+  .shared-row :is(.mk-chip, .cbtn) { @apply flex cursor-pointer items-center justify-center gap-1.5 rounded-rune border border-accent-700 bg-surface-700 font-heading font-bold text-accent-100 hover:border-accent-500; min-height: 3rem; }
+  .shared-row .cbtn { @apply text-[1.2rem]; min-width: 3rem; }
+  .shared-row .mk-chip.on { @apply border-accent-300 text-accent-50; background: --alpha(var(--color-accent-800) / 60%); }
+  #rollBtns .dice-row { @apply grid grid-cols-3 gap-2.5; }
+  #rollBtns .dice-btn { @apply flex cursor-pointer items-center justify-center gap-2 rounded-rune border border-accent-700 bg-surface-700 px-2 font-heading text-[0.9rem] font-bold text-accent-100 hover:border-accent-500; min-height: 3rem; }
+  .game-reroll { @apply mt-2 w-full; }
+  #againBox .hint { @apply mb-2; }
+
+  /* addresses to join */
+  .ci-wrap > summary { @apply grid cursor-pointer items-center gap-x-2 py-2 text-ink-300; grid-template-columns: auto minmax(0, 1fr); min-height: var(--tap); }
+  .ci-sum { @apply font-heading text-[0.95rem] font-bold text-accent-300; }
+  .ci-sum-status { @apply text-[0.9rem]; grid-column: 2; }
+  .ci-sum-status:empty { display: none; }
+  :is(.ci-sum-status, .dash-status) .ico { @apply mr-1.5; color: var(--color-warn); }
+  .ci-wrap[open] .ci-sum-status { display: none; }
+  .no-join .ci-wrap { display: none; }
+  /* The code is as wide as the buttons above it, but never higher than the screen: a phone has to see all of it. */
+  .ci-join { @apply mt-1 mb-4 flex flex-col gap-4; }
+  .ci-join .small-qr { @apply mx-auto shrink-0 rounded-md p-2; width: min(100%, 100dvh - 9rem); height: auto; aspect-ratio: 1; background: var(--color-ink-50); filter: none; box-shadow: 0 0 0 1px var(--color-accent-500); }
+  /* The phone app in the lobby: the code comes first, large and in the middle. */
+  .in-app .in-lobby .game-cols { @apply flex flex-col items-center; }
+  .in-app .in-lobby :is(.game-main, .game-more) { @apply w-full max-w-md; }
+  .in-app .in-lobby .game-more { order: -1; }
+  .in-app .in-lobby .ci-join { @apply mb-2 flex-col items-center text-center; }
+  .in-app .in-lobby .ci-join .small-qr { @apply p-3; width: min(76vw, 40vh, 26rem); }
+  .in-app .in-lobby .ci-text { @apply flex w-full flex-col items-center; }
+  .in-app .in-lobby .ci-acts { @apply grid w-full gap-x-2.5; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); }
+  .in-app .in-lobby .ci-acts .btn { @apply px-2 tracking-normal; }
+  .ci-wrap .url { @apply my-1 font-mono text-[0.95rem] break-all text-accent-200; }
+  .ci-text .btn { @apply mt-1.5; min-height: var(--tap); }
+  .ci-dash { @apply mb-2; }
+  .dash-status.ok { @apply text-heal-300; }
+  .dash-status.warn { color: var(--color-warn); }
+  .ci-help { @apply text-[0.9rem] text-ink-300; }
+  .ci-help summary { @apply flex cursor-pointer items-center gap-2 text-accent-300; min-height: var(--tap); }
+  .ci-help p { @apply leading-relaxed; }
+  .ci-help code { @apply rounded bg-black/40 px-1 font-mono text-[0.8rem] break-words text-ink-100; }
+
+  /* the short player rows beside it, only on wide screens */
+  .game-side { display: none; }
+  .game-players { @apply flex flex-col gap-2; }
+
+  @media (min-width: 700px) and (min-height: 500px) {
+    .ci-wrap > summary { @apply flex; }
+  }
+  @media (min-width: 700px) and (max-width: 1023px) and (min-height: 500px) {
+    .game-cols { @apply max-w-2xl; }
+  }
+  @media (orientation: landscape) and (max-height: 499px) {
+    .game-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ci-join { @apply flex-row gap-3; }
+    .ci-join .small-qr { @apply mx-0; width: 144px; }
+    .ci-text .btn { @apply px-3 tracking-normal whitespace-nowrap; }
+    /* the app's lobby: the code, beside it the address, then the start */
+    .in-app .in-lobby .game-cols { @apply grid items-start; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+    .in-app .in-lobby :is(.game-main, .game-more) { max-width: none; }
+    .in-app .in-lobby .ci-join { @apply flex-row; }
+    .in-app .in-lobby .ci-join .small-qr { width: min(60vh, 32vw); }
+    .in-app .in-lobby .ci-acts { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (min-width: 1024px) and (min-height: 500px) {
+    .game-cols { @apply gap-x-14; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .game-more { grid-column: 1; }
+    /* lobby: start and players at the left, the addresses beside them */
+    .in-lobby .game-cols { grid-template-columns: repeat(2, minmax(0, 30rem)); }
+    .in-lobby .game-main { @apply gap-8; }
+    .in-lobby .game-more { grid-column: 2; }
+    .in-lobby .lobby-chip .ap-av { @apply size-16; }
+    .in-lobby .ci-wrap > summary { @apply pt-0; }
+    .game-side { display: block; grid-column: 2; grid-row: 1 / span 2; }
+  }
+}

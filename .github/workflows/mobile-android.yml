@@ -1,0 +1,124 @@
+name: Phone app for Android
+
+# Builds the Fortyfall phone app (Capacitor, mobile/) for Android: a release APK and an app bundle, tested
+# first. The LAN part (mobile/lanserver-android) is tested, and the conformance suite checks it from outside
+# (mobile/conformance/bridge.mjs) with the game host behind its command line program. Signed with the owner's key when the repository
+# secrets FORTYFALL_ANDROID_KEYSTORE_BASE64, FORTYFALL_ANDROID_KEYSTORE_PASSWORD and FORTYFALL_ANDROID_KEY_ALIAS are
+# set; without them with the public test key, and the artifact is then named -test.
+# Only runs when started by hand (Actions → Phone app for Android → Run workflow), or by another workflow.
+# The version code must grow with every install over an older one: the input, the run number by default.
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: Version code (a whole number; empty = the run number)
+        type: string
+        required: false
+  workflow_call:
+    inputs:
+      version_code:
+        description: Version code (a whole number; empty = the run number)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Version code
+        env:
+          VERSION_CODE_INPUT: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          code="${VERSION_CODE_INPUT:-$GITHUB_RUN_NUMBER}"
+          if ! [[ "$code" =~ ^[0-9]+$ ]]; then
+            echo "::error::The version code must be a whole number, not '$code'."
+            exit 1
+          fi
+          echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
+
+      - name: Install the server and the app's files
+        run: |
+          set -euo pipefail
+          npm ci
+          node mobile/scripts/build.mjs --native capacitor
+          (cd mobile && npm ci && npx cap sync android)
+
+      - name: Unit tests of the app and of the LAN part
+        run: |
+          set -euo pipefail
+          (cd mobile/android && ./gradlew --no-daemon testDebugUnitTest)
+          (cd mobile/lanserver-android && ./gradlew --no-daemon test)
+
+      - name: Lint
+        run: |
+          set -euo pipefail
+          (cd mobile/android && ./gradlew --no-daemon lintRelease)
+
+      # The bridge starts the LAN part and puts the real game host behind it (mobile/conformance/bridge.mjs).
+      - name: Conformance suite against the LAN part
+        run: |
+          set -euo pipefail
+          (cd mobile/lanserver-android && ./gradlew --no-daemon :cli:installDist)
+          node mobile/conformance/bridge.mjs -- mobile/lanserver-android/cli/build/install/lanserver/bin/lanserver
+
+      # The owner's key is written to RUNNER_TEMP and removed again in the last step, also after a failure.
+      # Its path is passed on only when the secret is set; the passwords go through env, never the command line.
+      - name: Release key
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.FORTYFALL_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::No signing key in the secrets: this test build is signed with the public test key."
+            exit 0
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "path=$RUNNER_TEMP/release.keystore" >> "$GITHUB_OUTPUT"
+
+      - name: Build the APK and the app bundle
+        env:
+          FORTYFALL_ANDROID_KEYSTORE: ${{ steps.key.outputs.path }}
+          FORTYFALL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.FORTYFALL_ANDROID_KEYSTORE_PASSWORD }}
+          FORTYFALL_ANDROID_KEY_ALIAS: ${{ secrets.FORTYFALL_ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          (cd mobile/android && ./gradlew --no-daemon -PversionCode="$VERSION_CODE" assembleRelease bundleRelease)
+          if [ -n "$FORTYFALL_ANDROID_KEYSTORE" ]; then suffix=""; else suffix="-test"; fi
+          version=$(node -p "require('./package.json').version")
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "$out/Fortyfall-$version-android$suffix.apk"
+          cp mobile/android/app/build/outputs/bundle/release/app-release.aab "$out/Fortyfall-$version-android$suffix.aab"
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs "$out/Fortyfall-$version-android$suffix.apk" | grep -E "Signer.*certificate (DN|SHA-256)"
+          echo "SUFFIX=$suffix" >> "$GITHUB_ENV"
+          echo "OUT=$out" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Fortyfall-android${{ env.SUFFIX }}
+          path: ${{ env.OUT }}/*
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Remove the release key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"

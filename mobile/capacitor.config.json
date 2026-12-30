@@ -1,0 +1,23 @@
+{
+  "appId": "io.github.braeubjoern.fortyfall",
+  "appName": "Fortyfall",
+  "webDir": "www",
+  "server": {
+    "html5mode": false,
+    "errorPath": "old-webview.html"
+  },
+  "android": {
+    "minWebViewVersion": 111
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0d1019"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK",
+      "hidden": false,
+      "insetsHandling": "disable"
+    }
+  }
+}

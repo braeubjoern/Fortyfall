@@ -1,0 +1,4 @@
+/* Der Grund, den das System einmal für das lokale Netzwerk anzeigt. */
+"NSLocalNetworkUsageDescription" = "Fortyfall verbindet sich mit Spielen in diesem WLAN, und andere Handys treten deinem bei. Ohne diese Erlaubnis geht das nicht.";
+/* Der Grund, den das System einmal für die Kamera anzeigt, wenn ein QR-Code gescannt wird. */
+"NSCameraUsageDescription" = "Den QR-Code eines Spiels scannen, um beizutreten.";

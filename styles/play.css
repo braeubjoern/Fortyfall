@@ -1,14 +1,25 @@
 /* Player phones (/play). Build: npm run build:css */
 @import "tailwindcss" source(none);
 @import "./theme.css";
+@import "./themes/woodcut.css";
+@import "./themes/collective.css";
+@import "./themes/underwater.css";
+@import "./icons.css";
+@import "./roll.css";
+@import "./recap.css";
+@import "./draw.css";
 @source "../public/play.html";
 @source "../public/play.js";
 @source "../public/dialog.js";
 @source "../public/shared.js";
 @source "../public/table.js";
+@source "../public/recap.js";
+@source "../public/end.js";
+@source "../public/draw-view.js";
+@source "../public/common.js";
 
 @layer base {
-  :root { --c: #3a3f52; }
+  :root { --c: var(--color-player-none); }
   * { -webkit-tap-highlight-color: transparent; }
   body { touch-action: manipulation; -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
   button { touch-action: manipulation; cursor: pointer; }
@@ -16,59 +27,84 @@
 }
 
 @layer components {
-  .screen { min-height: 100dvh; padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); }
+  .screen { min-height: 100dvh; padding: max(1rem, var(--inset-top)) max(1rem, var(--inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, var(--inset-left)); }
   .center { @apply flex flex-col items-center justify-center gap-4 text-center; }
   .center h1 { @apply m-0 gilded text-[1.8rem] leading-tight; }
-  .center p { @apply m-0 max-w-md leading-snug text-mist-300; }
-  .muted { @apply m-0 text-mist-500; }
-  .muted b { @apply text-gold-200; }
+  .center p { @apply m-0 max-w-md leading-snug text-ink-300; }
+  .muted { @apply m-0 text-ink-500; }
+  .muted b { @apply text-accent-200; }
 
   /* player colour as a glow behind the screen */
   .tinted {
     background:
-      radial-gradient(130% 70% at 50% -10%, color-mix(in oklab, var(--c) 70%, transparent), transparent 70%),
-      radial-gradient(120% 50% at 50% 115%, color-mix(in oklab, var(--c) 30%, transparent), transparent 75%);
+      radial-gradient(130% 70% at 50% -10%, color-mix(in oklab, var(--c) calc(70% * var(--tint)), transparent), transparent 70%),
+      radial-gradient(120% 50% at 50% 115%, color-mix(in oklab, var(--c) calc(30% * var(--tint)), transparent), transparent 75%);
   }
 
   /* ================================================================ join form */
   .form { @apply mx-auto flex max-w-[520px] flex-col gap-5; }
   .form h1 { @apply mt-3 mb-0 text-center font-display font-black gilded text-[2.1rem] leading-tight; filter: drop-shadow(0 2px 8px rgb(0 0 0 / 0.7)); }
-  .form h1::after { content: ""; @apply mx-auto mt-3 block h-px w-2/3; background: linear-gradient(90deg, transparent, var(--color-gold-400), transparent); }
+  .form h1::after { content: ""; @apply mx-auto mt-3 block h-px w-2/3; background: linear-gradient(90deg, transparent, var(--color-accent-400), transparent); }
   .field { @apply flex flex-col gap-2.5; }
-  .field > span { @apply flex items-baseline justify-between font-heading text-[0.85rem] font-bold uppercase tracking-[0.14em] text-gold-300; }
-  .field small { @apply font-sans text-[0.9rem] font-normal normal-case tracking-normal text-mist-500; }
-  #nameInput { @apply min-w-0 flex-1 rounded-xl px-4 py-3.5 font-heading text-xl font-bold text-gold-50; }
+  .field > span { @apply flex items-baseline justify-between font-heading text-[0.85rem] font-bold uppercase tracking-[0.14em] text-accent-300; }
+  .field small { @apply font-sans text-[0.9rem] font-normal normal-case tracking-normal text-ink-500; }
+  #nameInput { @apply min-w-0 flex-1 rounded-xl px-4 py-3.5 font-heading text-xl font-bold text-accent-50; }
   .field > .name-row { @apply flex items-stretch gap-2 font-sans normal-case tracking-normal; }
-  .reroll { @apply shrink-0 rounded-xl border border-abyss-500 bg-abyss-850 px-3.5 text-2xl leading-none active:border-gold-400; }
+  .reroll { @apply grid shrink-0 place-items-center text-accent-100 rounded-xl border border-surface-500 bg-surface-850 px-3.5 text-2xl leading-none active:border-accent-400; }
+  /* Quickplay: closed it is one line, so joining stays in view */
+  .quick { @apply rounded-rune border border-accent-700 bg-surface-850; }
+  .quick summary { @apply flex min-h-12 cursor-pointer flex-wrap items-center gap-x-2 px-4 py-2 text-ink-300; }
+  .quick summary::before { content: "▸"; @apply text-accent-300; }
+  .quick[open] summary::before { content: "▾"; }
+  .quick summary b { @apply font-heading text-accent-200; }
+  .quick > :not(summary) { @apply mx-4 mb-3; }
+  .quick > .error:empty { @apply hidden; }
+  .quick > .btn { @apply flex w-[calc(100%-2rem)]; }
+  .counts { @apply flex gap-2; }
+  .counts .btn { @apply min-h-11 min-w-0 flex-1 px-0 text-lg; }
+  .counts .btn[aria-pressed="true"] { @apply border-accent-300 text-accent-50; box-shadow: inset 0 0 0 1px var(--color-accent-300); }
+  .counts .btn[aria-pressed="false"] { @apply opacity-75; }
+  .mode { @apply flex flex-col gap-1 text-[0.9rem] text-ink-300; }
+  .mode select { @apply min-h-11 w-full min-w-0; }
   .avatar-grid { @apply grid grid-cols-4 gap-3; }
   /* 16 colours in two rows; Join stays at the bottom of the screen */
   .palette { @apply grid grid-cols-8 gap-2; }
   .palette .swatch { @apply text-sm; }
-  .join-bar { @apply sticky bottom-0 z-10 -mx-4 px-4 pt-3; padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, var(--color-abyss-950) 35%); }
-  .join-bar .btn { @apply w-full; }
+  .look-row { @apply grid gap-2; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }
+  .look-row .btn { @apply min-h-12 min-w-0 px-2; }
+  .look-row .btn[aria-pressed="true"] { outline: 3px solid var(--color-ink-50); outline-offset: 2px; }
+  .join-bar { @apply sticky bottom-0 z-10 -mx-4 px-4 pt-3; padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); isolation: isolate; }
+  /* The fade behind the buttons has no edge: it is blurred and masked, so no box shows on the textured looks. */
+  .join-bar::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: color-mix(in oklab, var(--color-surface-950) 70%, transparent); backdrop-filter: blur(6px); -webkit-mask: linear-gradient(180deg, transparent, #000 55%); mask: linear-gradient(180deg, transparent, #000 55%); }
+  .join-bar { @apply flex gap-3; }
+  .join-bar .btn { @apply min-w-0 flex-1; }
   .swatch {
     @apply relative aspect-square rounded-full border-0 transition-transform duration-100;
-    box-shadow: inset 0 -6px 10px rgb(0 0 0 / 0.35), inset 0 6px 10px rgb(255 255 255 / 0.25), 0 0 0 2px var(--color-gold-700), 0 4px 10px rgb(0 0 0 / 0.5);
+    box-shadow: inset 0 -6px 10px rgb(0 0 0 / 0.35), inset 0 6px 10px rgb(255 255 255 / 0.25), 0 0 0 2px var(--color-accent-700), 0 4px 10px rgb(0 0 0 / 0.5);
   }
   .swatch::after { content: ""; @apply absolute top-[14%] left-[24%] h-[22%] w-[30%] rounded-full; background: rgb(255 255 255 / 0.35); filter: blur(2px); }
-  .swatch.sel { transform: scale(1.06); box-shadow: inset 0 -6px 10px rgb(0 0 0 / 0.35), inset 0 6px 10px rgb(255 255 255 / 0.25), 0 0 0 3px var(--color-abyss-950), 0 0 0 5px var(--color-gold-200), 0 0 18px rgb(224 189 98 / 0.6); }
+  .swatch.sel { transform: scale(1.06); box-shadow: inset 0 -6px 10px rgb(0 0 0 / 0.35), inset 0 6px 10px rgb(255 255 255 / 0.25), 0 0 0 3px var(--color-surface-950), 0 0 0 5px var(--color-accent-200), 0 0 18px --alpha(var(--color-accent-300) / 60%); }
   .swatch.taken { @apply opacity-20 grayscale; }
-  .av-pick { @apply aspect-square overflow-hidden rounded-full border-0 bg-transparent p-0 transition-transform duration-100; box-shadow: 0 0 0 2px var(--color-gold-700), 0 4px 10px rgb(0 0 0 / 0.5); }
+  .av-pick { @apply aspect-square overflow-hidden rounded-full border-0 bg-transparent p-0 transition-transform duration-100; box-shadow: 0 0 0 2px var(--color-accent-700), 0 4px 10px rgb(0 0 0 / 0.5); }
   .av-pick svg, .me-av svg, .g-av svg { @apply block size-full; }
-  .av-pick.sel { transform: scale(1.06); box-shadow: 0 0 0 3px var(--color-abyss-950), 0 0 0 5px var(--color-gold-200), 0 0 18px rgb(224 189 98 / 0.6); }
+  .av-pick.sel { transform: scale(1.06); box-shadow: 0 0 0 3px var(--color-surface-950), 0 0 0 5px var(--color-accent-200), 0 0 18px --alpha(var(--color-accent-300) / 60%); }
   .av-pick.taken { @apply opacity-20 grayscale; }
   .error { @apply m-0; }
   .big-btn { @apply rounded-xl py-4 text-[1.15rem]; }
-  .link-btn { @apply border-0 bg-transparent p-2 text-base text-mist-500 underline decoration-gold-700 underline-offset-4; }
-  .app-foot { @apply m-0 text-center text-[0.8rem] text-mist-500; }
+  .link-btn { @apply border-0 bg-transparent p-2 text-base text-ink-500 underline decoration-accent-700 underline-offset-4; }
+  /* the button for the app's menu at the top left, where no game is shown */
+  body.in-game > .app-menu { @apply hidden; }
+  body:has(> .app-menu) .form { padding-top: calc(3.5rem + var(--inset-top)); }
+  .lead-link { @apply m-0 text-center text-[0.9rem] text-ink-300; }
+  .app-foot { @apply m-0 text-center text-[0.8rem] text-ink-500; }
   .app-foot .app-ver { @apply opacity-70; }
-  .app-foot .about-link { @apply text-mist-500 underline decoration-gold-700 underline-offset-4; }
+  :is(.app-foot, .lead-link) .about-link { @apply text-ink-500 underline decoration-accent-700 underline-offset-4; }
 
   /* ================================================================ waiting */
   .me-card { @apply p-6; }
-  .me-av { @apply mx-auto mb-4 size-32 overflow-hidden rounded-full; box-shadow: 0 0 0 3px var(--color-abyss-950), 0 0 0 6px var(--color-gold-300), 0 0 40px color-mix(in oklab, var(--c) 80%, transparent); }
-  .me-name { @apply font-heading font-black break-words text-mist-50 text-[clamp(2rem,10vw,3.4rem)] leading-tight; text-shadow: 0 2px 12px rgb(0 0 0 / 0.7); }
-  .me-sub { @apply mt-1 font-heading text-[1rem] font-bold uppercase tracking-[0.18em] text-gold-300; }
+  .me-av { @apply mx-auto mb-4 size-32 overflow-hidden rounded-full; box-shadow: 0 0 0 3px var(--color-surface-950), 0 0 0 6px var(--color-accent-300), 0 0 40px color-mix(in oklab, var(--c) 80%, transparent); }
+  .me-name { @apply font-heading font-black break-words text-ink-50 text-[clamp(2rem,10vw,3.4rem)] leading-tight; text-shadow: 0 2px 12px rgb(0 0 0 / 0.7); }
+  .me-sub { @apply mt-1 font-heading text-[1rem] font-bold uppercase tracking-[0.18em] text-accent-300; }
   .row { @apply mt-4 flex gap-3; }
 
   /* ================================================================ game */
@@ -76,187 +112,290 @@
   .overview { @apply grid gap-1.5; grid-template-columns: repeat(auto-fit, minmax(4.6rem, 1fr)); }
   .ov-chip {
     @apply flex min-w-0 flex-col items-center rounded-lg px-1.5 pt-1 pb-1.5;
-    border: 1px solid var(--color-gold-700);
+    border: 1px solid var(--color-accent-700);
     border-top: 3px solid var(--oc);
-    background: linear-gradient(180deg, color-mix(in oklab, var(--oc) 28%, var(--color-abyss-800)), var(--color-abyss-900));
+    background: linear-gradient(180deg, color-mix(in oklab, var(--oc) 28%, var(--color-surface-800)), var(--color-surface-900));
     box-shadow: 0 3px 8px rgb(0 0 0 / 0.5);
   }
-  .ov-chip.me { @apply border-gold-300; box-shadow: 0 0 0 1px var(--color-gold-300), 0 0 12px rgb(224 189 98 / 0.35); }
-  .ov-chip.active { box-shadow: 0 0 0 2px var(--color-gold-100), 0 0 16px rgb(247 232 189 / 0.55); }
+  .ov-chip.me { @apply border-accent-300; box-shadow: 0 0 0 1px var(--color-accent-300), 0 0 12px --alpha(var(--color-accent-300) / 35%); }
+  .ov-chip.active { box-shadow: 0 0 0 2px var(--color-accent-100), 0 0 16px --alpha(var(--color-accent-100) / 55%); }
   .ov-chip.dead { @apply opacity-40; }
   .ov-chip.dead .ov-life { @apply line-through; }
-  .ov-name { @apply max-w-full truncate text-[0.74rem] font-bold text-mist-300; }
-  .ov-life { @apply font-heading text-[1.35rem] font-bold leading-tight tabular-nums text-mist-50; }
-  .ov-team { @apply mr-1 rounded-sm px-1 font-heading text-[0.62rem] text-gold-200; background: rgb(51 37 13 / 0.9); }
+  .ov-name { @apply max-w-full truncate text-[0.74rem] font-bold text-ink-300; }
+  .ov-life { @apply font-heading text-[1.35rem] font-bold leading-tight tabular-nums text-ink-50; }
+  .ov-team { @apply mr-1 rounded-sm px-1 font-heading text-[0.62rem] text-accent-200; background: --alpha(var(--color-accent-800) / 90%); }
 
-  .g-head { @apply flex items-center justify-between gap-2.5; }
-  .g-name { @apply flex min-w-0 items-center gap-2.5 font-heading text-[1.3rem] font-bold text-mist-50; text-shadow: 0 2px 8px rgb(0 0 0 / 0.7); }
-  .g-av { @apply size-10 shrink-0 overflow-hidden rounded-full; box-shadow: 0 0 0 2px var(--color-abyss-950), 0 0 0 4px var(--color-gold-400); }
+  .g-head { @apply flex items-center gap-2.5; }
+  .g-name { @apply flex min-w-0 flex-1 items-center gap-2.5 font-heading text-[1.3rem] font-bold text-ink-50; text-shadow: 0 2px 8px rgb(0 0 0 / 0.7); }
+  .g-av { @apply size-10 shrink-0 overflow-hidden rounded-full; box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 4px var(--color-accent-400); }
+  .mk-ind { @apply inline-flex shrink-0 items-center gap-1 text-accent-300; }
+  .mk-i .ico { @apply size-[1.15em]; vertical-align: -0.2em; }
   .g-name-text { @apply min-w-0 truncate; }
 
-  .life-area { @apply grid grid-cols-2 gap-2.5; grid-template-areas: "life life" "m1 p1" "m5 p5"; }
+  .life-area { @apply grid grid-cols-2 gap-2.5; grid-template-areas: "life life" "m1 p1" "m2 p2"; }
+  .life-area[data-n="1"] { grid-template-areas: "life life" "m1 p1"; }
+  .life-area[data-n="1"] .lbtn { @apply py-9; }
   .g-life {
-    @apply text-center font-heading font-bold tabular-nums text-mist-50;
+    @apply text-center font-heading font-bold tabular-nums text-ink-50;
     grid-area: life; font-size: min(32vw, 28dvh); line-height: 1.08;
-    text-shadow: 0 0.02em 0 var(--color-gold-700), 0 0.05em 0.1em rgb(0 0 0 / 0.9), 0 0 0.35em color-mix(in oklab, var(--c) 85%, transparent);
+    display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: 0.12em; /* the goal drops below a long life total */
+    text-shadow: 0 0.02em 0 var(--color-accent-700), 0 0.05em 0.1em rgb(0 0 0 / 0.9), 0 0 0.35em color-mix(in oklab, var(--c) 85%, transparent);
   }
   .g-life.down { animation: down 0.45s ease-out; }
   .g-life.up { animation: up 0.45s ease-out; }
-  .mk-row { @apply flex gap-2; }
-  .mk-chip { @apply flex-1 rounded-full border border-gold-700/70 px-3 py-2 font-heading text-[0.9rem] text-gold-300 select-none; background: rgb(5 6 10 / 0.55); }
-  .dice-open { @apply size-11 shrink-0 rounded-full border border-gold-700/70 p-0 text-[1.4rem] select-none; background: rgb(5 6 10 / 0.55); }
+  .shared-row { @apply flex flex-wrap items-center gap-x-4 gap-y-2; }
+  .shared-row > :is(.mk-row, .ctr-row) { @apply w-full; }
+  .shared-row .ctr-row:has(.cbtn + .cbtn) { grid-template-columns: minmax(0, 1fr) 3rem 2.6rem 3rem 3rem; }
+  :is(.game-match, .game-clock) { @apply font-heading font-bold text-ink-300 tabular-nums; }
+  .game-clock.low { @apply text-harm-300; }
+  .mk-row { @apply flex flex-wrap gap-2; }
+  .mk-chip { @apply flex flex-1 items-center justify-center gap-1.5 rounded-pill border border-accent-700/70 px-3 py-2 font-heading text-[0.9rem] text-ink-300 select-none; background: --alpha(var(--color-surface-950) / 55%); }
+  .dice-open { @apply grid size-11 shrink-0 place-items-center rounded-pill border border-accent-700/70 p-0 text-[1.1rem] text-accent-100 select-none; background: --alpha(var(--color-surface-950) / 55%); }
   .dice-open:active { filter: brightness(1.25); }
   .dice-line { @apply flex min-h-6 flex-wrap items-center justify-center gap-x-3 text-center; }
-  .dice-result { @apply font-heading text-[1rem] font-bold text-gold-100; }
-  .dice-spin { @apply inline-block min-w-[2ch] text-center tabular-nums text-mist-300; }
-  .dice-sheet { @apply fixed inset-0 z-40 flex items-end justify-center p-3; background: rgb(3 4 7 / 0.7); }
-  .dice-card { @apply flex w-full max-w-[420px] flex-col gap-3 p-3.5 frame; background: linear-gradient(180deg, var(--color-abyss-800), var(--color-abyss-900)); }
+  .dice-result { @apply font-heading text-[1rem] font-bold text-accent-100; }
+  /* The dialogs of the player page fill the page, so a tap beside the card hits the dialog itself. */
+  .dice-sheet, .confirm-box { @apply fixed inset-0 m-0 flex size-full max-h-none max-w-none justify-center overflow-hidden border-0 text-inherit; }
+  :is(.dice-sheet, .confirm-box)::backdrop { background: transparent; }
+  .dice-sheet {
+    @apply items-end; background: --alpha(var(--color-scrim) / 70%);
+    padding: max(0.75rem, var(--inset-top)) max(0.75rem, var(--inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, var(--inset-left));
+  }
+  #diceSheet { @apply items-center; } /* the roll dialog opens in the middle of the screen */
+  /* The end of a game: the winner and the recap in one column. */
+  #endSheet { @apply items-center; }
+  .end-card { @apply max-w-[36rem]; }
+  .end-title { @apply m-0 text-center font-display text-[1.7rem] font-black leading-none gilded; }
+  .end-card .win-name { @apply gap-2 text-center; }
+  .end-card .win-chip { @apply max-w-full text-[1.35rem]; filter: none; }
+  .end-card .win-members .win-chip { @apply text-[1.05rem]; }
+  .end-card .win-team { @apply text-[1.3rem]; }
+  .end-card .recap { @apply mt-3 flex flex-col gap-2.5 text-left text-ink-100 text-[0.95rem]; }
+  .end-card .rec-course { @apply h-60 flex-none; }
+  .end-card .rec-side { @apply w-full gap-2.5; }
+  .end-card .rec-stats { @apply gap-2.5; }
+  .end-card .rec-ranks li { @apply py-2; }
+  /* the statistics scroll, title and buttons stay in view (landscape phones: 331 px high) */
+  #endSheet .end-card { @apply overflow-hidden; }
+  #endSheet .end-scroll { @apply flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain; }
+  #endSheet .end-scroll > * { @apply shrink-0; }
+  #endSheet .end-acts { @apply mt-0 grid-cols-2 gap-2; }
+  #endSheet .end-acts > button { min-height: 3.25rem; }
+  @media (orientation: landscape) and (max-height: 32rem) {
+    #endSheet .end-card { width: 94vw; max-width: none; }
+    #endSheet .end-acts { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+    #endSheet .end-acts > button { @apply px-2; min-height: 2.75rem; }
+  }
+  /* What does not fit scrolls inside the card, and its buttons stay in view: all of them, the way out as well. */
+  :is(.dice-card, .confirm-card) { @apply max-h-full overflow-y-auto overscroll-contain; }
+  :is(.dice-card, .confirm-card) > * { @apply shrink-0; }
+  /* --pad: the space around the card's content. Below the buttons it belongs to them, so nothing shows there. */
+  :is(.dice-card, .confirm-card, .seat-card):has(> :is(.atk-actions, .blk-acts, .confirm-acts)) { --below: 0px; }
+  .dice-card { --pad: 0.875rem; }
+  .confirm-card { --pad: 1.25rem; }
+  :is(.atk-actions, .blk-acts, .confirm-acts) { @apply sticky bottom-0 z-10; padding-bottom: var(--pad, 0px); background: var(--color-surface-900); box-shadow: 0 0 0 var(--rim, 0.5rem) var(--color-surface-900); }
+  .dice-card { @apply flex w-full max-w-[420px] flex-col gap-3 frame; padding: var(--pad) var(--pad) var(--below, var(--pad)); background: linear-gradient(180deg, var(--color-surface-800), var(--color-surface-900)) border-box; }
   .dice-row { @apply flex gap-2; }
-  .dice-btn { @apply flex-1 rounded-full border border-gold-300 px-3 py-3 font-heading text-[1rem] font-bold text-gold-50 select-none; background: rgb(51 37 13 / 0.85); }
+  .dice-btn { @apply flex flex-1 items-center justify-center gap-1.5 rounded-pill border border-accent-400 px-3 py-3 font-heading text-[1rem] font-bold text-accent-50 select-none; background: --alpha(var(--color-accent-800) / 85%); }
   .dice-cancel { @apply w-full flex-none; }
+  .dice-card > .confirm-acts { grid-template-columns: 1fr; }
+  .start-title, .start-text { @apply m-0; }
+  .start-text { @apply text-ink-300; }
+  .start-modes { @apply flex flex-col gap-2; }
+  .start-mode { @apply flex min-h-(--tap) w-full items-center justify-between gap-3 text-left; }
+  .start-mode > span { @apply shrink-0 text-ink-300; }
   .dice-btn:active { filter: brightness(1.25); }
-  .mk-chip.on { @apply border-gold-300 text-gold-50; background: rgb(51 37 13 / 0.8); }
+  :is(.dice-btn, .dice-open, .bar-dice):disabled { @apply opacity-40; filter: grayscale(0.6); pointer-events: none; }
+  .mk-chip.on { @apply border-accent-300 text-accent-50; background: --alpha(var(--color-accent-800) / 80%); }
   .act-grid { @apply my-2 grid grid-cols-2 gap-2.5; }
-  .act-grid > button { @apply min-h-[3.4rem] min-w-0 px-2 py-2 text-[1.05rem] leading-tight; }
-  .act-grid > .undo-err { @apply col-span-2; }
+  .act-grid > button { @apply flex items-center justify-center gap-1.5 min-h-[3.4rem] min-w-0 px-2 py-2 text-[1.05rem] leading-tight; }
+  .act-grid > .undo-err, .act-grid > #drnBtn:has(+ #atkBtn:not(.hidden)) { @apply col-span-2; }
+  .concede-btn { @apply mt-5 flex items-center justify-center gap-1.5 min-h-[3.4rem] w-full text-[1.05rem]; } /* last on the page */
   .act-grid > .undo-err:empty { display: none; }
   .act-row { @apply my-2 flex gap-2; } /* table view */
   .act-row .atk-btn { @apply min-w-0 flex-1; }
   /* hidden but keeps its space: nothing moves when it appears; not clickable or focusable */
-  .undo-btn.off { visibility: hidden; }
-  .undo-btn { @apply rounded-full border border-gold-300 px-5 py-3 font-heading text-[1.1rem] font-bold text-gold-50 select-none; background: rgb(51 37 13 / 0.85); }
+  .undo-btn.off { opacity: 0.4; filter: grayscale(0.6); cursor: default; }
+  .undo-btn { @apply rounded-pill border border-accent-400 px-5 py-3 font-heading text-[1.1rem] font-bold text-accent-50 select-none; background: --alpha(var(--color-accent-800) / 85%); }
   .undo-btn:active { filter: brightness(1.25); }
-  .undo-err { @apply text-[0.9rem] text-blood-300; }
+  /* how long undo is possible (VL.undoLeft) */
+  .undo-btn { position: relative; overflow: hidden; }
+  .undo-btn:not(.off)::after { content: ''; position: absolute; left: 0; bottom: 0; height: 4px; width: calc(var(--left, 0) * 100%); background: var(--color-accent-300); transition: width 0.25s linear; }
+  .parts-help { @apply mt-3 text-center; }
+  .parts-help dl { @apply m-0 mt-1 text-left text-[0.9rem] leading-snug; }
+  .parts-help dt { @apply mt-2 font-bold text-ink-100; }
+  .parts-help dd { @apply m-0 text-ink-300; }
+  .concede-btn + .concede-btn { @apply mt-2; }
+  .lead-link .about-link { @apply text-ink-100; margin-left: 0.4em; }
+  .start-mode.primary span { color: inherit; }
+  .undo-err { @apply text-[0.9rem] text-harm-300; }
 
   /* direct attack: Attack/Cancel, Withdraw and Confirm share one look, so no exit is quieter than its neighbour */
-  .atk-btn { @apply rounded-full border border-gold-300 px-4 py-3 font-heading text-[1rem] font-bold text-gold-50 select-none; background: rgb(51 37 13 / 0.85); }
+  .atk-btn { @apply rounded-pill border border-accent-400 px-4 py-3 font-heading text-[1rem] font-bold text-accent-50 select-none; background: --alpha(var(--color-accent-800) / 85%); }
   .atk-btn:active:not(:disabled) { filter: brightness(1.25); }
   .atk-btn:disabled { @apply opacity-40; }
   .atk-out { @apply flex flex-col gap-2; }
   .atk-out:empty { display: none; }
   .atk-out-row { @apply plate flex items-center gap-3 px-3 py-2; }
-  .atk-line { @apply min-w-0 flex-1 font-heading text-[0.95rem] font-bold text-mist-100; overflow-wrap: anywhere; }
+  .atk-line { @apply min-w-0 flex-1 font-heading text-[0.95rem] font-bold text-ink-100; overflow-wrap: anywhere; }
+  .atk-main { @apply flex min-w-0 flex-1 flex-col; }
+  .atk-wait { @apply text-[0.85rem] text-ink-300; overflow-wrap: anywhere; }
   .atk-withdraw { @apply shrink-0 px-4 py-2.5 text-[0.95rem]; }
-  .atk-card { @apply max-h-[calc(100dvh-1.5rem)] overflow-y-auto; }
   .s-back { @apply ml-2 px-3 py-1 text-[0.9rem]; }
-  .drn-who { @apply m-0 text-[0.95rem] text-mist-300; overflow-wrap: anywhere; }
-  .atk-title { @apply m-0 font-heading text-[1.05rem] font-bold text-gold-200; }
+  .drn-who { @apply m-0 text-[0.95rem] text-ink-300; overflow-wrap: anywhere; }
+  .atk-title { @apply m-0 font-heading text-[1.05rem] font-bold text-accent-200; }
   .atk-chips { @apply flex flex-wrap gap-2; }
-  .atk-chip { @apply flex max-w-full min-w-0 items-center gap-2 rounded-full border border-gold-700 px-3.5 py-2.5 font-bold text-mist-100; background: rgb(5 6 10 / 0.55); }
-  .atk-chip.sel { @apply border-gold-200 text-gold-50; background: rgb(51 37 13 / 0.85); box-shadow: 0 0 0 1px var(--color-gold-200); }
+  .atk-chip { @apply flex max-w-full min-w-0 items-center gap-2 rounded-pill border border-accent-700 px-3.5 py-2.5 font-bold text-ink-100; background: --alpha(var(--color-surface-950) / 55%); }
+  .atk-chip.sel { @apply border-accent-200 text-accent-50; background: --alpha(var(--color-accent-800) / 85%); box-shadow: 0 0 0 1px var(--color-accent-200); }
   .atk-chip-name { @apply min-w-0 truncate; }
   .atk-row .ctr-name { @apply whitespace-normal; }
   .atk-row .cbtn:disabled { @apply opacity-35; }
   .atk-err:empty, .blk-err:empty { display: none; }
   .atk-actions { @apply grid grid-cols-2 gap-2; }
-  .blk-box { @apply z-50; }
+  .blk-acts, .confirm-acts { @apply grid gap-2; }
+  .confirm-acts .btn { @apply py-3 text-[1.05rem]; }
   .blk-text { @apply text-[1.1rem]; }
-  .blk-confirm { @apply w-full py-4 text-[1.1rem]; }
-  .blk-all { @apply min-h-11 w-full py-2.5; }
-  .blk-undo, .blk-cancel { @apply mt-2 min-h-11 w-full; }
-  .blk-asked { @apply m-0 text-center text-[0.95rem] text-gold-200; }
+  .blk-acts > button { @apply min-w-0 px-2 py-2.5 leading-tight; min-height: 3rem; }
+  .blk-asked { @apply m-0 text-center text-[0.95rem] text-accent-200; }
   .atk-asked { @apply flex-wrap; }
   .atk-asked .atk-line { @apply basis-full; }
-  .atk-ask { @apply -mt-2 basis-full text-gold-200; }
+  .atk-ask { @apply -mt-2 basis-full text-accent-200; }
   .atk-out-acts { @apply grid flex-1 grid-cols-2 gap-2; }
   .mk-wrap { @apply my-2; }
   .lbtn {
-    @apply rounded-2xl py-4 font-heading text-[1.8rem] font-bold text-mist-50 transition-transform;
-    border: 1px solid var(--color-blood-500);
-    background: linear-gradient(180deg, rgb(110 20 16 / 0.85), rgb(42 10 9 / 0.95));
-    box-shadow: inset 0 1px 0 rgb(255 200 190 / 0.15), 0 6px 14px -6px rgb(0 0 0 / 0.8);
+    @apply rounded-2xl py-4 font-heading text-[1.8rem] font-bold text-ink-50 transition-transform;
+    border: 1px solid var(--color-harm-500);
+    background: linear-gradient(180deg, --alpha(var(--color-harm-700) / 85%), --alpha(var(--color-harm-900) / 95%));
+    box-shadow: inset 0 1px 0 --alpha(var(--color-harm-300) / 15%), 0 6px 14px -6px rgb(0 0 0 / 0.8);
   }
   .lbtn:active { transform: scale(0.96); filter: brightness(1.25); }
-  .lbtn.plus { border-color: var(--color-verdant-600); background: linear-gradient(180deg, rgb(31 138 76 / 0.75), rgb(11 38 22 / 0.95)); box-shadow: inset 0 1px 0 rgb(200 255 220 / 0.15), 0 6px 14px -6px rgb(0 0 0 / 0.8); }
-  .lbtn[data-d="-1"] { grid-area: m1; }
-  .lbtn[data-d="-5"] { grid-area: m5; }
-  .lbtn[data-d="1"] { grid-area: p1; }
-  .lbtn[data-d="5"] { grid-area: p5; }
+  .lbtn.plus { border-color: var(--color-heal-600); background: linear-gradient(180deg, --alpha(var(--color-heal-600) / 75%), --alpha(var(--color-heal-900) / 95%)); box-shadow: inset 0 1px 0 --alpha(var(--color-heal-300) / 15%), 0 6px 14px -6px rgb(0 0 0 / 0.8); }
+  .lbtn.minus[data-s="1"] { grid-area: m1; }
+  .lbtn.minus[data-s="2"] { grid-area: m2; }
+  .lbtn.plus[data-s="1"] { grid-area: p1; }
+  .lbtn.plus[data-s="2"] { grid-area: p2; }
+  /* the goal beside the life total: small and quiet */
+  .goal { @apply font-sans font-semibold whitespace-nowrap text-ink-300; font-size: 0.26em; letter-spacing: 0; text-shadow: none; opacity: 0.8; }
 
   .g-turn { @apply plate flex flex-col gap-2 px-3.5 py-3; }
-  .g-turn.mine { @apply border-gold-300; box-shadow: 0 0 0 1px var(--color-gold-300), 0 0 22px rgb(224 189 98 / 0.35); }
+  .g-turn.mine { @apply border-accent-300; box-shadow: 0 0 0 1px var(--color-accent-300), 0 0 22px --alpha(var(--color-accent-300) / 35%); }
   .t-row { @apply flex items-center justify-between gap-2.5; }
-  .t-label { @apply min-w-0 truncate font-heading font-bold text-mist-50; }
-  .t-label b { @apply text-gold-200; }
-  .t-sub, .t-msg { @apply text-[0.95rem] text-mist-300; }
-  .t-msg b { @apply text-gold-200; }
-  .t-timer { @apply font-heading text-[1.5rem] font-black tabular-nums text-gold-200; }
+  .t-label { @apply min-w-0 truncate font-heading font-bold text-ink-50; }
+  .t-label b { @apply text-accent-200; }
+  .t-sub, .t-msg { @apply text-[0.95rem] text-ink-300; }
+  .t-msg b { @apply text-accent-200; }
+  .t-timer { @apply font-heading text-[1.5rem] font-black tabular-nums text-accent-200; }
   .t-timer:empty { display: none; }
-  .t-timer.low { color: #ffb24d; }
-  .t-timer.over { @apply text-blood-400; animation: blink 1s steps(2) infinite; }
+  .t-timer.low { color: var(--color-warn); }
+  .t-timer.over { @apply text-harm-400; animation: blink 1s steps(2) infinite; }
   .end-btn { @apply rounded-xl py-4 text-[1.25rem]; }
   .t-btns { @apply grid gap-2; }
   .combat-btn { @apply rounded-xl py-3 text-[1.1rem]; }
-  .combat-btn.on, .s-combat.on { @apply border-blood-400 text-blood-400; }
-  .t-combat { @apply text-[0.9rem] font-bold text-blood-400; }
+  .combat-btn.on, .s-combat.on { @apply border-harm-400 text-harm-400; }
+  .t-combat { @apply text-[0.9rem] font-bold text-harm-400; }
   .t-timer.paused { @apply opacity-70; animation: none; }
 
-  .g-win { @apply plate p-3 text-center font-heading text-[1.1rem] font-black text-gold-200; }
-  .g-win.me { @apply border-gold-200 text-[1.35rem] text-abyss-950; background: linear-gradient(180deg, var(--color-gold-100), var(--color-gold-400)); animation: up 0.6s ease-out; }
-  .g-dead { @apply rounded-rune border border-blood-500 p-2.5 text-center font-heading font-black uppercase tracking-[0.18em] text-blood-300; background: rgb(42 10 9 / 0.85); }
+  .g-win { @apply plate p-3 text-center font-heading text-[1.1rem] font-black text-accent-200; }
+  .g-win.me { @apply border-accent-200 text-[1.35rem] text-surface-950; background: var(--bg-active); animation: up 0.6s ease-out; }
+  .win-more { @apply inline-flex min-h-(--tap) w-full items-center justify-center gap-2 border-0 bg-transparent p-0 text-inherit; font: inherit; }
+  .g-dead { @apply rounded-rune border border-harm-500 p-2.5 text-center font-heading font-black uppercase tracking-[0.18em] text-harm-300; background: --alpha(var(--color-harm-900) / 85%); }
 
   .cmd-panel { @apply plate p-3.5; }
-  .cmd-panel h2 { @apply m-0 mb-3 flex items-baseline justify-between gap-3 font-heading text-[0.9rem] font-bold tracking-wide text-gold-300; }
-  .cmd-panel h2 .cmd-max { @apply whitespace-nowrap font-sans text-[0.95rem] font-semibold tabular-nums text-mist-300; }
-  .cmd-panel h2 .cmd-max.lethal { @apply text-blood-300; }
+  .cmd-panel h2 { @apply m-0 mb-3 flex items-baseline justify-between gap-3 font-heading text-[0.9rem] font-bold tracking-wide text-accent-300; }
+  .cmd-panel h2 .cmd-max { @apply whitespace-nowrap font-sans text-[0.95rem] font-semibold tabular-nums text-ink-300; }
+  .cmd-panel h2 .cmd-max.lethal { @apply text-harm-300; }
   .cmd-list { @apply flex flex-col gap-2; }
   .cmd-row { @apply grid items-center gap-2; grid-template-columns: 1fr 3rem 2.6rem 3rem; }
   /* poison, commander tax, own counters: same rhythm as the commander rows */
   .ctr-panel { @apply mt-3; }
-  .ctr-panel h2 { @apply m-0 mb-3 font-heading text-[0.9rem] font-bold tracking-wide text-gold-300; }
+  .ctr-panel h2 { @apply m-0 mb-3 font-heading text-[0.9rem] font-bold tracking-wide text-accent-300; }
   .ctr-row { @apply grid items-center gap-2; grid-template-columns: minmax(0, 1fr) 3rem 2.6rem 3rem; }
-  .ctr-name { @apply flex min-w-0 items-center gap-1.5 truncate py-2 pl-1 font-bold text-mist-100; }
-  .ctr-row.lethal .cmd-val { @apply text-blood-300; }
-  .ctr-team { @apply font-normal text-[0.8em] text-mist-400; }
-  .ctr-del { @apply shrink-0 rounded-md border-0 bg-transparent px-2 py-1 text-lg leading-none text-mist-500; }
+  .ctr-name { @apply flex min-w-0 items-center gap-1.5 truncate py-2 pl-1 font-bold text-ink-100; }
+  .ctr-num { display: none; }
+  .ctr-row.lethal .cmd-val { @apply text-harm-300; }
+  .ctr-team { @apply font-normal text-[0.8em] text-ink-400; }
+  .ctr-del { @apply shrink-0 rounded-md border-0 bg-transparent px-2 py-1 text-lg leading-none text-ink-500; }
   .ctr-form { @apply mt-3 flex gap-2; }
   .ctr-input { @apply min-w-0 flex-1 rounded-lg px-3 py-2.5 text-base; }
   .ctr-add { @apply shrink-0 px-3.5 py-2.5; }
   /* opponent: a label with a colour dot, not a button */
-  .cmd-who { @apply flex min-w-0 items-center gap-2.5 overflow-hidden py-2 pl-1 font-bold text-mist-100; }
-  .cmd-dot { @apply size-3 shrink-0 rounded-full; background: var(--oc); box-shadow: 0 0 0 2px var(--color-abyss-950), 0 0 0 3px color-mix(in oklab, var(--oc) 60%, transparent); }
-  .cbtn { @apply h-11 rounded-lg border border-gold-700 font-heading text-[1.4rem] font-bold text-gold-100; background: linear-gradient(180deg, var(--color-abyss-600), var(--color-abyss-700)); }
+  .cmd-who { @apply flex min-w-0 items-center gap-2.5 overflow-hidden py-2 pl-1 font-bold text-ink-100; }
+  .cmd-dot { @apply size-3 shrink-0 rounded-full; background: var(--oc); box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 3px color-mix(in oklab, var(--oc) 60%, transparent); }
+  .cbtn { @apply h-11 rounded-lg border border-accent-700 font-heading text-[1.4rem] font-bold text-accent-100; background: linear-gradient(180deg, var(--color-surface-600), var(--color-surface-700)); }
   .cbtn:active { filter: brightness(1.3); }
-  .cmd-val { @apply text-center font-heading text-[1.4rem] font-bold tabular-nums text-mist-50; }
-  .cmd-row.lethal .cmd-val { @apply text-blood-300; }
+  .cmd-val { @apply text-center font-heading text-[1.4rem] font-bold tabular-nums text-ink-50; }
+  .cmd-row.lethal .cmd-val { @apply text-harm-300; }
   /* opponent with two commanders: two narrow counters in one row */
   .cmd-row.partner { grid-template-columns: minmax(0, 1fr) auto auto; @apply gap-1.5; }
   .cstep { @apply grid items-center gap-1; grid-template-columns: 2.35rem 1.9rem 2.35rem; }
   .cstep .cbtn { @apply text-[1.2rem]; }
   .cstep .cmd-val { @apply flex flex-col items-center text-[1.15rem] leading-none; }
-  .cstep .cmd-val small { @apply mb-0.5 font-sans text-[0.6rem] font-bold text-gold-400; }
-  .cstep.lethal .cmd-val { @apply text-blood-300; }
+  .cstep .cmd-val small { @apply mb-0.5 font-sans text-[0.6rem] font-bold text-accent-400; }
+  .cstep.lethal .cmd-val { @apply text-harm-300; }
   .partner-opt { @apply mt-1.5 pb-0; }
   @media (max-width: 420px) {
     .cstep { grid-template-columns: 2rem 1.45rem 2rem; gap: 0.2rem; }
     .cmd-row.partner { gap: 0.3rem; }
     .cmd-row.partner .cmd-who { @apply px-2; }
   }
-  .awake-opt { @apply flex items-center justify-center gap-2.5 py-2 text-[0.95rem] text-mist-300 cursor-pointer select-none; }
-  .cmd-hint { @apply mt-2.5 mb-0 text-[0.95rem] leading-snug text-mist-400; }
+  .awake-opt { @apply flex items-center justify-center gap-2.5 py-2 text-[0.95rem] text-ink-300 cursor-pointer select-none; }
+  .cmd-hint { @apply mt-2.5 mb-0 text-[0.95rem] leading-snug text-ink-400; }
 
   /* seating confirmation */
-  .confirm-box { @apply fixed inset-0 z-20 flex items-center justify-center p-4; background: rgb(3 4 7 / 0.8); backdrop-filter: blur(3px); }
+  .confirm-box {
+    @apply items-center; background: --alpha(var(--color-scrim) / 80%); backdrop-filter: blur(3px);
+    padding: max(1rem, var(--inset-top)) max(1rem, var(--inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, var(--inset-left));
+  }
   .confirm-card {
-    @apply flex w-[min(440px,100%)] flex-col gap-3.5 p-5 frame;
-    background: linear-gradient(180deg, var(--color-abyss-800), var(--color-abyss-900));
+    @apply flex w-[min(440px,100%)] flex-col gap-3.5 frame;
+    padding: var(--pad) var(--pad) var(--below, var(--pad));
+    background: linear-gradient(180deg, var(--color-surface-800), var(--color-surface-900));
     background-clip: border-box; background-origin: border-box;
     filter: drop-shadow(0 20px 40px rgb(0 0 0 / 0.8));
   }
   .confirm-card h2 { @apply m-0 gilded text-[1.4rem]; }
-  .confirm-card p { @apply m-0 leading-snug text-mist-300; }
-  .confirm-order { @apply m-0 list-decimal pl-6 text-[1.05rem] marker:font-heading marker:text-gold-500; }
-  .confirm-order li { @apply py-0.5 text-mist-500; }
-  .confirm-order li.me { @apply font-bold text-gold-100; }
+  .confirm-card p { @apply m-0 leading-snug text-ink-300; }
+  .confirm-order { @apply m-0 list-decimal pl-6 text-[1.05rem] marker:font-heading marker:text-accent-500; }
+  .confirm-order li { @apply py-0.5 text-ink-500; }
+  .confirm-order li.me { @apply font-bold text-accent-100; }
+}
+
+/* a seat taken over with the code of the game master */
+.claim-form { @apply grid gap-3; }
+
+/* the connection is gone during a game: the game stays, dimmed and read-only, with a note above it */
+.offline-note { @apply m-0 px-4 py-2 text-center font-bold text-accent-100; position: sticky; top: 0; z-index: 20; background: var(--color-surface-950); }
+#gameScreen.offline > :not(.g-head) { @apply opacity-60; }
+
+/* a phone held sideways: wide cards, numbers and buttons side by side */
+@media (orientation: landscape) and (max-height: 499px) {
+  .atk-card, .confirm-card { width: 100%; max-width: 620px; }
+  .confirm-card { --pad: 0.75rem; @apply gap-2.5; }
+  .blk-card .atk-title, .atk-card .atk-title:has(+ .sheet-sub) { display: none; } /* it is the name of the dialog too */
+  :is(.atk-card, .blk-card) .ctr-name { @apply leading-tight; }
+  .atk-card, .blk-card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.25rem; }
+  :is(.atk-card, .blk-card) > :not(.atk-row), .drn-who + .atk-row { grid-column: 1 / -1; }
+  .blk-card > .atk-row:not(.atk-row + .atk-row):not(:has(+ .atk-row)) { grid-column: 1 / -1; }
+  .blk-acts, .confirm-acts { grid-template-columns: 1fr 1fr; }
+  .blk-acts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .confirm-card .confirm-order { columns: 2; }
+}
+
+/* a small phone held upright */
+@media (orientation: portrait) and (max-width: 380px) {
+  .dice-card .dice-btn { @apply gap-1 px-1.5 text-[0.9rem]; }
+  .blk-card { --pad: 1rem; @apply gap-2; }
+  .blk-card .ctr-name { @apply leading-tight; }
 }
 
 @media (min-width: 600px) and (orientation: landscape) {
-  .life-area { grid-template-columns: 1fr 1fr 2fr 1fr 1fr; grid-template-areas: "m5 m1 life p1 p5"; align-items: center; }
-  .lbtn { height: 40dvh; }
+  .life-area { grid-template-columns: 1fr 1fr 2fr 1fr 1fr; grid-template-areas: "m2 m1 life p1 p2"; align-items: center; }
+  .life-area[data-n="1"] { grid-template-columns: 1fr 2fr 1fr; grid-template-areas: "m1 life p1"; }
+  .lbtn, .life-area[data-n="1"] .lbtn { height: 40dvh; padding-block: 0; }
 }
 
-@keyframes down { 0% { transform: scale(0.88); color: #fff; text-shadow: 0 0 0.3em #ff2a1a, 0 0 0.6em #b3261e; } }
-@keyframes up { 0% { transform: scale(1.12); color: #fff; text-shadow: 0 0 0.3em #3fcf78, 0 0 0.6em #1f8a4c; } }
+@keyframes down { 0% { transform: scale(0.88); color: #fff; text-shadow: 0 0 0.3em var(--color-fx-hit-glow), 0 0 0.6em var(--color-harm-500); } }
+@keyframes up { 0% { transform: scale(1.12); color: #fff; text-shadow: 0 0 0.3em var(--color-heal-400), 0 0 0.6em var(--color-heal-600); } }
 
 /* Unlayered like the landscape rules above, so the compact seat wins over them. */
 /* ================================================================ shared device */
@@ -264,11 +403,11 @@
 .hidden { display: none !important; }
 /* seat page (/play?seat=…): which seat, back to the table */
 .seat-bar {
-  @apply sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-gold-700 px-4 pb-2 text-[0.9rem] text-gold-200;
-  padding-top: max(0.5rem, env(safe-area-inset-top));
-  background: rgb(10 12 19 / 0.92);
+  @apply sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-accent-700 py-1 text-[0.9rem] text-accent-200;
+  padding-top: max(0.25rem, var(--inset-top)); padding-inline: max(1rem, var(--inset-left)) max(1rem, var(--inset-right));
+  background: --alpha(var(--color-surface-900) / 92%);
 }
-.seat-bar a { @apply text-mist-300 underline decoration-gold-700 underline-offset-4; }
+.seat-bar a { @apply ml-auto inline-flex min-h-11 items-center text-right text-ink-300 underline decoration-accent-700 underline-offset-4; }
 body.seat-page .screen { min-height: calc(100dvh - 3rem); }
 .seat-only { display: none !important; }
 body.seat-page .seat-only { display: revert !important; }
@@ -277,35 +416,40 @@ body.one-seat .pwa-hint { display: none !important; }
 .pwa-row { @apply flex flex-wrap justify-center gap-x-4; }
 .pwa-row:not(:has(> :not(.hidden))) { display: none; }
 
-/* the table: one panel per seat, 2 halves or 3–4 quarters; gold lines between them */
+/* the table: one panel per seat, 2 halves, 3–4 quarters, or up to 8 on a large screen; gold lines between them */
 .table {
   @apply fixed inset-0 grid gap-[3px];
   grid-template-columns: 1fr; grid-template-rows: 1fr 1fr;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  background: linear-gradient(var(--color-gold-700), var(--color-gold-700)) content-box, var(--color-abyss-950);
+  padding: var(--inset-top) var(--inset-right) 0 var(--inset-left); /* the lower panels go down to the edge (--side-b) */
+  background: linear-gradient(var(--color-accent-700), var(--color-accent-700)) content-box, var(--color-surface-950);
 }
 .table[data-n="3"], .table[data-n="4"] { grid-template-columns: 1fr 1fr; }
 .table[data-n="3"] > .seat:first-child { grid-column: span 2; }
+@media (orientation: portrait) { .table[data-n="3"] { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } }
 @media (orientation: landscape) {
-  .table[data-n="2"] { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; }
 }
-.seat { @apply relative min-h-0 min-w-0 overflow-hidden; container-type: size; background-color: var(--color-abyss-950); }
-.seat-in { @apply absolute inset-0 flex flex-col p-2; }
+/* 5–8 seats (large screens): two columns and ceil(n/2) rows in portrait; three or four columns and two rows in
+   landscape. The first panel of 5 and 7 spans two columns. minmax(0, …) keeps content from stretching a row. */
+.table[data-n="5"], .table[data-n="6"], .table[data-n="7"], .table[data-n="8"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.table[data-n="5"], .table[data-n="6"] { grid-template-rows: repeat(3, minmax(0, 1fr)); }
+.table[data-n="7"], .table[data-n="8"] { grid-template-rows: repeat(4, minmax(0, 1fr)); }
+.table[data-n="5"] > .seat:first-child, .table[data-n="7"] > .seat:first-child { grid-column: span 2; }
+@media (orientation: landscape) {
+  .table[data-n="5"], .table[data-n="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  .table[data-n="7"], .table[data-n="8"] { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+}
+.seat { @apply relative min-h-0 min-w-0 overflow-hidden; --side-l: 0px; --side-r: 0px; padding-inline: var(--side-l) var(--side-r); container: seat / size; background-color: var(--color-surface-950); }
+.seat-in { @apply absolute flex flex-col p-2; inset: 0 var(--side-r) var(--side-b, 0px) var(--side-l); }
 .seat.rot .seat-in { transform: rotate(180deg); }
 .seat-body { @apply flex min-h-0 flex-1 flex-col gap-1.5; }
-.seat-flip {
-  @apply absolute z-10 size-8 rounded-full border border-gold-700 p-0 text-[1.05rem] leading-none text-gold-200 opacity-80;
-  background: rgb(10 12 19 / 0.85);
-}
-/* ⟲ in the panel's outer corner (table.js sets data-corner); the content keeps clear of it */
-.seat[data-corner="tl"] .seat-flip { @apply top-1.5 left-1.5; }
-.seat[data-corner="tr"] .seat-flip { @apply top-1.5 right-1.5; }
-.seat[data-corner="bl"] .seat-flip { @apply bottom-1.5 left-1.5; }
-.seat[data-corner="br"] .seat-flip { @apply right-1.5 bottom-1.5; }
-.seat[data-corner="tl"] .s-head { @apply pr-0 pl-9; }
-.seat[data-corner^="b"] .s-head { @apply pr-0; }
-.seat[data-corner="bl"] .s-cmd { @apply pl-11; }
-.seat[data-corner="br"] .s-cmd { @apply pr-11; }
+/* turns the panel: 44 px to touch in a top corner, a disc of 32 px to see; the head keeps clear of it */
+.seat-flip { @apply absolute top-0 isolate z-10 grid place-items-center border-0 bg-transparent p-0 text-accent-200; width: var(--tap); height: var(--tap); }
+.seat-flip::before { content: ""; @apply absolute -z-10 rounded-pill border border-accent-700; inset: 6px; background: --alpha(var(--color-surface-900) / 85%); }
+.seat-flip:active::before { background: var(--color-surface-600); }
+.seat-flip .ico { width: 1.05rem; height: 1.05rem; }
+.seat[data-flip="l"] .seat-flip { @apply left-0; }
+.seat[data-flip="r"] .seat-flip { @apply right-0; }
+
 .seat-center { @apply flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-2 text-center; -webkit-overflow-scrolling: touch; }
 .seat-center > :first-child { margin-top: auto; }
 .seat-center > :last-child { margin-bottom: auto; }
@@ -313,77 +457,387 @@ body.one-seat .pwa-hint { display: none !important; }
 .seat-center p { @apply m-0 leading-snug; }
 .seat-center .big-btn { @apply px-8 py-3; }
 .seat-center .btn:not(.big-btn) { @apply px-3.5 py-2 text-[0.95rem]; }
+.seat-center .btn, .seat-center .link-btn { min-height: var(--tap); }
 .seat-center .awake-opt { @apply py-1; }
-.seat-av { @apply size-[min(5.5rem,20cqh)] shrink-0 overflow-hidden rounded-full; box-shadow: 0 0 0 3px var(--color-abyss-950), 0 0 0 5px var(--color-gold-300); }
+.can-start .seat[data-mode="wait"] .seat-center > .muted { @apply hidden; }
+.seat-av { @apply size-[min(5.5rem,20cqh)] shrink-0 overflow-hidden rounded-full; box-shadow: 0 0 0 3px var(--color-surface-950), 0 0 0 5px var(--color-accent-300); }
 .seat-av svg { @apply block size-full; }
-.seat-name { @apply max-w-full truncate font-heading text-[clamp(1.1rem,8cqw,1.5rem)] font-black text-mist-50; }
+.seat-name { @apply max-w-full truncate font-heading shrink-0 text-[clamp(1.1rem,8cqw,1.5rem)] font-black text-ink-50; }
 .seat-row { @apply flex flex-wrap justify-center gap-2.5; }
 
-/* game panel */
-.s-head { @apply flex min-w-0 items-center gap-2 pr-9 font-heading text-[clamp(0.95rem,7cqmin,1.3rem)] font-bold text-mist-50; }
-.s-head .g-av { @apply size-[1.7em]; }
+/* ---------- game panel: head, turn, life, status, actions
+   The head and the actions have a fixed height. A roll, an error and Undo appear inside them, so the life buttons
+   stay where they are. --row: height of a row of buttons. */
+.seat-in { --row: var(--tap); }
+.s-head { @apply flex shrink-0 items-center gap-2 font-heading text-[clamp(0.95rem,7cqmin,1.3rem)] font-bold text-ink-50; height: 2.25rem; }
+.seat[data-flip="l"] .s-head { padding-left: 2.5rem; }
+.seat[data-flip="r"] .s-head { padding-right: 2.5rem; }
+.s-who { @apply flex min-w-0 flex-1 items-center gap-2 pl-0.5; }
+.s-head .g-av { @apply size-[1.6em]; }
 .s-name { @apply min-w-0 truncate; }
-.s-star { @apply text-gold-300; }
-.s-turn { @apply plate flex flex-wrap items-center gap-x-2.5 gap-y-1 px-2.5 py-1.5 text-[0.9rem]; }
-.s-turn.mine { @apply border-gold-300; box-shadow: 0 0 0 1px var(--color-gold-300), 0 0 16px rgb(224 189 98 / 0.35); }
+.s-star { @apply text-accent-300; }
+.s-star:empty, .s-who > [data-f="marks"]:empty { @apply hidden; }
+/* What does not fit is cut at its start: the result of a roll is at the end. */
+.s-note { @apply flex min-w-0 max-w-[60%] flex-col justify-end overflow-hidden text-right font-sans text-[0.9rem] leading-none; max-height: 100%; }
+.s-note > * { @apply font-sans text-[length:inherit]; }
+.s-note:not(:has(> :not(:empty))) { @apply hidden; }
+.s-turn { @apply plate flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 px-2.5 py-1.5 text-[0.9rem]; }
+.s-turn.mine { @apply border-accent-300; box-shadow: 0 0 0 1px var(--color-accent-300), 0 0 16px --alpha(var(--color-accent-300) / 35%); }
 .s-turn .t-label { @apply flex-1; }
 .s-turn .t-timer { @apply text-[1.15rem]; }
-.s-end { @apply w-full py-2; }
+.s-end { @apply w-full py-2; min-height: var(--tap); }
 .s-btns { @apply grid w-full gap-1; }
-.s-combat { @apply w-full py-1.5 text-[0.85rem]; }
-.s-life { @apply grid min-h-0 flex-1 items-stretch gap-1.5; grid-template-columns: 1fr 1fr 1.6fr 1fr 1fr; grid-template-areas: "m5 m1 life p1 p5"; }
-.s-life .lbtn { @apply h-auto min-h-0 rounded-xl py-0 text-[clamp(1rem,8cqmin,1.8rem)]; }
-.s-life .g-life { @apply self-center; font-size: min(38cqh, 19cqw); }
-@container (max-width: 300px) {
-  .s-life { grid-template-columns: 1fr 1fr; grid-template-rows: 1.4fr 1fr 1fr; grid-template-areas: "life life" "m1 p1" "m5 p5"; }
-  .s-life .g-life { font-size: min(22cqh, 34cqw); }
-}
-.s-undo { @apply flex min-h-9 items-center justify-center gap-2; }
-.s-dice { @apply min-h-5 text-center text-[0.85rem]; }
-.seat-sheet .dice-btn { @apply px-2 py-2 text-[0.9rem]; }
-.s-undo .undo-btn { @apply px-4 py-1.5 text-[0.95rem]; }
-.s-status { @apply py-1 text-[0.95rem]; }
-/* direct attack in a panel: compact like Undo; the open attacks scroll, so the life buttons keep their room */
-.s-atk, .s-atk-out .atk-withdraw { @apply px-4 py-1.5 text-[0.95rem]; }
-.s-atk-out { @apply shrink-0 gap-1 overflow-y-auto; max-height: 24cqh; }
+.s-combat { @apply w-full py-1.5 text-[0.85rem]; min-height: var(--tap); }
+
+/* The life total is as large as the room left for it (cqh and cqw are those of .s-life), so it never lies under a button. */
+.s-life { @apply grid min-h-0 flex-1 items-stretch gap-1.5; container-type: size; --life: min(90cqh, 25cqw); grid-template-rows: minmax(0, 1fr); grid-template-columns: 1fr 1fr 2.2fr 1fr 1fr; grid-template-areas: "m2 m1 life p1 p2"; }
+.s-life[data-n="1"] { grid-template-columns: 1fr 2.4fr 1fr; grid-template-areas: "m1 life p1"; }
+.s-life .lbtn { @apply h-auto min-h-0 rounded-xl py-0 text-[clamp(1rem,min(7cqw,30cqh),1.8rem)]; }
+.s-life .g-life { @apply self-center; font-size: var(--life); line-height: 1; }
+.s-life .goal { font-size: 0.22em; }
+.s-life .g-life[data-len="3"] { font-size: calc(var(--life) * 0.7); }
+.s-life .g-life[data-len="4"] { font-size: calc(var(--life) * 0.54); }
+
+.s-status { @apply shrink-0 py-1 text-[0.95rem]; }
+.s-status.g-win.me { @apply text-[1.05rem]; }
+.s-status .win-more { @apply min-h-0; }
+
+/* Commands, Undo, Attack. Undo keeps its place while it is hidden. */
+.s-acts { @apply flex shrink-0 flex-wrap items-stretch gap-1.5; }
+.s-acts > button { @apply relative py-0; height: var(--row); }
+.s-acts > button::after { content: ""; position: absolute; inset: calc((var(--row) - var(--tap)) / 2) 0; } /* 44 px to touch, also where the row is lower */
+/* a button like Attack beside it; the arrow says that it opens a sheet */
+.s-cmd { @apply flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-pill border border-accent-400 px-3 font-heading text-[0.95rem] leading-tight font-bold text-accent-50 select-none; background: --alpha(var(--color-accent-800) / 85%); }
+.s-cmd:active { filter: brightness(1.25); }
+.s-cmd .ico { @apply shrink-0; transform: rotate(180deg); }
+.cmd-txt { @apply line-clamp-2 min-w-0; }
+.s-acts .undo-btn { @apply flex shrink-0 items-center justify-center gap-1.5 px-0 text-[0.95rem] whitespace-nowrap; width: var(--tap); }
+.s-acts .undo-txt { @apply hidden; }
+/* Undo is always there; without anything to undo it is dimmed and does nothing. */
+.s-acts .undo-btn.off { opacity: 0.4; filter: grayscale(0.6); }
+/* without More, Undo takes the row */
+.s-acts:has(> .s-cmd.hidden) .undo-btn { @apply w-auto flex-1 px-4; }
+.s-acts:has(> .s-cmd.hidden) .undo-txt { display: inline; }
+.s-acts .s-atk { @apply flex shrink-0 items-center justify-center gap-1.5 px-4 text-[0.95rem] whitespace-nowrap; }
+.s-acts .s-atk-out { flex: 0 0 100%; @apply gap-1 overflow-y-auto; max-height: 24cqh; }
 .s-atk-out .atk-out-row { @apply gap-2 px-2.5 py-1; }
 .s-atk-out .atk-line { @apply text-[0.85rem]; }
-.seat-card.blk-card { @apply gap-1.5 p-3; }
-.seat-card .blk-text { @apply text-[1rem] text-mist-100; }
-.seat-card .atk-row .cbtn, .atk-sheet .atk-row .cbtn { @apply h-10; }
-.seat-card .atk-row .ctr-name, .atk-sheet .atk-row .ctr-name { @apply py-0 leading-tight; }
-.seat-card .blk-confirm { @apply py-2.5 text-[1rem]; }
-.seat-card .blk-undo, .seat-card .blk-cancel { @apply mt-0 min-h-0 py-1.5 text-[0.95rem]; }
-.s-status.g-win.me { @apply text-[1.05rem]; }
-.s-cmd { @apply plate w-full truncate px-3 py-2 text-left font-heading text-[clamp(0.72rem,4.2cqw,0.85rem)] font-bold uppercase tracking-[0.05em] text-gold-300; }
+.s-atk-out .atk-withdraw { @apply px-4 py-1.5 text-[0.95rem]; }
+@container seat (min-width: 640px) {
+  .s-acts .undo-btn { @apply w-auto px-4; }
+  .s-acts .undo-txt { display: inline; }
+}
+/* a high panel: the number over the buttons */
+@container seat (min-width: 301px) and (min-height: 340px) and (max-aspect-ratio: 1/1) {
+  .s-life { --life: min(56cqh, 46cqw); grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "life life life life" "m2 m1 p1 p2"; }
+}
+@container seat (max-width: 330px) {
+  .s-life { --life: min(100cqh, 20cqw); grid-template-columns: 1fr 1fr 1.7fr 1fr 1fr; }
+  .s-life[data-n="1"] { grid-template-columns: 1fr 1.7fr 1fr; }
+}
+@container seat (min-width: 301px) and (min-height: 340px) and (max-aspect-ratio: 1/1) {
+  .s-life[data-n="1"] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "life life" "m1 p1"; }
+}
+/* a narrow panel: two rows of life buttons under the number, and Attack over More */
+@container seat (max-width: 239px) or ((max-width: 300px) and (min-height: 331px)) {
+  .s-life { --life: min(42cqh, 56cqw); grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "life life" "m1 p1" "m2 p2"; }
+  .s-life[data-n="1"] { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-areas: "life life" "m1 p1"; }
+  .s-acts:has(> .s-atk:not(.hidden)) :is(.s-cmd, .s-atk-out) { order: 1; flex: 0 0 100%; }
+  .s-acts .s-atk { @apply min-w-0 flex-1 px-2; }
+  .s-note { @apply max-w-none flex-1 text-[0.75rem]; }
+  .s-head:has(> .s-note > :not(:empty)) .s-who { @apply hidden; }
+}
+
+/* Not much height for the line of the turn: its buttons stand side by side. */
+@container seat (max-height: 480px) {
+  .seat .s-turn { @apply flex-nowrap gap-x-2 px-2 py-0.5 text-[0.85rem]; }
+  .seat .s-turn .t-label { @apply truncate; }
+  .seat .s-turn .t-timer { @apply text-[1rem]; }
+  /* the own turn shows by the light around the line: the buttons get the room of the text */
+  .seat .s-turn.mine .t-label { @apply hidden; }
+  .seat .s-btns { @apply flex flex-1; }
+  .seat .s-btns .btn { @apply min-h-0 w-auto flex-1 gap-1 px-1.5 py-1 text-[0.72rem] leading-tight tracking-normal whitespace-nowrap; }
+  .seat .s-turn .t-msg { @apply line-clamp-2 text-[0.75rem] leading-tight; }
+  /* an open attack takes the place of the Commands button until it is answered or withdrawn */
+  .seat .s-acts:has(.atk-out-row) .s-cmd { @apply hidden; }
+  .seat .s-acts .s-atk-out { @apply min-w-0 flex-1; max-height: 3.2rem; }
+  .seat .s-atk-out .atk-out-row { @apply gap-1 px-1.5 py-0; }
+  .seat .s-atk-out .atk-line { @apply line-clamp-3 font-sans text-[0.75rem] leading-none; }
+  .seat .s-atk-out .atk-wait { @apply line-clamp-1 text-[0.65rem] leading-none; }
+  /* the defender asks to cancel: both answers are in view, Attack makes room for them */
+  .seat .s-acts:has(.atk-asked) .s-atk { @apply hidden; }
+  .seat .s-acts:has(.atk-asked) .s-atk-out { max-height: 6.5rem; }
+  .seat .s-atk-out .atk-asked { @apply gap-y-0.5; }
+  .seat .s-atk-out .atk-asked .atk-line { flex: 1 1 0; @apply line-clamp-1; }
+  .seat .s-atk-out .atk-ask { flex: 0 0 auto; @apply mt-0 text-[0.78rem] leading-tight; }
+  .seat .s-atk-out .atk-out-acts { flex: 0 0 100%; @apply gap-1; }
+  .seat .s-atk-out .atk-out-acts button { min-height: 2rem; @apply px-1 py-0 leading-none; }
+  .seat .s-atk-out button { @apply min-h-0 px-2 py-1 text-[0.72rem] tracking-normal; }
+}
+@container seat (max-height: 480px) and (max-width: 300px) {
+  .seat .seat-body, .seat .s-acts, .seat .s-life { @apply gap-1; }
+  .seat .s-btns { @apply grid gap-0.5; }
+  .seat .s-btns .btn { @apply min-w-0 px-1 text-[0.66rem]; }
+  .seat .s-cmd { @apply px-2 text-[0.78rem] tracking-normal; }
+  .seat .s-acts .s-atk { @apply text-[0.78rem] tracking-normal; }
+}
+/* a panel of a phone with two seats: an open attack has a row of its own, over More */
+@container seat (min-height: 331px) and (max-height: 480px) and (min-width: 301px) {
+  .seat .s-acts .s-atk-out { flex: 0 0 100%; }
+  .seat .s-acts:has(.atk-out-row) .s-cmd { @apply flex; }
+  .seat .s-acts .s-atk { @apply px-3 text-[0.85rem]; }
+}
+/* narrow: the text of an open attack over its buttons */
+@container seat (max-width: 239px) or ((max-width: 300px) and (min-height: 331px)) {
+  .seat .s-atk-out .atk-out-row { @apply flex-wrap gap-y-0.5; }
+  .seat .s-atk-out :is(.atk-line, .atk-asked .atk-line, .atk-ask) { flex: 0 0 100%; @apply line-clamp-1; }
+  .seat .s-atk-out .atk-out-row:not(.atk-asked) .atk-line { @apply line-clamp-2 text-[0.7rem]; }
+  .seat .s-atk-out .atk-out-row:not(.atk-asked) { @apply gap-y-0 border-0 py-0; }
+  .seat .seat-body:has(.atk-out-row):not(:has(.s-btns)) .s-life { grid-template-rows: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .seat .s-acts .s-atk-out { max-height: 3.6rem; }
+  .seat .s-atk-out button { @apply flex-1; }
+  .seat .s-atk-out .atk-out-acts button { @apply font-sans text-[0.8rem]; }
+}
+/* a short panel, as on a phone held sideways or with eight seats */
+@container seat (max-height: 330px) {
+  .seat .seat-in { --row: 2.25rem; }
+  .seat .seat-body { @apply gap-1; }
+  .seat .s-head { height: 2rem; } /* with the space around it as high as the button that turns the panel */
+  .seat[data-mode="game"] .seat-in { @apply pb-0; }
+  .seat[data-mode="game"] .seat-body { @apply pb-1; } /* the touch areas of the last row end here */
+  .seat .s-cmd { @apply px-2.5 text-[0.78rem] tracking-normal; }
+  .seat .s-acts .s-atk { @apply px-3 text-[0.78rem] tracking-normal; }
+  .seat[data-mode="wait"] .seat-center { @apply gap-1.5; }
+  .seat[data-mode="wait"] .seat-av { @apply mt-1.5 size-8; }
+}
+/* waiting in the lobby in a low panel: the avatar beside the name */
+@container seat (max-height: 330px) and (min-width: 240px) {
+  .seat[data-mode="wait"] .seat-center { @apply flex-row flex-wrap content-center justify-center gap-x-3; align-content: safe center; }
+  .seat[data-mode="wait"] .seat-center > * { flex: 0 0 100%; margin-block: 0; }
+  .seat[data-mode="wait"] .seat-av { flex: 0 0 2rem; @apply my-1.5; }
+  .seat[data-mode="wait"] .seat-name { flex: 0 1 auto; max-width: calc(100% - 9rem); }
+}
+@container seat (max-height: 192px) {
+  .seat[data-mode="wait"] .seat-center > .muted { @apply hidden; }
+}
+@container seat (max-height: 330px) and (min-width: 240px) {
+  .seat .s-atk-out .atk-asked { @apply grid gap-x-1 gap-y-0; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); grid-template-areas: "line acts" "ask acts"; }
+  .seat .s-atk-out .atk-asked .atk-line { grid-area: line; }
+  .seat .s-atk-out .atk-ask { grid-area: ask; @apply line-clamp-1; }
+  .seat .s-atk-out .atk-out-acts { grid-area: acts; }
+  .seat .s-atk-out .atk-out-acts button { @apply font-sans text-[0.8rem]; }
+}
+@container seat (max-height: 330px) and (min-width: 240px) and (max-width: 300px) {
+  .seat .s-atk-out .atk-asked { grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr); }
+  .seat .s-atk-out .atk-out-acts button { @apply px-0.5 text-[0.7rem]; }
+}
+/* beside an open attack only the icon of Attack, so that Withdraw has its room */
+@container seat (max-width: 400px) { .seat .s-cmd { @apply px-2 text-[0.78rem] tracking-normal; } }
+@container seat (max-height: 330px) and (min-width: 240px) and (max-width: 300px) {
+  .seat .s-cmd { @apply px-1 text-[0.72rem]; }
+  .seat .s-cmd .ico { @apply hidden; }
+}
+@container seat (max-height: 330px) and (min-width: 240px) and (max-width: 440px) {
+  .seat .s-acts:not(:has(.atk-asked)) .s-atk-out { max-height: 2.5rem; }
+  .seat .s-acts:has(.atk-out-row) .s-atk { width: var(--tap); padding: 0; }
+  .seat .s-acts:has(.atk-out-row) .s-atk > span { @apply sr-only; }
+  .seat .s-atk-out .atk-line .ico { @apply hidden; }
+  .seat .s-atk-out .atk-withdraw { @apply px-2 font-sans text-[0.8rem]; }
+}
+@container seat (max-height: 330px) and (min-width: 240px) and (max-width: 300px) { .seat .s-atk-out .atk-withdraw { @apply px-1 text-[0.72rem]; } }
+@container seat (max-height: 330px) and (min-width: 240px) { .seat .s-life { --life: min(122cqh, max(90cqh, 6rem), 25cqw); } }
+@container seat (max-height: 330px) and (min-width: 240px) and (max-width: 330px) { .seat .s-life { --life: min(122cqh, 20cqw); } }
+/* a small upright panel, with the buttons of the own turn: the number goes between the life buttons, which keep their size */
+@container seat (max-height: 380px) and (max-width: 239px) {
+  .seat .seat-body:has(.s-btns) .s-life { --life: min(60cqh, 25cqw); grid-template-columns: 1fr 1.35fr 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "m1 life p1" "m2 life p2"; }
+  .seat .seat-body:has(.s-btns) .s-life[data-n="1"] { grid-template-rows: minmax(0, 1fr); grid-template-areas: "m1 life p1"; }
+}
+
+/* ---------- the bar in the middle: every panel that touches it keeps the room free */
+.has-bar .seat[data-meet="l"] .seat-in { padding-left: 1.6rem; }
+.has-bar .seat[data-meet="r"] .seat-in { padding-right: 1.6rem; }
+@container seat (max-width: 439px) {
+  .has-bar .seat[data-meet="t"] .seat-in { padding-top: 1.6rem; }
+  .has-bar .seat[data-meet="b"][data-mode] .seat-in { padding-bottom: 1.6rem; }
+}
+.has-bar { --bar-more: 0rem; }
+.has-bar.has-two { --bar-more: 1.625rem; } /* menu and dice side by side: half a button and half the gap more at each side */
+.has-bar .seat[data-meet="tl"] .s-head { padding-left: calc(1.2rem + var(--bar-more)); }
+.has-bar .seat[data-meet="tr"] .s-head { padding-right: calc(1.2rem + var(--bar-more)); }
+.has-bar .seat[data-meet="bl"] .s-acts { padding-left: calc(1.2rem + var(--bar-more)); }
+.has-bar .seat[data-meet="br"] .s-acts { padding-right: calc(1.2rem + var(--bar-more)); }
+@container seat (max-width: 200px) { .seat .s-cmd { @apply px-1; } .seat .s-cmd .ico { @apply hidden; } } /* the word needs the room */
+/* a narrow head beside the menu and the dice: the name instead of the picture */
+@container seat (max-width: 200px) { .has-two .seat:is([data-meet="tl"], [data-meet="tr"]) .s-head .g-av { @apply hidden; } }
+/* What scrolls ends before the bar. Its background goes on under the border. */
+.has-bar .seat[data-meet^="t"] :is(.seat-center, .seat-ov) { border-top: 1.5rem solid transparent; }
+.has-bar .seat[data-meet^="b"] :is(.seat-center, .seat-ov) { border-bottom: 1.5rem solid transparent; }
+.has-bar .seat[data-meet="l"] .seat-ov { border-left: 1.5rem solid transparent; }
+.has-bar .seat[data-meet="r"] .seat-ov { border-right: 1.5rem solid transparent; }
+/* a wide panel has room for the button between its own */
+@container seat (min-width: 440px) {
+  .has-bar .seat[data-meet="b"] .s-acts > .s-cmd { flex: 0 0 calc(50% - 1.75rem - var(--bar-more)); }
+  .has-bar .seat[data-meet="b"] .s-acts .undo-btn { flex: 1 1 0; width: auto; margin-left: calc(3.5rem + 2 * var(--bar-more) - 0.375rem); } /* More left of the bar, Undo right of it: together the whole row */
+  .has-bar .seat[data-meet="b"] .s-acts:has(> .s-cmd.hidden) .undo-btn { margin-left: 0; padding-left: calc(50% + 1.75rem + var(--bar-more)); }
+  /* with Attack: More | bar | Undo as a symbol and Attack, still one row */
+  .has-bar .seat[data-meet="b"] .s-acts:has(> .s-atk:not(.hidden)) .undo-btn { flex: 0 0 var(--tap); width: var(--tap); padding-inline: 0; margin-left: calc(3.5rem + 2 * var(--bar-more) - 0.375rem); }
+  .has-bar .seat[data-meet="b"] .s-acts:has(> .s-atk:not(.hidden)) .undo-txt { display: none; }
+  .has-bar .seat[data-meet="b"] .s-acts:has(> .s-atk:not(.hidden)) .s-atk { flex: 1 1 0; }
+  .has-bar .seat[data-meet="t"] .s-head { padding-inline: 2.5rem; }
+  .has-bar .seat[data-meet="t"] .s-who { flex: 0 0 calc(50% - 1.75rem - var(--bar-more)); }
+  .has-bar .seat[data-meet="t"] .s-note { max-width: calc(50% - 1.75rem - var(--bar-more)); margin-left: auto; }
+}
+
+/* ---------- the top edge of a phone (data-cut, table.js). The panels go up to it, their content goes around the camera
+   and the round corners: --cut-l and --cut-r are the room to keep at the sides of the row at the edge, --cut-b how far
+   down the camera goes. data-cut="side": the row at the edge fits beside it. "in": it starts below. */
+:root[data-cut] .table { padding-top: 0; padding-inline: 0; }
+:root[data-cut] .table-bar { --sl: 0px; --sr: 0px; --st: 0px; }
+.seat[data-cut] { --edge: calc(var(--cut-b) + 0.25rem); --in-l: max(0px, var(--cut-l) - 0.5rem); --in-r: max(0px, var(--cut-r) - 0.5rem); }
+.seat[data-cut]:not(.rot) .seat-flip { top: calc(var(--cut-c) * 0.2); }
+.seat[data-cut][data-flip="l"]:not(.rot) .seat-flip { left: var(--cut-l); }
+.seat[data-cut][data-flip="r"]:not(.rot) .seat-flip { right: var(--cut-r); }
+.has-bar .seat[data-cut]:not(.rot) .seat-in { padding-top: max(0.5rem, var(--edge)); }
+.has-bar .seat[data-cut].rot[data-mode] .seat-in { padding-bottom: max(0.5rem, var(--edge)); }
+.has-bar .seat[data-cut]:not(.rot) .seat-ov { padding-top: max(0.5rem, var(--edge)); }
+.has-bar .seat[data-cut].rot .seat-ov { padding-bottom: max(0.5rem, var(--edge)); }
+.has-bar .seat[data-cut="side"][data-mode="game"]:not(.rot) .seat-in { padding-top: max(0.5rem, var(--edge) - 2.25rem); }
+.has-bar .seat[data-cut="side"][data-mode="game"].rot .seat-in { padding-bottom: max(0.5rem, var(--edge) - var(--tap)); }
+.has-bar .seat[data-cut="side"]:not(.rot) .s-head { padding-inline: var(--in-l) var(--in-r); }
+.has-bar .seat[data-cut][data-flip="l"]:not(.rot) .s-head { padding-left: calc(2.5rem + var(--cut-l)); }
+.has-bar .seat[data-cut][data-flip="r"]:not(.rot) .s-head { padding-right: calc(2.5rem + var(--cut-r)); }
+.seat[data-cut="side"][data-tight]:not(.rot) .s-head .g-av { display: none; } /* beside a wide camera the name gets its room */
+.has-bar .seat[data-cut="side"].rot .s-acts:not(:has(> .s-atk:not(.hidden))) { padding-inline: var(--in-l) var(--in-r); }
+.has-bar .seat[data-cut="side"].rot .s-acts:has(> .s-atk:not(.hidden)) > :is(.s-cmd, .s-atk-out) { flex-basis: calc(100% - var(--in-l) - var(--in-r)); margin-inline: var(--in-l) var(--in-r); }
+.seat[data-cut="side"][data-tight].rot .s-cmd .ico { display: none; }
 
 /* overlays inside a panel: commander damage, questions, seating confirmation */
-.seat-ov { @apply absolute inset-0 z-20 flex flex-col overflow-y-auto p-2; background: rgb(3 4 7 / 0.88); backdrop-filter: blur(3px); -webkit-overflow-scrolling: touch; }
-.seat-card { @apply m-auto flex w-full max-w-[420px] flex-col gap-2.5 p-3.5 text-center frame; background: linear-gradient(180deg, var(--color-abyss-800), var(--color-abyss-900)); }
+.seat-ov { @apply absolute inset-0 z-20 flex flex-col overflow-y-auto p-2; background: --alpha(var(--color-scrim) / 88%); backdrop-filter: blur(3px); -webkit-overflow-scrolling: touch; }
+.seat-card { @apply m-auto flex w-full max-w-[420px] flex-col gap-2.5 text-center frame; --pad: 0.875rem; padding: var(--pad) var(--pad) var(--below, var(--pad)); background: linear-gradient(180deg, var(--color-surface-800), var(--color-surface-900)) border-box; }
 .seat-card h2 { @apply m-0 gilded text-[1.2rem]; }
-.seat-card p { @apply m-0 leading-snug text-mist-300; }
+.seat-card p { @apply m-0 leading-snug text-ink-300; }
 .seat-card .confirm-order { @apply text-left; }
 .seat-sheet { @apply flex flex-col gap-2; }
 .sheet-head { @apply flex items-center gap-2; }
-.sheet-head h2 { @apply m-0 flex-1 font-heading text-[0.75rem] font-bold uppercase tracking-[0.06em] text-gold-300; }
+/* the way out stays in view while the sheet scrolls */
+.seat-sheet > .sheet-head { @apply sticky z-10; top: -0.5rem; background: var(--color-surface-950); box-shadow: 0 0 0 0.375rem var(--color-surface-950); }
+.sheet-head h2 { @apply m-0 flex-1 font-heading text-[0.75rem] font-bold uppercase tracking-[0.06em] text-accent-300; }
 .seat-sheet .cmd-row, .seat-sheet .ctr-row { grid-template-columns: minmax(0, 1fr) 2.6rem 2.2rem 2.6rem; }
-.sheet-sub { @apply m-0 mt-2 font-heading text-[0.75rem] font-bold uppercase tracking-[0.06em] text-gold-300; }
+.seat-sheet .ctr-row:not(.atk-row) > .cbtn + .cbtn { grid-column: 4; } /* storm: the reset sits under + */
+.sheet-sub { @apply m-0 mt-2 font-heading text-[0.75rem] font-bold uppercase tracking-[0.06em] text-accent-300; }
 .seat-sheet .cmd-row.partner { grid-template-columns: minmax(0, 1fr) auto auto; }
+/* too little room for the words: the symbols say it, and an own counter keeps its name */
+@container seat (max-width: 310px) {
+  .ctr-row .ctr-word { @apply sr-only; }
+  .ctr-row .ctr-num { display: inline; }
+  .ctr-row .ctr-name > .ico { width: 1.4rem; height: 1.4rem; }
+}
+@container seat (max-width: 239px) {
+  .mk-chip .ctr-word { @apply sr-only; }
+  .mk-chip > .ico { width: 1.4rem; height: 1.4rem; }
+}
 /* narrow panel: the name above its counters */
-@container (max-width: 300px) {
+@container seat (max-width: 300px) {
   .seat-sheet .cmd-row { grid-template-columns: 1fr 1.2fr 1fr; }
   .seat-sheet .cmd-row.partner { grid-template-columns: 1fr 1fr; }
   .seat-sheet .cmd-who { grid-column: 1 / -1; @apply py-1.5; }
   .seat-sheet .cstep { grid-template-columns: 1fr 1.4rem 1fr; }
 }
-.sheet-close { @apply size-9 rounded-full border border-gold-700 p-0 text-[1.1rem] text-gold-100; background: var(--color-abyss-800); }
-
-/* the bar in the middle of the table: add a player, install, full screen */
-.table-bar {
-  @apply fixed top-1/2 left-1/2 z-30 flex -translate-x-1/2 -translate-y-1/2 gap-1 rounded-full border border-gold-600 p-1;
-  background: rgb(10 12 19 / 0.92); box-shadow: 0 4px 14px rgb(0 0 0 / 0.7);
+/* a low one too, where an open attack stands in the row of the buttons */
+@container seat (min-width: 440px) and (max-height: 330px) {
+  .has-bar .seat[data-meet="b"] .s-acts > .s-atk-out { flex: 0 0 calc(50% - 1.75rem - var(--bar-more)); }
 }
-.bar-btn { @apply size-8 rounded-full border-0 bg-transparent p-0 text-[1rem] leading-none text-gold-100; }
-.bar-btn:active { background: var(--color-abyss-600); }
-.cmd-max { @apply whitespace-nowrap text-mist-300; }
-.cmd-max.lethal { @apply text-blood-300; }
+
+/* The sheets and dialogs of an attack and the seating order, compact. The card scrolls, its buttons stay in view. */
+.seat-sheet .dice-btn { @apply px-2 py-2 text-[0.9rem]; }
+.seat-sheet .act-row .atk-btn { @apply flex items-center justify-center gap-1.5; }
+.seat-card, .atk-sheet { @apply max-h-full overflow-y-auto overscroll-contain; }
+.atk-sheet { @apply min-h-0; }
+:is(.seat-card, .atk-sheet) > * { @apply shrink-0; }
+.atk-sheet .atk-actions { background: var(--color-surface-950); box-shadow: 0 0 0 var(--rim, 0.5rem) var(--color-surface-950); }
+.seat-card.blk-card { --rim: 0.375rem; --pad: 0.75rem; @apply gap-1.5; }
+.seat-card .blk-text { @apply text-[1rem] text-ink-100; }
+.seat :is(.blk-card, .atk-sheet) .atk-row .cbtn { @apply h-10; }
+.seat :is(.blk-card, .atk-sheet) .atk-row .ctr-name { @apply py-0 leading-tight; }
+.seat-card .seat-row .btn { @apply flex-1; min-height: var(--tap); }
+.seat :is(.blk-acts, .confirm-acts) { @apply gap-1.5; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.seat .blk-acts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.seat :is(.blk-acts, .atk-actions, .confirm-acts) > button { @apply min-w-0 px-2 py-1 text-[0.9rem] leading-tight; min-height: var(--tap); }
+/* a small panel: a thin border instead of the frame, small letters, the label of a number above its − and + */
+@container seat (max-width: 300px) or (max-height: 330px) {
+  .seat .seat-ov { @apply p-1; }
+  .seat .seat-card { @apply gap-1 rounded-rune border border-accent-600; --pad: 0.375rem; border-image-source: none; }
+  .seat .atk-sheet { @apply gap-1; }
+  .seat :is(.seat-card, .atk-sheet) { --rim: 0.25rem; }
+  .seat .order-card h2 { @apply text-[1rem]; }
+  .seat .atk-title { @apply hidden; } /* it is the name of the dialog too */
+  .seat :is(.blk-text, .order-card p, .order-card li, .atk-chip, .drn-who) { @apply text-[0.8rem] leading-tight; }
+  .seat .atk-chip { @apply min-h-9 px-2.5 py-1; }
+  .seat .atk-chips { @apply gap-1; }
+  .seat .atk-row { @apply gap-x-1 gap-y-0; grid-template-columns: 1fr 1fr 1fr; }
+  .seat .atk-row .ctr-name { grid-column: 1 / -1; @apply justify-center text-center text-[0.75rem]; }
+  .seat .atk-row .cbtn { @apply h-9 w-full; }
+  .seat .blk-asked { @apply text-[0.75rem] leading-tight; }
+  .seat .sheet-sub { @apply mt-0; }
+  .seat :is(.blk-acts, .atk-actions, .confirm-acts) { @apply gap-1; }
+  .seat :is(.blk-acts, .atk-actions, .confirm-acts) > button { @apply px-1 py-0 font-sans text-[0.78rem] leading-[1.1] tracking-normal; border-radius: var(--radius-rune); }
+}
+/* the panel of a phone with two seats */
+@container seat (min-width: 301px) and (min-height: 331px) and (max-height: 480px) {
+  .seat .blk-card .atk-title { @apply hidden; }
+  .seat .blk-card :is(.blk-text, .blk-asked) { @apply text-[0.9rem] leading-tight; }
+  .seat .blk-card .ctr-name { @apply text-[0.8rem]; }
+  .seat .blk-acts > button { @apply px-2 text-[0.8rem] tracking-normal; }
+}
+/* not much height: the numbers side by side, all buttons of the block dialog in one row */
+@container seat (max-height: 240px) {
+  .seat :is(.blk-card, .atk-sheet) { @apply grid gap-1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .seat .blk-card { --pad: 0.25rem; }
+  .seat :is(.blk-card .blk-text, .blk-asked) { order: -1; @apply text-[0.75rem]; }
+  .seat .atk-row { align-content: end; }
+  .seat .atk-row .ctr-name { @apply text-[0.7rem] leading-none; }
+  .seat :is(.blk-card, .atk-sheet) > :not(.atk-row) { grid-column: 1 / -1; }
+  .seat :is(.blk-card, .atk-sheet) > .atk-row:not(.atk-row + .atk-row):not(:has(+ .atk-row)) { grid-column: 1 / -1; }
+  .seat .atk-sheet .atk-title + .sheet-sub { @apply hidden; }
+  .seat .atk-chips:not(:has(> :nth-child(4))) { @apply flex-nowrap; }
+  .seat .atk-chip { @apply flex-auto justify-center; }
+  .seat .atk-chips:not(:has(> :nth-child(4))) > .atk-chip { @apply flex-1; }
+  .seat .confirm-order { columns: 2; }
+}
+@container seat (max-height: 240px) and (min-width: 301px) {
+  .seat .blk-acts { @apply flex; }
+  .seat .blk-acts > button { flex: 1 1 0; @apply text-[0.72rem]; }
+  .seat .blk-acts > .blk-confirm { flex-grow: 1.6; }
+}
+.sheet-close { @apply size-11 rounded-pill border border-accent-700 p-0 text-[1.1rem] text-accent-100; background: var(--color-surface-800); }
+
+/* The bar in the middle of the table: the menu of the app, add a player, install, full screen. It lies where panels
+   meet (--at-x, --at-y as part of the table inside the safe areas, as in MEET in table.js). */
+.table-bar {
+  @apply fixed z-30 flex -translate-x-1/2 -translate-y-1/2 gap-2;
+  --at-x: 0.5; --at-y: 0.5;
+  --sl: var(--inset-left); --sr: var(--inset-right); --st: var(--inset-top); --sb: 0px;
+  left: calc(var(--sl) + (100% - var(--sl) - var(--sr)) * var(--at-x)); top: calc(var(--st) + (100% - var(--st) - var(--sb)) * var(--at-y));
+}
+.table-bar.only-menu > .bar-btn { @apply hidden; }
+/* 5 and 6 seats: the middle of the screen is inside a panel */
+.table-bar:is([data-n="5"], [data-n="6"]) { --at-y: 0.33333; }
+@media (orientation: landscape) {
+  .table-bar:is([data-n="5"], [data-n="6"]) { --at-x: 0.66667; --at-y: 0.5; }
+}
+.bar-btn { @apply p-0 text-[1.1rem] leading-none; width: var(--tap); }
+.bar-btn.bar-start { @apply flex items-center justify-center gap-1 px-3 font-heading text-[1rem] font-bold whitespace-nowrap; width: auto; }
+/* Every button of the bar: one height, one background, own border and shadow, a gap between them. */
+.table-bar > :is(.bar-btn, .app-menu, .bar-dice) {
+  @apply relative inline-flex shrink-0 items-center justify-center rounded-pill border border-accent-600 text-accent-100 select-none;
+  min-width: var(--tap); height: var(--tap);
+  background: --alpha(var(--color-surface-900) / 92%); box-shadow: 0 4px 14px rgb(0 0 0 / 0.7);
+}
+.table-bar > :is(.bar-btn, .app-menu, .bar-dice)::before { display: none; }
+.table-bar > :is(.bar-btn, .app-menu, .bar-dice):active { background: var(--color-surface-600); }
+.cmd-max { @apply whitespace-nowrap text-ink-300; }
+.cmd-max.lethal { @apply text-harm-300; }
+
+/* −5 −1 value +1 +5: five things in a row, so the label goes above them (last: it wins over the rows of the table view) */
+.atk-row.atk-steps, .seat .seat-sheet .atk-row.atk-steps { grid-template-columns: 1fr 1fr 2.4rem 1fr 1fr; }
+.atk-steps > .ctr-name, .seat .seat-sheet .atk-steps > .ctr-name { grid-column: 1 / -1; }

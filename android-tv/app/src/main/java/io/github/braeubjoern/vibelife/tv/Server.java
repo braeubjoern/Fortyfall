@@ -1,9 +1,9 @@
 package io.github.braeubjoern.vibelife.tv;
 
-/** A VibeLife server: its base address (http://host:port), name and version as it reported them. */
+/** A Fortyfall server: its base address (http://host:port), name and version as it reported them. */
 final class Server {
     final String url;
-    final String name; // local name such as "vibelife.local", or null
+    final String name; // local name such as "fortyfall.local", or null
     final String version; // e.g. "0.2.7", or null for servers that don't say
 
     Server(String url, String name, String version) {

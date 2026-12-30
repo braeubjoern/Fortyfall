@@ -1,4 +1,4 @@
-// About page: VibeLife's license and the components it ships (public/licenses.json, made by
+// About page: Fortyfall's license and the components it ships (public/licenses.json, made by
 // scripts/licenses.mjs). Opened from the console and the phones; "Back" returns there.
 (function () {
   const t = I18N.t;
@@ -8,6 +8,7 @@
     ['css', 'about.groupCss'],
     ['desktop', 'about.groupDesktop'],
     ['android', 'about.groupAndroid'],
+    ['mobile', 'about.groupMobile'],
   ];
 
   // Only same-site pages may be the target of "Back" (no open redirect).
@@ -29,6 +30,8 @@
       const src = document.getElementById('sourceLink');
       src.href = app.source;
       src.textContent = `${t('about.source')}: ${app.source.replace(/^https:\/\//, '')}`;
+      // The privacy text of the page's language, next to the source (docs/privacy.*.md).
+      document.getElementById('privacyLink').href = `${app.source}/blob/main/docs/privacy.${I18N.lang === 'de' ? 'de' : 'en'}.md`;
       const box = document.getElementById('groups');
       for (const [group, title] of GROUPS) {
         const items = data.components.filter((c) => c.group === group);

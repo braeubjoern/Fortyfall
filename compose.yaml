@@ -1,7 +1,7 @@
 # docker compose up -d   → http://<server>:3000/admin
 services:
-  vibelife:
-    image: ghcr.io/braeubjoern/vibelife:latest
+  fortyfall:
+    image: ghcr.io/braeubjoern/fortyfall:latest
     build: .
     restart: unless-stopped
     ports:
@@ -12,8 +12,9 @@ services:
       ADMIN_PIN: ${ADMIN_PIN:?set ADMIN_PIN in .env}
       # Address phones and the TV use, if the one in the QR code is wrong:
       # PUBLIC_URL: "http://192.168.1.20:3000"
-      # Local name http://vibelife.local:3000 needs host networking (Linux): replace ports: with
-      # network_mode: host and set MDNS_NAME: vibelife (see docs/container.md).
+      # Local name http://fortyfall.local:3000 needs host networking (Linux): replace ports: with
+      # network_mode: host and set MDNS_NAME: fortyfall (see docs/container.md).
+    # keeps the old name: the volume holds the saved games of existing installs
     volumes:
       - vibelife-data:/data
     # Runs without root and needs no extra rights.

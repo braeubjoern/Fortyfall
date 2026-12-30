@@ -1,0 +1,114 @@
+/*
+ * The pictures of a roll: the coin (VL.coinHtml) and the dice (VL.dieHtml). 1em is their size.
+ * toss: thrown once on the dashboard, as long as VL.ROLL_SPIN_MS. mini: text size, on the phones and in
+ * the table view, where they turn (spin) until the result is shown. The colours are those of the theme.
+ *
+ * The coin: two faces and a few discs between them as its edge.
+ */
+@layer components {
+  /* The picture of a roll (public/roll-view.js) above the result; the lines keep their place, so that it lands where it started. */
+  .roll-ov { @apply pointer-events-none fixed inset-0 z-49 flex items-center justify-center text-center; background: radial-gradient(ellipse at center, --alpha(var(--color-surface-900) / 92%), --alpha(var(--color-surface-950) / 97%)); }
+  .roll-ov.light { background: radial-gradient(ellipse at center, --alpha(var(--color-surface-950) / 72%), --alpha(var(--color-surface-950) / 45%)); }
+  #rollPic { font-size: clamp(8rem, 36vmin, 28rem); line-height: 1; }
+  .roll-result { @apply mt-[4vh] min-h-[1em] font-heading font-bold text-ink-50 tabular-nums text-[clamp(3rem,9vw,9rem)] leading-none; }
+  .roll-ov.done .roll-result { animation: roll-pop 0.8s ease-out; @apply gilded; filter: drop-shadow(0 0 60px --alpha(var(--color-accent-300) / 70%)); }
+  .roll-by { @apply mt-[3vh] min-h-[1.5em] font-heading font-bold uppercase tracking-[0.2em] text-ink-300 text-[clamp(1.3rem,3.5vw,3.2rem)]; }
+  .roll-ov.done .roll-by { @apply gilded; }
+  .coin { position: relative; display: inline-block; width: 1em; height: 1em; perspective: 5em; }
+  .coin-body { position: absolute; inset: 0; transform-style: preserve-3d; }
+  .coin-face, .coin-body > i { position: absolute; inset: 0; border-radius: 50%; }
+  .coin-face {
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    background: radial-gradient(circle at 32% 25%, var(--color-accent-100), var(--color-accent-400) 45%, var(--color-accent-600) 100%);
+    box-shadow: inset 0 0 0 0.035em var(--color-accent-500), inset 0 0 0.1em 0.03em --alpha(var(--color-accent-800) / 60%);
+  }
+  .coin-heads { transform: translateZ(0.036em); }
+  .coin-tails { transform: rotateX(180deg) translateZ(0.036em); }
+  .coin-face svg { display: block; width: 100%; height: 100%; }
+  .coin-rim { fill: none; stroke: var(--color-accent-700); stroke-width: 2; stroke-dasharray: 0.1 4.5; stroke-linecap: round; }
+  .coin-art { fill: var(--color-accent-700); }
+  .coin-cut { fill: var(--color-accent-300); stroke: var(--color-accent-300); stroke-width: 2; stroke-linecap: round; }
+  .coin-body > i { background: var(--color-accent-600); }
+  .coin-body > i:nth-of-type(1) { transform: translateZ(0.024em); }
+  .coin-body > i:nth-of-type(2) { transform: translateZ(0.012em); }
+  .coin-body > i:nth-of-type(4) { transform: translateZ(-0.012em); }
+  .coin-body > i:nth-of-type(5) { transform: translateZ(-0.024em); }
+  .coin-is-tails .coin-body { transform: rotateX(180deg); }
+
+  /* The shadow stays on the ground. */
+  .coin:not(.mini)::before { content: ""; position: absolute; left: 10%; right: 10%; bottom: -0.1em; height: 0.12em; border-radius: 50%; background: radial-gradient(closest-side, --alpha(var(--color-accent-300) / 35%), transparent); }
+  .coin.toss::before { animation: coin-shadow 1.5s both; }
+  .coin.toss .coin-body { animation: coin-heads 1.5s both; }
+  .coin.toss.coin-is-tails .coin-body { animation-name: coin-tails; }
+
+  .coin.mini .coin-body > i, .coin.mini .coin-rim { display: none; }
+  .coin.mini.spin .coin-body { animation: coin-spin 0.5s linear infinite; }
+
+  /* The dice (VL.dieHtml): every face sits in the middle and is moved to its place by its own transform. */
+  .die { position: relative; display: inline-block; width: 1em; height: 1em; perspective: 4em; }
+  .die-move, .die-body { position: absolute; inset: 0; transform-style: preserve-3d; }
+  .die-face {
+    position: absolute; box-sizing: border-box; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    --dark: linear-gradient(--alpha(var(--color-surface-950) / var(--shade)), --alpha(var(--color-surface-950) / var(--shade)));
+  }
+  .die-d6 .die-body { translate: 0 0 -0.1em; }
+  .die-d6 .die-face { inset: 0.14em; border-radius: 0.07em; background: var(--dark), var(--color-ink-50); box-shadow: inset 0 0 0.06em --alpha(var(--color-surface-950) / 45%); }
+  .die-d6 b { position: absolute; width: 0.13em; height: 0.13em; margin: -0.065em; border-radius: 50%; background: var(--color-surface-900); left: 50%; top: 50%; }
+  .die-d6 :is(.die-n2, .die-n3, .die-n4, .die-n5, .die-n6) b:nth-child(1) { left: 26%; top: 26%; }
+  .die-d6 :is(.die-n2, .die-n3, .die-n4, .die-n5, .die-n6) b:nth-child(2) { left: 74%; top: 74%; }
+  .die-d6 :is(.die-n4, .die-n5, .die-n6) b:nth-child(3) { left: 74%; top: 26%; }
+  .die-d6 :is(.die-n4, .die-n5, .die-n6) b:nth-child(4) { left: 26%; top: 74%; }
+  .die-d6 .die-n6 b:nth-child(5) { left: 26%; }
+  .die-d6 .die-n6 b:nth-child(6) { left: 74%; }
+  .die-d6 .die-n1 b { width: 0.18em; height: 0.18em; margin: -0.09em; background: var(--color-harm-500); }
+  /* a little from the side, so that it is seen as a cube */
+  .die-d6:not(.mini) .die-move { transform: rotateX(-20deg) rotateY(24deg); }
+
+  .die-d20 .die-face { inset: calc(50% - 0.3035em); display: grid; place-items: center; clip-path: polygon(50% 0, 93.3% 75%, 6.7% 75%); background: var(--dark), var(--color-accent-300); }
+  .die-d20 .die-face::before { content: ""; position: absolute; inset: 0; clip-path: polygon(50% 5%, 89% 72.5%, 11% 72.5%); background: var(--dark), var(--color-magic-500); }
+  .die-d20 b { position: relative; font: 700 0.19em/1 var(--font-heading); color: var(--color-accent-50); }
+  .die-d20 .die-under { text-decoration: underline; text-decoration-thickness: 0.08em; text-underline-offset: 0.1em; }
+  .die-hex { fill: var(--color-magic-500); stroke: var(--color-accent-300); stroke-width: 6; stroke-linejoin: round; }
+  .die-lines { fill: none; stroke: var(--color-accent-300); stroke-width: 4; stroke-linejoin: round; }
+
+  .die:not(.mini)::before { content: ""; position: absolute; left: 5%; right: 5%; bottom: -0.1em; height: 0.12em; border-radius: 50%; background: radial-gradient(closest-side, --alpha(var(--color-accent-300) / 35%), transparent); }
+  .die.toss .die-move { animation: die-throw 1.5s both; }
+  .die.toss::before { animation: die-shadow 1.5s both; }
+
+  :is(.coin, .die).mini { font-size: 1.45em; vertical-align: middle; margin-block: -0.2em; margin-right: 0.2em; }
+  .die-d6.mini.spin .die-move { animation: die-spin 0.7s linear infinite; }
+  .die-d20.mini.spin .die-move { animation: die-turn 0.7s linear infinite; }
+}
+/* The die comes in from the left, bounces three times and turns less and less. */
+@keyframes die-throw {
+  0% { transform: translate(-1.9em, -0.36em) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -1300deg); animation-timing-function: ease-in; }
+  28% { transform: translate(-1.05em, 0) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -860deg); animation-timing-function: ease-out; }
+  44% { transform: translate(-0.62em, -0.24em) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -560deg); animation-timing-function: ease-in; }
+  60% { transform: translate(-0.28em, 0) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -290deg); animation-timing-function: ease-out; }
+  72% { transform: translate(-0.12em, -0.09em) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -130deg); animation-timing-function: ease-in; }
+  84% { transform: translate(-0.03em, 0) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -36deg); animation-timing-function: ease-out; }
+}
+@keyframes die-shadow { 0% { transform: translateX(-1.9em); opacity: 0.2; } 28% { transform: translateX(-1.05em); opacity: 1; } 44% { transform: translateX(-0.62em) scaleX(0.6); opacity: 0.4; } 60% { transform: translateX(-0.28em); opacity: 1; } }
+@keyframes die-spin { to { transform: rotate3d(1, 0.7, 0.4, 360deg); } }
+@keyframes die-turn { to { transform: rotate(360deg); } }
+/* Up fast, slower at the top, down again, two small bounces. The turning is even until it lands. */
+@keyframes coin-heads {
+  0% { transform: translateY(0) rotateX(0deg); animation-timing-function: cubic-bezier(0.2, 0.7, 0.5, 1); }
+  42% { transform: translateY(-0.36em) rotateX(900deg); animation-timing-function: cubic-bezier(0.5, 0, 0.85, 0.4); }
+  80% { transform: translateY(0) rotateX(1800deg); animation-timing-function: ease-out; }
+  88% { transform: translateY(-0.09em) rotateX(1814deg); animation-timing-function: ease-in; }
+  95% { transform: translateY(0) rotateX(1796deg); }
+  100% { transform: translateY(0) rotateX(1800deg); }
+}
+@keyframes coin-tails {
+  0% { transform: translateY(0) rotateX(0deg); animation-timing-function: cubic-bezier(0.2, 0.7, 0.5, 1); }
+  42% { transform: translateY(-0.36em) rotateX(990deg); animation-timing-function: cubic-bezier(0.5, 0, 0.85, 0.4); }
+  80% { transform: translateY(0) rotateX(1980deg); animation-timing-function: ease-out; }
+  88% { transform: translateY(-0.09em) rotateX(1994deg); animation-timing-function: ease-in; }
+  95% { transform: translateY(0) rotateX(1976deg); }
+  100% { transform: translateY(0) rotateX(1980deg); }
+}
+@keyframes coin-shadow { 0%, 80%, 100% { transform: none; opacity: 1; } 42% { transform: scaleX(0.45); opacity: 0.3; } }
+@keyframes coin-spin { to { transform: rotateX(360deg); } }
+@media (prefers-reduced-motion: reduce) { :is(.coin, .die) *, :is(.coin, .die)::before { animation: none !important; } }
+@keyframes roll-pop { 0% { transform: scale(0.7); } 60% { transform: scale(1.1); } 100% { transform: scale(1); } }

@@ -1,4 +1,4 @@
-// Copies the VibeLife server (server.js, server/, public/, gamemodes/ and only the dependency files it really
+// Copies the Fortyfall server (server.js, server/, public/, gamemodes/ and only the dependency files it really
 // uses) into <out>. Used by the desktop build (desktop/scripts/stage.mjs) and the Android TV app.
 //   node scripts/stage-server.mjs <out dir>
 import { cpSync, mkdirSync, rmSync } from 'node:fs';

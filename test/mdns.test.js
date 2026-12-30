@@ -57,6 +57,19 @@ test('MDNS_NAME=0 or an invalid name: no local name', async () => {
   }
 });
 
+test('a container with MDNS_NAME=0: the console cannot turn the name on', async () => {
+  const srv = await startServer({ env: { VIBELIFE_CONTAINER: '1' } });
+  try {
+    const gm = await admin(srv);
+    assert.equal(gm.last.localLocked, true);
+    assert.equal((await call(gm, 'admin:settings', { mdnsName: 'fortyfall' })).error, 'err.mdnsLocked');
+    assert.deepEqual(await call(gm, 'admin:settings', { mdnsName: '' }), { ok: true });
+    assert.equal(gm.last.localName, '');
+  } finally {
+    await srv.stop();
+  }
+});
+
 test('the console sets the name, turns it off and keeps it across a restart', async () => {
   const name = 'vltest-' + crypto.randomBytes(3).toString('hex');
   let srv = await startServer(); // MDNS_NAME=0: off
@@ -86,7 +99,20 @@ test('the console sets the name, turns it off and keeps it across a restart', as
   }
 });
 
-// Another device in the network that answers for name with its own address (like a VibeLife server
+// Some routers keep local names for a while and repeat them for a device that just restarted.
+test('who uses a name: other devices and servers on this computer, not a router that repeats our own address', () => {
+  const { usedBy } = require('../server/mdns');
+  const own = new Set(['192.168.1.5', '127.0.0.1']);
+  const answer = (data, ttl = 120, name = 'x.local') => ({ answers: [{ name, type: 'A', ttl, data }] });
+  assert.equal(usedBy(answer('192.168.1.9'), '192.168.1.9', 'x.local', own), '192.168.1.9', 'another device');
+  assert.equal(usedBy(answer('192.168.1.9'), '192.168.1.1', 'x.local', own), '192.168.1.9', 'another device, repeated by the router');
+  assert.equal(usedBy(answer('192.168.1.5'), '192.168.1.5', 'x.local', own), '192.168.1.5', 'a second server on this computer');
+  assert.equal(usedBy(answer('192.168.1.5'), '192.168.1.1', 'x.local', own), null, 'our own address, repeated by the router');
+  assert.equal(usedBy(answer('192.168.1.9', 0), '192.168.1.9', 'x.local', own), null, 'a goodbye gives the name free');
+  assert.equal(usedBy(answer('192.168.1.9', 120, 'y.local'), '192.168.1.9', 'x.local', own), null, 'another name');
+});
+
+// Another device in the network that answers for name with its own address (like a Fortyfall server
 // in Docker). skip: how many queries it leaves unanswered first (lost packets).
 function otherDevice(name, { skip = 0 } = {}) {
   const mdns = require('multicast-dns')({ reuseAddr: true });
@@ -145,7 +171,7 @@ test('the server announces the service _vibelife._tcp with port, version and its
   const b = browse();
   try {
     await waitFor(() => srv.log().includes(`${name}.local`), 5000);
-    const instance = `VibeLife (${name})._vibelife._tcp.local`;
+    const instance = `Fortyfall (${name})._vibelife._tcp.local`;
     await waitFor(() => b.records.some((r) => r.type === 'SRV' && r.name === instance), 5000);
     const srvRec = b.records.find((r) => r.type === 'SRV' && r.name === instance);
     assert.equal(srvRec.data.port, srv.port);
@@ -156,6 +182,7 @@ test('the server announces the service _vibelife._tcp with port, version and its
     assert.ok(b.records.some((r) => r.type === 'A' && r.name === `${name}.local`));
 
     const health = await (await fetch(srv.url + '/healthz')).json();
+    // keeps the old name: the app field of /healthz (server/http.js)
     assert.deepEqual(health, { ok: true, app: 'vibelife', version: require('../package.json').version, name: `${name}.local` });
   } finally {
     b.stop();

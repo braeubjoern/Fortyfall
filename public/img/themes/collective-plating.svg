@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+  <!-- Theme "collective": hull plating with conduits behind the whole UI, repeats in both directions. -->
+  <g fill="#121817" opacity=".6">
+    <path d="M6 6h88v52H6zM102 6h52v112h-52zM162 6h152v28H162zM6 66h40v96H6zM54 66h40v52H54zM162 42h68v76h-68zM238 42h76v44h-76z"/>
+    <path d="M238 94h76v68h-76zM54 126h100v36H54zM162 126h68v84h-68zM6 170h72v60H6zM86 170h68v40H86zM238 170h36v96h-36zM282 170h32v44h-32z"/>
+    <path d="M6 238h72v76H6zM86 218h144v48H86zM86 274h52v40H86zM146 274h84v40h-84zM238 274h76v40h-76zM282 222h32v44h-32z"/>
+  </g>
+  <g fill="none" stroke="#48644f" stroke-width="1" opacity=".28">
+    <path d="M0 62H50V122H98V214H158V270H234V320M234 0V38H320M0 270H82V320M82 0V62M278 90V218H320M0 218H50V166"/>
+    <path d="M110 18h36M110 24h36M110 30h36M170 54h52M170 60h52M246 106h60M246 112h60M246 118h60M94 230h128M94 236h128M14 182h56M14 188h56"/>
+  </g>
+  <g fill="#46f02a" opacity=".22">
+    <path d="M48 120h4v4h-4zM96 212h4v4h-4zM232 36h4v4h-4zM276 216h4v4h-4zM156 268h4v4h-4zM80 60h4v4h-4z"/>
+  </g>
+</svg>

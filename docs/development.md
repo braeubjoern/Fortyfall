@@ -6,48 +6,83 @@ server holds the game state in memory, sends it to all clients after every chang
 ```
 server.js             starts the server (also loaded by the desktop app); the parts are in server/
 server/
-  config.js           environment variables, limits, colours
-  gamemodes.js        reads gamemodes/
-  state.js            game state: fresh state, load/save, player helpers
-  game.js             game rules: turns, life, commander damage, poison, tax, counters, markers, dice, direct attacks
-  recent.js           the last score changes (dashboard badges) and undo
-  recap.js            course of the game for the recap after it (life totals, who went out how, biggest hit)
+  core/               the game, without Node.js (see below)
+    random.js         ids, claim codes and dice from Web Crypto
+    limits.js         fixed limits: players, teams, names, colours, table shapes
+    host.js           server version and game modes, set by the host before the core is used
+    gamemodes.js      checks the mode files (the host reads gamemodes/)
+    state.js          game state: fresh session, players, seats, restore of a saved state
+    game.js           game rules: turns, life, commander damage, poison, tax, counters, markers, dice, attacks
+    recent.js         the last score changes (dashboard badges) and undo
+    recap.js          course of the game for the recap after it (life totals, who went out how, biggest hit)
+    clients.js        connected players, one-time codes for "New device"
+    view.js           gameView(): the state the pages see, and settle() before each send
+    connect.js        connect(): registers the events of one connection on the host's io and socket
+    events/player.js  phone and dashboard events (player:*, display:hello)
+    events/admin.js   console events (admin:*), except the PIN, log and host settings
+    events/table.js   seats and turns (admin:seat, admin:seatPos, admin:table, admin:turn)
+  config.js           settings from the environment (see setup.md)
+  gamemodes.js        reads gamemodes/ and hands the files to core/gamemodes.js
+  state.js            saves and loads the state file; store.state itself is in core/state.js
   broadcast.js        publicState() and broadcast() to all clients
-  clients.js          connected players, one-time codes for "New device"
+  log.js              action log
   pin.js              admin PIN and login attempts
   network.js          allowed host names, LAN address, links for QR codes
   mdns.js             local name <name>.local and DNS-SD
-  log.js              action log
+  update.js           asks GitHub for a newer release (hint in the console)
   http.js             pages, /api/join-info, /healthz
   sockets/index.js    Socket.IO setup: logging, rate limit, admin check, player removal
-  sockets/player.js   phone and dashboard events (player:*, display:hello)
-  sockets/admin.js    console events (admin:*)
-  sockets/table.js    seats and turns (admin:seat, admin:seatPos, admin:table, admin:turn)
+  sockets/admin.js    console events that belong to the server (PIN, log, QR code, host settings)
+  sockets/quick.js    Quickplay from the join page (the game itself: core/quick.js, also for the phone app)
+  sockets/tv.js       Play again on the TV that runs the server itself (Android TV app)
 gamemodes/            game modes (formats), one JSON file each, read at start; see gamemodes/README.md
 public/index.html     dashboard (/dash), console (/admin), dashboard with a link to the console (/)
   display.js          dashboard: lobby, tiles, change badges, draw and roll overlays
-  console.js          game master console (players, table, settings, "New device")
+  console.js          game master console: login, status line, open attacks, tabs and what all tabs share
+  console-game.js     tab Game: start, turn, dice, start over, addresses to join
+  console-players.js  tab Players: rows, avatar dialog, "New device"
+  console-seats.js    tab Seats: table editor, order of the turns
+  console-settings.js tabs Ruleset and System
+  morph.js            VLMorph and VLSet: update a page and keep the focus and typed text (see below)
   fx.js               life effects (blood, sparks)
-  recap.js            recap under the winner (chart and facts)
+  roll-view.js        the big dice and coin picture of a roll
+  draw-view.js        the draw of the starting player, on the dashboard, the phones and the table
+  recap.js            winner and recap (chart and facts), on the dashboard and in end.js
+  end.js              dialog at the end of a game on the phones and the table
 public/play.html      phones (/play)
   play.js             join, waiting and game screen of one player
   table.js, shared.js several players on one phone (table view)
+  seat.js             one player for both: login, attack, block, undo, conceding, without drawing
   pwa.js              install as app
 public/i18n.js        texts EN/DE        ┐
-public/common.js      shared helpers     ├ used by browser and server
-public/avatars.js     300 avatars        ┘ (animals with a thing or a fantasy class, names, battered pictures)
-public/dialog.js      in-page confirm dialog
-public/keepawake.js   keep the screen on (Wake Lock, silent-video fallback)
+public/rules.js       rules of the game  ├ used by browser and server
+public/common.js      helpers of the pages, with the rules in `VL`
+public/avatars.js     400 avatars        ┘ (100 per look, a creature with a thing: ids, names, the painted style)
+public/avatar-styles.js  the other three styles, browser only
+public/avatars/<set>.js  the shapes of the 100 avatars of a look, loaded only when a page shows one of them
+public/themes.js      the looks and their player colours
+public/dialog.js      questions of the pages (vlConfirm), as a <dialog>
+public/keepawake.js   keep the screen on (Wake Lock, silent-video fallback; in the phone app the system does it)
 public/sw.js, manifest.webmanifest  web app manifest and service worker for "Install as app"
 public/about.html     about page (/about), logic in about.js; licenses.json/.txt are generated
 public/css/           built CSS (do not edit), sources in styles/
 desktop/              desktop app, see desktop.md
+mobile/               phone app for Android and iOS (Capacitor), see below
 android-tv/           Android TV app (Java, Gradle; server on the TV with Node.js built for Android), see android-tv.md
 Dockerfile, compose.yaml  container image, see container.md
 test/                 automated tests (below)
-scripts/              stage-server.mjs, runtime-files.mjs, prune-deps.mjs, licenses.mjs (below)
-licenses/             license texts of the desktop and Android runtimes
+scripts/              stage-server.mjs, runtime-files.mjs, prune-deps.mjs, licenses.mjs, mobile-licenses.mjs (below),
+                      icons.mjs (draws the logo and writes every app icon: node scripts/icons.mjs),
+                      icons-css.mjs (writes styles/icons.css from styles/icons/),
+                      look-css.mjs (lets a tile have another look than the page)
+licenses/             license texts of the desktop and Android runtimes and the phone app's libraries
 ```
+
+The game core in `server/core/` runs the rules and the events without Node.js. It may use only the
+other files in `server/core/` and the shared files `public/rules.js`, `public/i18n.js`,
+`public/avatars.js` and `public/themes.js`. Random numbers come from Web Crypto, so the phone app runs the same core in
+its web view. `test/core.test.js` loads the core in a plain VM context without Node.js globals, fails on any other
+`require`, and plays a whole game through the events.
 
 ## Data flow
 
@@ -60,7 +95,7 @@ flowchart TB
     A["🎲 Console<br/>/admin"]
   end
 
-  S[("VibeLife server<br/>game state in memory")]
+  S[("Fortyfall server<br/>game state in memory")]
 
   subgraph disk["Data folder"]
     direction LR
@@ -83,36 +118,39 @@ flowchart TB
 
 Every device talks to the server over Socket.IO. Phones, dashboard and console send events, and after
 each change the server sends the whole public state back to everyone. That state never contains player
-tokens or the PIN. Each phone only gets its own token, when it joins or moves to another phone. The
-game state lives in memory and is written to `state.json` shortly after each change, so a restart can
-pick it up again.
+tokens or the PIN. Each phone only gets its own token, when it joins or moves to another phone.
 
-Inside the server an event takes this path: a handler in `server/sockets/` checks the sender and the
-values, `game.js` changes `store.state` (and `recent.js` records score changes), then `broadcast()`
-sends `publicState()` to all clients and schedules the save.
+An event takes this path: a handler in `server/core/events/` checks the sender and the values,
+`server/core/game.js` changes `store.state` (and `recent.js` records score changes), then `broadcast()`
+sends `publicState()` to all clients and schedules the save. Each state has a higher `seq`, so the table,
+with one connection per seat, draws it once. The state is kept in memory and written to
+`state.json` shortly after each change, so a restart can pick it up again.
 
 ## State and events
 
-`server/state.js` holds the game state in `store.state`. A new session replaces the whole object,
+`server/core/state.js` holds the game state in `store.state`. A new session replaces the whole object,
 so other modules always read it through `store`. The main fields:
 
 | Field | Contents |
 |-------|----------|
 | `phase` | `'lobby'` or `'running'` |
-| `settings` | `format`, `startingLife`, `sharedLife`, `cmdAffectsLife`, `autoStart`, `animations`, `turnTimer` (`null` = off, `0` = no limit, else seconds), `language`, `directAttack`, `mdnsName`, `publicUrl` (own address for QR codes, missing = default) |
-| `players` | `id`, `token`, `name`, `color`, `avatar`, `team`, `partner` (two commanders), `life`, `cmd`, `poison`, `tax`, `counters`, `conceded` |
+| `settings` | `format`, `startingLife`, `sharedLife`, `cmdAffectsLife`, `autoStart`, `animations`, `turnTimer` (`null` = off, `0` = no limit, else seconds), `combatPause`, `cmdLethal`, `parts`, `opts` (see `VL.OPTIONS`), `language`, `theme`, `playerThemes` (players may choose their own look), `quickplay`, `mdnsName`, `publicUrl` (own address for QR codes, missing = default) |
+| `players` | `id`, `token`, `device` (random id of the device, only on the server), `name`, `color`, `avatar`, `theme` (own look, `null` = the one of the game), `team`, `partner` (two commanders), `life`, `cmd`, `poison`, `tax`, `counters`, `energy`, `experience`, `conceded`, `out` (confirmed, `confirmOut` option) |
 | `startPlayerId`, `round` | starting player; `round` counts the starts, so displays play the draw animation once |
 | `table` | `shape` and one seat per player (`x`, `y` from 0 to 1, `pid`) |
 | `turn` | `status` (`off`, `seating`, `confirm`, `running`), `order`, `confirmed`, `active`, `startedAt`, `combatAt`, `number`, `issue` |
 | `markers` | `monarch`, `initiative`: player id or `null` |
+| `shared` | `dayNight` (`null`, `day`, `night`) and `storm`, one value for the whole table |
+| `clock` | time limit of the game: `endsAt`, `extra` (`null`, extra turn 1 to 5, 6 = over), see `VL.clockState()` |
+| `match` | `wins`: games won per side (`VL.sideKeyOf()`), the running game is added by `VL.matchWins()` |
 | `recent` | the last score changes, newest last: at least the last 20 and all of the past 10 s, up to 400 (see below) |
-| `attacks` | open direct attacks `{ id, from, to, dmg, cmd, slot, at, cancel }`, oldest first (see below) |
+| `attacks` | open attacks (Attack button) `{ id, from, to, dmg, cmd, slot, at, cancel }`, oldest first (see below) |
 | `roll` | the latest roll `{ id, kind, result, by, at }` or `null` |
 | `history` | course of the running game for the recap, `null` in the lobby; the pages only get the summary `recap` (see below) |
 
 Players:
 
-- New players come from `newPlayer()` in `server/state.js`. Each has a secret token in the phone's
+- New players come from `newPlayer()` in `server/core/state.js`. Each has a secret token in the phone's
   `localStorage`. `player:hello` logs in again with it.
 - `cmd` maps an opponent's id to the damage received from their commanders, `[first, second]`. The
   second only counts while that opponent plays two commanders (`partner`). `VL.cmdValue(p, id, slot)`
@@ -128,13 +166,15 @@ Sending and saving:
   restore prompt and `pinSetup`.
 - Saving is debounced (300 ms). `flushSave()` writes immediately (on `SIGTERM`/`SIGINT` and when
   the desktop app quits).
-- A saved session is offered for restore only if the same version wrote it. After an update a new
-  session starts and only the settings carry over, completed with defaults for settings the older
-  version did not have. So a new state field needs no upgrade code.
+- A saved session is offered for restore only if its `schema` is the one of `server/core/state.js`. Otherwise a new
+  session starts and only the settings carry over, completed with defaults for missing ones. **When you change a field
+  of the game or of a player, raise `SCHEMA`.** `test/core.test.js` reminds you. Settings need no new number.
+- Pages, scripts and styles are sent with `Cache-Control: no-cache`, so every load checks for a newer file.
+  A page that connects to another version or build fetches its files again and reloads once.
 
 ### Changes and undo
 
-`server/recent.js` records every change of life, commander damage, poison, tax and own counters that a
+`server/core/recent.js` records every change of life, commander damage, poison, tax and own counters that a
 player or the console (`by: 'gm'`) made.
 
 - Taps of the same kind on the same target within 3 s merge into one entry. The dashboard shows an
@@ -148,9 +188,9 @@ player or the console (`by: 'gm'`) made.
 `VL.opponentsOf()`. Its entries share a `group` and carry `drain: true`, so the player who did it can
 undo the opponents' entries too (`VL.canUndo()`).
 
-### Direct attacks
+### Attack button
 
-On with `settings.directAttack`.
+On with `settings.parts.attack`. The code still uses the old name, direct attack.
 
 1. `player:attack` adds an entry to `attacks` (`game.attack()`): `dmg` 1–99, `cmd` 0..`dmg` of it
    commander damage, `slot` 2 only with a partner. There is one open attack per `from`→`to`. It is
@@ -168,7 +208,7 @@ won, team change, mode off). A new game, back to lobby and reset clear them.
 
 ### Recap
 
-`server/recap.js` keeps `history`:
+`server/core/recap.js` keeps `history`:
 
 - `points`: life totals, changes within 3 s are one point
 - `changes`: what cost life, undone ones are removed
@@ -180,28 +220,34 @@ restart the time the server was off does not count.
 
 ### Dice
 
-`roll.by` is a player id or `'gm'`. Each roll gets a higher `id`, so a page animates it only once.
+`roll.by` is a player id, `'gm'`, or `'table'` for the dice of a shared device (`player:roll` with `table: true`). Each roll gets a higher `id`, so a page animates it only once.
 A player can roll once every 2 s.
 
 ### Events
 
 Every client event answers `{ ok: true, … }` or `{ error: 'err.code', params }`.
 
-Events, as handled in `server/sockets/`:
+Events, as handled in `server/core/events/` (the console's PIN, log and settings events in `server/sockets/admin.js`, `player:quick` in `server/sockets/quick.js`):
 
 | Sender | Events |
 |--------|--------|
-| Phone | `player:hello`, `player:claim`, `player:join`, `player:update`, `player:leave`, `player:partner`; in the game: `player:life` (±1, ±5), `player:cmd` (±1, `slot` 2 = second commander), `player:poison` (±1), `player:tax` (±2, `slot`), `player:counter` (±1), `player:undo`, `player:drain` (`n`, `gain`), `player:concede` (`on`), `player:attack` (`to`, `dmg`, `cmd`, `slot`), `player:attackWithdraw` (`id`), `player:attackCancel` (`id`), `player:attackKeep` (`id`), `player:block` (`id`, `block`, `blockCmd`), `player:marker` (`kind`, `on`), `player:roll` (`d6`, `d20`, `coin`; also in the lobby); own counters (also in the lobby): `player:counterAdd`, `player:counterRemove`; turns: `player:confirmOrder`, `player:combat`, `player:endTurn` |
+| Phone | `player:hello`, `player:claim`, `player:join` (each also with `device`), `player:quick` (`format`, `count`), `player:startTable` (`format`, or `current` for the rules as they are set; `tokens` of everybody who joined), `player:again` (after a win: the next game, with `quit` back to an empty lobby; `tokens`, not needed on the phone that hosts), `player:update`, `player:leave`, `player:partner`; in the game: `player:life` (±1, ±5), `player:cmd` (±1, `slot` 2 = second commander), `player:poison` (±1), `player:tax` (± its step, `slot`), `player:energy` and `player:experience` (±1), `player:counter` (±1), `player:out` (`on`), `player:shared` (`kind`, `value`), `player:undo`, `player:drain` (`n`, `gain`), `player:concede` (`on`), `player:attack` (`to`, `dmg`, `cmd`, `slot`), `player:attackWithdraw` (`id`), `player:attackCancel` (`id`), `player:attackKeep` (`id`), `player:block` (`id`, `block`, `blockCmd`), `player:marker` (`kind`, `on`), `player:roll` (`d6`, `d20`, `coin`; also in the lobby); own counters (also in the lobby): `player:counterAdd`, `player:counterRemove`; turns: `player:confirmOrder`, `player:combat`, `player:endTurn` |
 | Dashboard | `display:hello` |
-| Game master | `admin:auth`, `admin:setupPin` (first start, local only); after the login: `admin:changePin`, `admin:log`, `admin:claimCode`, `admin:restore`, `admin:start`, `admin:restart`, `admin:rerollStart`, `admin:toLobby`, `admin:resetAll`, `admin:settings`, `admin:edit`, `admin:team`, `admin:kick`, `admin:life`, `admin:cmd`, `admin:poison`, `admin:tax`, `admin:counter`, `admin:partner`, `admin:concede` (`id`, `on`), `admin:marker` (`id` `null` = nobody), `admin:attackConfirm` (`id`), `admin:attackWithdraw` (`id`), `admin:roll`, `admin:seat`, `admin:seatPos`, `admin:table`, `admin:turn` |
+| Game master | `admin:auth`, `admin:setupPin` (first start, local only); after the login: `admin:changePin`, `admin:log`, `admin:claimCode`, `admin:restore`, `admin:start`, `admin:restart`, `admin:rerollStart`, `admin:toLobby`, `admin:resetAll`, `admin:settings`, `admin:edit`, `admin:team`, `admin:kick`, `admin:life`, `admin:cmd`, `admin:poison`, `admin:tax`, `admin:energy`, `admin:experience`, `admin:counter`, `admin:out` (`id`, `on`), `admin:shared` (`kind`, `value`), `admin:partner`, `admin:concede` (`id`, `on`), `admin:marker` (`id` `null` = nobody), `admin:attackConfirm` (`id`), `admin:attackWithdraw` (`id`), `admin:roll`, `admin:seat`, `admin:seatPos`, `admin:table`, `admin:turn` |
 | Server | `state`, `claimed`, `replaced`, `kicked`, `resession`, `admin:revoked` |
 
 While a saved session waits for the restore decision, the console's game actions are refused with
 `err.restoreFirst`. Only `admin:restore` works, besides login, PIN change, log and `admin:claimCode`.
 
 Routes: `/`, `/dash`, `/admin` → `index.html`; `/play` → `play.html`; `/about` → `about.html`;
-`/api/join-info` (join URL, QR SVG, dashboard URL); `/healthz` (JSON with app, version and local name,
+`/api/join-info` (join URL, dashboard URL and console URL, with QR SVGs); `/healthz` (JSON with app, version and local name,
 used by the Android TV app to recognise a server); `/fonts/…` from `node_modules/@fontsource`; everything else from `public/`.
+
+## Build number
+
+A pull request sets `"build": <number>` in `package.json`. The System tab and About then show the
+version with it, such as `0.5.0pr75`. Without the field nothing is added. `/healthz`, tags and image names keep the plain version.
+About reads `public/licenses.json`, so run `npm run licenses` after setting or changing the field.
 
 ## Security design
 
@@ -221,6 +267,17 @@ used by the Android TV app to recognise a server); `/fonts/…` from `node_modul
 - `state.json` is written to a temporary file and renamed. An unreadable one is kept as `state.json.broken`.
 - All user text is escaped (`VL.esc`) before it goes into HTML; CSP allows scripts only from `'self'`.
 
+## Console
+
+`public/console.js` is the frame of the console. Each tab is a function `VLConsoleTabs.<name>` that gets what all tabs
+share and returns `render(state)`. The comment at the top of `console.js` describes the interface. Only the open tab is
+drawn.
+
+A new state arrives with every tap of every player, so the tabs never replace their content with `innerHTML`.
+`VLMorph(el, html)` in `public/morph.js` changes only what differs. The focus, an open picker, a half typed value and the
+scroll position stay. `VLSet(el, prop, value)` does the same for one property. The rules for the HTML, such as `data-key`
+on rows, are at the top of `morph.js`.
+
 ## Translations
 
 `public/i18n.js` has one flat dictionary per language (`en`, `de`), placeholders `{name}`. Markup uses
@@ -230,25 +287,100 @@ keys fall back to English.
 
 ## CSS
 
-Tailwind CSS v4. `styles/theme.css` (tokens, base components), `styles/display.css`, `styles/play.css`,
-`styles/about.css`.
+Tailwind CSS v4. `styles/theme.css` (tokens, base components), `styles/themes/` (other themes),
+`styles/display.css` (dashboard, with the console from `styles/console/`), `styles/play.css`, `styles/about.css`.
 
 ```bash
 npm run build:css   # writes public/css/*.css, commit the result
 ```
 
+### Icons
+
+The icons are SVG files, one set for each look in `styles/icons/<look>/`, all with the same names. `scripts/icons-css.mjs`
+writes them to `styles/icons.css` as masks, so an icon takes the colour of the text. `npm run build:css` runs it. Do not
+edit `icons.css`. Scripts use `VL.icon('attack')`, pages `<i class="ico ico-attack" aria-hidden="true"></i>`. Beside an icon
+there is always a word or an `aria-label`. Do not put emoji into the labels in `i18n.js`.
+
+### Themes
+
+Colours, fonts, corner radii, the card frame and the background are tokens in `styles/theme.css`. They
+are named after their job: `surface`, `ink` (text), `accent`, `harm`, `heal`, `magic`, `warn`, `fx-…`
+(dashboard effects). Components never contain a colour of their own. For transparency use
+`--alpha(var(--color-accent-300) / 40%)`. The values in `theme.css` are the theme `fantasy`;
+the other themes are files on top of it. That says nothing about the default: the default is the first theme in `LIST`
+in `public/themes.js`, now `woodcut`.
+`--bg-title`, `--bg-primary` and `--bg-active` are the fills of titles, the main button and the active
+player, `--bg-plate`, `--bg-card` and `--bg-btn` those of panels, dialogs and buttons. `--cut` is the outline of a panel
+(a `clip-path`, `none` in the other looks). Every theme brings its own 16 player colours (`players` in `public/themes.js`). The server sends
+those of the chosen theme as `palette` in the state. `--tint` sets how strongly they fill tiles and phones.
+
+`--img-logo` is the logo in the colours of the look, on the start screen of the phone app. `scripts/icons.mjs` draws it.
+A new look needs its own colours there. The app icons are the same for every look.
+
+Keep one bright colour, `accent-300`, and mute the other steps. The player colours appear next to them
+on every screen, so a second strong colour in frames or panels soon clashes.
+
+`public/themes.js` lists the themes and sets `<html data-theme="…">`. The console stores the choice in
+`settings.theme` for all devices. The server sends the look
+with every page as the cookie `vl-theme`, so a page has the right look before it is drawn, on a new device too. The
+browser also remembers it, for the phone app, which has no such cookie.
+
+Woodcut draws buttons as hewn blocks in `::before`, behind the text: a `clip-path` on the button itself would cut off the
+focus outline. For the same reason it does not cut fields and switches. Its shadows are off everywhere
+(`:where()`, no weight); only rings that say something, such as not connected or chosen, are set again.
+
+A new theme:
+
+1. Copy `styles/themes/collective.css` to `styles/themes/<id>.css` and change the values.
+2. Import it in `display.css`, `play.css`, `about.css` and `mobile/shell/shell.css`, and draw its icons in `styles/icons/<id>/`
+   (same names as the other sets).
+3. Add it to `LIST` in `public/themes.js` with its 16 player colours, and its name (`theme.<id>`) to `public/i18n.js`.
+4. Run `npm run build:css`. With new font packages also `npm run licenses`.
+5. Give it 100 avatars: ids and names in `NAMES` in `public/avatars.js`, the shapes in `public/avatars/<id>.js`, a style in
+   `public/avatar-styles.js` (without one they are painted). No creature and no thing twice in a set. Choose
+   general creatures and things, no trademarks and no characters of others.
+
+### Avatars
+
+An avatar belongs to the set of one look and is always drawn in the style of that set. When the look changes, a player
+keeps the avatar. New suggestions come from the set of the current look. All ids are valid in every look.
+
+Pages draw an avatar only with `VL.avatarPic(id, hurt)` or `VL.avatarSvg(state, player)`. While the file of a set is not
+there yet, they give an empty frame, load the file and fill the frame. The server knows only the ids and names.
+A saved player whose avatar no longer exists gets a free one of the look (`completeState`), the name stays. The colour of a player is `VL.hexOf(state, player)`.
+
+### Own look per player
+
+`player.theme` is the look a player chose, `null` means the one of the game. While `settings.playerThemes` is off, the pages
+get `null` for everybody and the choice is kept. The player's page takes it as its theme (`applyLook` in `public/play.js`).
+A tile or panel with another look than the page gets the class `look` and `data-theme`.
+
+For that `scripts/look-css.mjs` changes the built `display.css` and `play.css`: every rule `:root[data-theme=x] …` also reaches
+`.look[data-theme=x]`, but nothing in a part with another look. The sources need nothing special, except:
+
+- Values that belong to a look go to `:root, .look`, sizes of the page only to `:root` (`styles/theme.css`).
+- Only elements with the class `tile`, `seat` or `btn` can carry `look` themselves (`CARRIER` in the script).
+- `npm run watch:css` leaves this step out.
+
+The colours that show before any stylesheet is there follow the default theme: `theme-color` in the pages, the manifest,
+`public/sw.js`, `mobile/capacitor.config.json`, the `colors.xml` files, the iOS launch screen and `ServerViewPlugin.swift`.
+
+`test/themes.test.js` checks that no value is missing or misspelled and that text is readable.
+
 ## Shipped files and licenses
 
-`scripts/runtime-files.mjs` finds the dependency files VibeLife really uses: it follows `require()`
+`scripts/runtime-files.mjs` finds the dependency files Fortyfall really uses: it follows `require()`
 from `server.js` through `server/` and adds the Socket.IO browser client and the font files the built
 CSS refers to. `scripts/prune-deps.mjs <dir>` deletes everything else from `<dir>/node_modules`
 (license files of the kept packages stay). `scripts/stage-server.mjs` (desktop and Android TV builds)
-and the container image run it, so they ship about 2.6 MB instead of 18 MB. `test/runtime.test.js` prunes a copy and runs the server and security
-tests on it.
+and the container image run it, so they ship about 2.6 MB instead of 18 MB. `test/runtime.test.js`
+prunes a copy and plays a short game on it.
 
-`/about` lists VibeLife's license (GPL-3.0, link to the source) and exactly the shipped components
+`/about` lists Fortyfall's license (GPL-3.0, link to the source) and exactly the shipped components
 with version and license; `/licenses.txt` holds all license texts. Both come from
-`scripts/licenses.mjs` (runtime packages, the compiled Tailwind CSS, Electrobun/Bun and Node.js for Android from `licenses/`):
+`scripts/licenses.mjs` (runtime packages, the compiled Tailwind CSS, Electrobun/Bun and Node.js for Android from
+`licenses/`). The phone app's libraries are listed in `licenses/mobile.json` and `licenses/android-app.json`; their
+versions are checked against the build files by `scripts/mobile-licenses.mjs`:
 
 ```bash
 npm run licenses    # after changing dependencies, fonts or the version; commit the result
@@ -257,30 +389,91 @@ npm run licenses    # after changing dependencies, fonts or the version; commit 
 A test fails while the files are out of date. The Linux AppImage additionally gets the Debian
 copyright files of its bundled libraries (`bundle-linux-libs.mjs`, see desktop.md).
 
+## Mobile app
+
+The phone app runs the same game as the server, without Node.js: the core in `server/core/` and the
+pages in `public/`. The app's own parts are in `mobile/`:
+
+```
+mobile/
+  PROTOCOL.md         messages between a page and the game host, and the rules of the network part
+  routes.json         the pages the app serves (app) and the ones other phones may load (lan)
+  capacitor.config.json  settings of the native apps
+  shell/              the one page of the app: start screen and game frame (shell.js, shell.css), joining a server
+                      (connect.js, address.js for the allowed addresses), menu and questions (menu.js), native calls
+                      (native.js, native.capacitor.js)
+  host/               the game host of the app (hub.js, app.js, main.js): the server's parts without Node.js
+  client/             socket.io.js, in place of the Socket.IO client: for the pages in the app and on other phones
+  scripts/            build.mjs builds the app's files, ios-version.mjs writes the version into the iOS project
+  dev/                the app on this computer: run.mjs, and lanhost.mjs as its network part
+  conformance/        checks a network part from outside (run.mjs), and in another language (bridge.mjs)
+  android/, ios/      the native projects (Capacitor), see mobile/README.md
+  lanserver-android/  network part for Android (Kotlin, Netty)
+  lanserver-ios/      network part for iOS (Swift, SwiftNIO)
+```
+
+The build makes the CSS and the bundle of the game host itself, so you do not need `npm run build:css` first.
+It writes to `mobile/www/`, which git ignores, or to the folder you name:
+
+```bash
+node mobile/scripts/build.mjs [folder]   # the app root and lan/, the folder other phones may load
+```
+
+[mobile/README.md](../mobile/README.md) explains the Android and iOS builds. The workflows `mobile-android.yml` and
+`mobile-ios.yml` run them in GitHub Actions when started by hand.
+
+You can run the app in a browser on your computer. A network part in Node.js then takes the place of the native one:
+
+```bash
+node mobile/dev/run.mjs                  # the shell on 127.0.0.1:8080, phones on ports 3000 to 3009
+```
+
+Open `http://127.0.0.1:8080` and choose **Host a game**. Real phones on the same network can join. The terminal
+prints their address. `--port` sets the first of the ten ports for the phones, `--shell-port` the port of the shell.
+With `0` the system chooses.
+
+Every network part must pass the conformance suite, whatever its language. The rules are in
+[PROTOCOL.md](../mobile/PROTOCOL.md#the-network-part). The game behind it must be in the lobby.
+
+```bash
+node mobile/conformance/run.mjs --url http://<ip>:<port>   # one line per rule, exit code 0 if all pass
+node mobile/conformance/bridge.mjs -- <program> [args]     # the same suite for a network part in another language
+```
+
+The first command checks a network part that is already running, the second one starts the program itself and puts the game
+host in Node.js behind it. Use the second one for native parts. With `mobile/dev/run.mjs` the game host runs in the browser,
+and the check with a client that does not read may fail there: it floods the host with far more messages than a game does.
+
+Tests, all part of `npm test`: `test/mobile-build.test.js` (the build and the lan/ rules), `test/mobile-host.test.js` (the host
+without Node.js), `test/mobile-client.test.js` (the socket stand-in), `test/mobile-conformance.test.js` (the reference network
+part against the suite) and `test/mobile-bridge.test.js` (the bridge). The other `test/mobile-*.test.js` check addresses, the
+native projects without building them, the workflows and the texts. `test/e2e/mobile-*.test.js` play in the app in a browser,
+with a stand-in for the native part.
+
 ## Testing
 
 Needs Node.js 22 or newer, like the app itself.
 
 ```bash
-npm test                         # unit, server and security tests (Node test runner, ~15 s)
+npm test                         # unit, server and security tests (Node test runner)
 npx playwright install chromium  # once, for the browser tests
-npm run test:e2e                 # browser tests: console, dashboard, phones (~1 min)
+npm run test:e2e                 # browser tests: console, dashboard, phones, phone app
 npm run test:all                 # both
 ```
 
-| File | Covers |
+| Files in `test/` | Cover |
 |------|--------|
-| `test/unit.test.js` | `public/common.js` (elimination incl. poison, winner, table, timer, counters, change and roll texts, attack forms and texts, default names), avatars, translations complete in EN and DE, license files up to date |
-| `test/server.test.js` | Rules over Socket.IO: join limits, start, life, commander damage, two commanders, poison, commander tax, own counters, markers, recorded changes and undo, dice, direct attacks (rules, block, markers, asking to cancel, undo group, cleanup, restore), each opponent loses life, conceding, recap, reconnect, claim QR, game master actions, settings, turns, restart and restore, new session after an update |
-| `test/runtime.test.js` | The pruned app (only the shipped dependency files) passes the server and security tests |
-| `test/log.test.js` | Action log: IP, player, event and result per line, no secrets, rotation at the size limit with at most 10 files |
-| `test/rules.test.js` | Turn order with eliminated players, conceding as a team, undo of large groups, seating changes, restored turn timer, saving during a stop |
-| `test/security.test.js` | Headers, foreign origin and host names, PIN lockout, first PIN only locally, `INITIAL_PIN`, changing the PIN, own address, hostile payloads, flood limit, oversized messages, file rights |
-| `test/gamemodes.test.js` | Bundled game modes, `GAMEMODES_DIR`, invalid and missing mode files |
-| `test/mdns.test.js` | Local name, name conflicts (`name-2`), name from the console, service announcement `_vibelife._tcp` |
-| `test/e2e/browser.test.js` | Full game in Chromium, device switch, two commanders, shared phone (table), counters, markers, change badges and undo, dice, direct attack (phone, table view, dashboard, console), each opponent loses life, conceding, recap, turn timer, join form, leaving the lobby, install hint, About and Console links, console PIN and firewall hint, reload after an update; fails on script errors or CSP violations |
+| `game`, `attack`, `recap`, `rules`, `switch-*` | The rules, straight at the core (`core-host.js`) |
+| `core` | The core without Node.js: loads alone, plays a whole game, saves and restores |
+| `server`, `security`, `log`, `update`, `mdns`, `gamemodes` | The real server over Socket.IO |
+| `unit`, `themes`, `icons`, `avatar-styles`, `look-css` | Shared helpers, texts in both languages, looks and avatars complete |
+| `runtime` | The app with only the shipped dependency files |
+| `mobile-*` | The phone app without a phone: build, game host, network part, native projects |
+| `e2e/*` | Everything in Chromium. A script error or CSP violation fails the test |
 
-Every test starts its own server (`test/helpers.js`) on a free port with a temporary state folder.
+Every test starts its own server (`test/helpers.js`) on a free port with a temporary state folder, so files can run at the
+same time. `launch()` in the helpers opens the browser without animations and taps the draw of the starting player away.
+`draw: true` keeps both. Wait for something to happen, not for a fixed time.
 `CHROMIUM_PATH` points the browser tests at another Chromium binary.
 
 Manual run:

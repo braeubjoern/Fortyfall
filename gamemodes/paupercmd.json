@@ -2,5 +2,6 @@
   "name": "Pauper Commander (PDH)",
   "life": 30,
   "sharedLife": false,
+  "cmdLethal": 16,
   "order": 20
 }

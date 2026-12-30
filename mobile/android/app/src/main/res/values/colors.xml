@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- surface-950 of styles/themes/woodcut.css, the default look: the bars and the window take the dark background. -->
+    <color name="app_background">#0D1019</color>
+    <!-- accent-300 of the same look: the buttons of the system dialogs. -->
+    <color name="sheet_action">#CF9A3C</color>
+    <!-- ink-100: the text of the app's own native views (scanner, strip over a server's page). -->
+    <color name="native_text">#E8DEC8</color>
+</resources>

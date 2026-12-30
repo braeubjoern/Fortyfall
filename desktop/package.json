@@ -1,7 +1,7 @@
 {
-	"name": "vibelife-desktop",
+	"name": "fortyfall-desktop",
 	"private": true,
-	"description": "VibeLife as a native desktop app (Electrobun)",
+	"description": "Fortyfall as a native desktop app (Electrobun)",
 	"scripts": {
 		"stage": "node scripts/stage.mjs"
 	},

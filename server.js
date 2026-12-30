@@ -1,4 +1,4 @@
-// VibeLife server: one Express + Socket.IO process holds the whole game.
+// Fortyfall server: one Express + Socket.IO process holds the whole game.
 //
 //   /play        player phones (public/play.html, table.js for several players per phone)
 //   /dash        dashboard for the TV, /admin game master console (public/index.html, display.js)
@@ -15,9 +15,10 @@ const { spawn } = require('child_process');
 const { PORT, ENV_PIN, PIN_FILE, IN_CONTAINER, OPEN_BROWSER } = require('./server/config');
 const { store, flushSave } = require('./server/state');
 const { pinStored } = require('./server/pin');
-const { lanAddress, ownAddress, pinFromEnvOnly } = require('./server/network');
+const { lanAddress, ownAddress, baseUrl, pinFromEnvOnly } = require('./server/network');
 const { logEvent } = require('./server/log');
 const { restartMdns, mdnsGoodbye } = require('./server/mdns');
+const { checkForUpdate } = require('./server/update');
 const { createApp } = require('./server/http');
 const { createIo } = require('./server/sockets');
 
@@ -52,7 +53,7 @@ server.listen(PORT, () => {
     console.log('  → Choose in the game master console: restore it or start a new session.');
   }
   const base = ownAddress() || `http://${IN_CONTAINER ? '<server address>' : lanAddress()}:${PORT}`;
-  console.log('VibeLife is running.');
+  console.log('Fortyfall is running.');
   console.log(`  Game master (laptop):  ${IN_CONTAINER ? base : `http://localhost:${PORT}`}/admin`);
   console.log(`  Dashboard (display):   ${base}/dash`);
   console.log(`  All on one device:     ${base}/`);
@@ -63,6 +64,7 @@ server.listen(PORT, () => {
   else if (pinFromEnvOnly()) console.log('  Admin PIN:             none – with an own https address set the environment variable INITIAL_PIN or ADMIN_PIN');
   else console.log('  Admin PIN:             none yet – set it when you first open the game master console on this computer');
   restartMdns();
+  checkForUpdate();
   if (OPEN_BROWSER && openBrowser(`http://localhost:${PORT}/admin`)) {
     console.log('  Opening the game master console in the browser (turn off with OPEN_BROWSER=0).');
   }
@@ -74,10 +76,10 @@ if (require.main === module) {
   for (const sig of ['SIGTERM', 'SIGINT']) {
     process.on(sig, () => {
       flushSave();
-      console.log('VibeLife stopped.');
+      console.log('Fortyfall stopped.');
       mdnsGoodbye(() => process.exit(0));
     });
   }
 }
 
-module.exports = { flushSave, mdnsGoodbye };
+module.exports = { flushSave, mdnsGoodbye, baseUrl };

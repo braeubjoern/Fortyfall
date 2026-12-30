@@ -3,6 +3,7 @@
 
 const { spawn } = require('child_process');
 const fs = require('fs');
+const http = require('http');
 const os = require('os');
 const path = require('path');
 const net = require('net');
@@ -10,6 +11,7 @@ const { io } = require('socket.io-client');
 const AVATARS = require('../public/avatars.js');
 
 // VIBELIFE_ROOT runs the tests against another copy of the app (e.g. the pruned one, runtime.test.js).
+// keeps the old name: VIBELIFE_ROOT is the variable the tests read
 const ROOT = process.env.VIBELIFE_ROOT || path.join(__dirname, '..');
 const PIN = '4711';
 
@@ -27,9 +29,18 @@ function freePort() {
 
 // Starts server.js with its own state folder. env overrides the defaults (ADMIN_PIN: '' = no PIN).
 // dir: reuse a state folder (to test a restart).
-async function startServer({ env = {}, dir } = {}) {
+// Another test process can take the free port before the server does: then it tries again with a new one.
+async function startServer(options = {}, tries = 5) {
+  try {
+    return await startOnce(options);
+  } catch (e) {
+    if (tries > 1 && /EADDRINUSE|already in use/.test(e.message) && !(options.env && options.env.PORT)) return startServer(options, tries - 1);
+    throw e;
+  }
+}
+async function startOnce({ env = {}, dir } = {}) {
   const port = await freePort();
-  dir = dir || fs.mkdtempSync(path.join(os.tmpdir(), 'vibelife-test-'));
+  dir = dir || fs.mkdtempSync(path.join(os.tmpdir(), 'fortyfall-test-'));
   const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     cwd: ROOT,
     env: {
@@ -38,6 +49,7 @@ async function startServer({ env = {}, dir } = {}) {
       STATE_FILE: path.join(dir, 'state.json'),
       ADMIN_PIN: PIN,
       OPEN_BROWSER: '0',
+      UPDATE_CHECK: '0', // no request to GitHub (test/update.test.js uses its own server)
       PUBLIC_URL: '',
       MDNS_NAME: '0', // no local name (test/mdns.test.js turns it on)
       ...env,
@@ -50,7 +62,7 @@ async function startServer({ env = {}, dir } = {}) {
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('server did not start:\n' + log)), 10000);
     child.stdout.on('data', () => {
-      if (log.includes('VibeLife is running')) { clearTimeout(timer); resolve(); }
+      if (log.includes('Fortyfall is running')) { clearTimeout(timer); resolve(); }
     });
     child.on('exit', (code) => { clearTimeout(timer); reject(new Error(`server exited (${code}):\n${log}`)); });
   });
@@ -74,22 +86,37 @@ async function startServer({ env = {}, dir } = {}) {
       await waitFor(() => s.last);
       return s;
     },
-    // Stops the server; waits until the state was written (SIGTERM may not flush, so give it time).
+    // Stops the server. It writes the state on SIGTERM (server.js).
     async stop() {
       for (const s of clients) s.close();
       if (child.exitCode !== null) return;
-      await new Promise((r) => setTimeout(r, 400)); // pending save (300 ms debounce)
       child.kill('SIGTERM');
       await new Promise((r) => child.once('exit', r));
     },
   };
 }
 
+// A stand-in for GitHub's "latest release": answer() returns the JSON, or null for an error.
+async function fakeGithub(answer) {
+  const own = { requests: 0 };
+  const srv = http.createServer((_req, res) => {
+    own.requests++;
+    const body = answer();
+    res.writeHead(body === null ? 500 : 200, { 'content-type': 'application/json' });
+    res.end(typeof body === 'string' ? body : JSON.stringify(body));
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  own.url = `http://127.0.0.1:${srv.address().port}/`;
+  own.close = () => { srv.closeAllConnections(); srv.close(); };
+  return own;
+}
+
 // Emits an event and resolves with the server's answer. Stays below the server's limit of
 // 20 events per second and connection (more would be dropped without an answer).
 async function call(socket, event, data) {
-  const t = (socket._sent = (socket._sent || []).filter((x) => Date.now() - x < 1100));
-  if (t.length >= 15) await new Promise((r) => setTimeout(r, 1100 - (Date.now() - t[0])));
+  if (socket.local) return socket.emitWithAck(event, data); // core-host.js: no server, no limit
+  const t = (socket._sent = (socket._sent || []).filter((x) => Date.now() - x < 1050));
+  if (t.length >= 19) await new Promise((r) => setTimeout(r, 1050 - (Date.now() - t[0])));
   socket._sent.push(Date.now());
   return socket.timeout(3000).emitWithAck(event, data);
 }
@@ -130,4 +157,27 @@ async function joinPlayers(srv, n, avatars = AVATARS.ids) {
   return out;
 }
 
-module.exports = { startServer, call, waitFor, nextState, admin, joinPlayers, PIN, COLORS, AVATARS, freePort };
+// A browser for the tests, or null without Playwright. Its pages go without what only costs time: animations are off
+// (reducedMotion) and the draw of the starting player is tapped away. newContext({ draw: true }) keeps both.
+// Nothing here takes 8 seconds, so a page that waits longer is a failure.
+async function launch(chromium) {
+  if (!chromium) return null;
+  const browser = await chromium.launch({
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    // A page that a test answers itself has no address: Chromium would refuse it the WebSocket to this computer.
+    args: ['--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets,BlockInsecurePrivateNetworkRequests'],
+  });
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async ({ draw = false, ...options } = {}) => {
+    const ctx = await newContext(draw ? options : { reducedMotion: 'reduce', ...options });
+    ctx.setDefaultTimeout(8000);
+    if (!draw) await ctx.addInitScript(() => setInterval(() => {
+      const ov = document.getElementById('draw');
+      for (let i = 0; ov && !ov.classList.contains('hidden') && i < 2; i++) ov.click(); // the result, then away
+    }, 20));
+    return ctx;
+  };
+  return browser;
+}
+
+module.exports = { startServer, fakeGithub, call, waitFor, nextState, admin, joinPlayers, PIN, COLORS, AVATARS, launch };

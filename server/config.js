@@ -2,7 +2,7 @@
 'use strict';
 
 const path = require('path');
-const AVATARS = require('../public/avatars.js');
+const { MAX_PLAYERS, MAX_TEAMS, MAX_NAME, COLORS, COLOR_IDS, AVATAR_IDS, TABLE_SHAPES } = require('./core/limits');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -44,6 +44,7 @@ const OWN_URL_DEFAULT = PUBLIC_URL.replace(/\/+$/, '') || ownUrl(hostUrl);
 // Reverse proxies whose X-Forwarded-For is believed: addresses or networks, "192.168.1.10,172.30.0.0/16".
 const TRUSTED_PROXIES = String(process.env.TRUSTED_PROXIES || '').split(',').map((s) => s.trim()).filter(Boolean);
 // Set by the Dockerfile: the container's own network address is useless for phones.
+// keeps the old name: VIBELIFE_* variables are used by existing setups
 const IN_CONTAINER = /^(1|true|yes)$/i.test(process.env.VIBELIFE_CONTAINER || '');
 const STATE_FILE = process.env.STATE_FILE || path.join(ROOT, 'data', 'state.json');
 const PIN_FILE = process.env.PIN_FILE || path.join(path.dirname(STATE_FILE), 'admin.json');
@@ -52,7 +53,7 @@ const PROXY_FILE = path.join(path.dirname(PIN_FILE), 'proxy.json');
 // Action log: every event of every client, printed and written to LOG_DIR (rotated).
 const LOG_DIR = process.env.LOG_DIR || path.join(path.dirname(STATE_FILE), 'logs');
 const LOG_MAX_BYTES = Number(process.env.LOG_MAX_BYTES) || 5 * 1024 * 1024; // per file (override for tests)
-const LOG_FILES = 10; // vibelife.log + vibelife.1.log … vibelife.9.log
+const LOG_FILES = 10; // fortyfall.log + fortyfall.1.log … fortyfall.9.log
 // Local name in the network (mDNS/Bonjour): http://<name>.local. MDNS_NAME is the default, a name
 // set in the console wins. Off in a container unless set (it only works there with host networking).
 // Returns the name, '' for off, or null when the value is not a valid name.
@@ -61,43 +62,32 @@ function mdnsName(v) {
   if (/^(|0|false|no|off)$/.test(s)) return '';
   return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(s) ? s : null;
 }
-const MDNS_DEFAULT = mdnsName(process.env.MDNS_NAME ?? (IN_CONTAINER ? '' : 'vibelife')) || '';
+const MDNS_DEFAULT = mdnsName(process.env.MDNS_NAME ?? (IN_CONTAINER ? '' : 'fortyfall')) || '';
+// Turned off for a container: the console cannot turn it on, it would not work without host networking.
+const MDNS_LOCKED = IN_CONTAINER && !MDNS_DEFAULT;
+// Started by the Android TV app (ServerService.java): no own https address.
+const TV_SERVER = process.env.FORTYFALL_TV === '1';
 // Open the console in the default browser on start (OPEN_BROWSER=0 turns it off).
 const OPEN_BROWSER = !/^(0|false|no|off)$/i.test(process.env.OPEN_BROWSER || '');
+// Look for a newer release at the start and once a day (update.js; UPDATE_CHECK=0 turns it off).
+const UPDATE_CHECK = !/^(0|false|no|off)$/i.test(process.env.UPDATE_CHECK || '');
+const RELEASES_URL = 'https://github.com/braeubjoern/Fortyfall/releases';
+const UPDATE_URL = process.env.UPDATE_URL || 'https://api.github.com/repos/braeubjoern/Fortyfall/releases/latest'; // override for tests
 // Game modes: one JSON file each (see gamemodes.js).
 const GAMEMODES_DIR = process.env.GAMEMODES_DIR || path.join(ROOT, 'gamemodes');
 
-// Version of this server (package.json). Pages reload when it changes; a saved session from another
-// version is not offered for restore.
+// Version of this server (package.json).
 const VERSION = require('../package.json').version;
+// The build number of a pull request ("build" in package.json, set by the lead): shown in the System tab and on
+// /about, and pages reload when it changes. Health checks, tags and image names keep the plain version.
+function displayVersion(version, build) {
+  return build ? `${version}pr${build}` : version;
+}
+const SHOWN_VERSION = displayVersion(VERSION, require('../package.json').build);
 
-const MAX_PLAYERS = 8;
-const MAX_TEAMS = 4;
-const MAX_NAME = 28;
-const PALETTE = [
-  { id: 'red', name: 'Red', hex: '#b52a22' },
-  { id: 'pink', name: 'Pink', hex: '#b8326a' },
-  { id: 'purple', name: 'Purple', hex: '#82309a' },
-  { id: 'violet', name: 'Violet', hex: '#5a3aa6' },
-  { id: 'indigo', name: 'Indigo', hex: '#2f3f95' },
-  { id: 'blue', name: 'Blue', hex: '#1f62b0' },
-  { id: 'sky', name: 'Light blue', hex: '#3a8fcf' },
-  { id: 'cyan', name: 'Cyan', hex: '#16929e' },
-  { id: 'teal', name: 'Teal', hex: '#17705f' },
-  { id: 'green', name: 'Green', hex: '#2e7d3a' },
-  { id: 'lightgreen', name: 'Light green', hex: '#6b9b2f' },
-  { id: 'lime', name: 'Lime', hex: '#a3a52a' },
-  { id: 'yellow', name: 'Yellow', hex: '#d4a22a' },
-  { id: 'orange', name: 'Orange', hex: '#c8621c' },
-  { id: 'brown', name: 'Brown', hex: '#7a4a2a' },
-  { id: 'grey', name: 'Grey', hex: '#747a86' },
-];
-const COLOR_IDS = new Set(PALETTE.map((c) => c.id));
-const AVATAR_IDS = new Set(AVATARS.ids);
-const TABLE_SHAPES = ['round', 'rect', 'square'];
 
 module.exports = {
   ROOT, PORT, ENV_PIN, MIN_PIN, ownUrl, OWN_URL_DEFAULT, ALLOWED_HOSTS, TRUSTED_PROXIES, localName, IN_CONTAINER, STATE_FILE, PIN_FILE, PROXY_FILE,
-  LOG_DIR, LOG_MAX_BYTES, LOG_FILES, mdnsName, MDNS_DEFAULT, OPEN_BROWSER, GAMEMODES_DIR, VERSION,
-  MAX_PLAYERS, MAX_TEAMS, MAX_NAME, PALETTE, COLOR_IDS, AVATAR_IDS, TABLE_SHAPES,
+  LOG_DIR, LOG_MAX_BYTES, LOG_FILES, mdnsName, MDNS_DEFAULT, MDNS_LOCKED, TV_SERVER, OPEN_BROWSER, UPDATE_CHECK, UPDATE_URL, RELEASES_URL, GAMEMODES_DIR, VERSION, SHOWN_VERSION, displayVersion,
+  MAX_PLAYERS, MAX_TEAMS, MAX_NAME, COLORS, COLOR_IDS, AVATAR_IDS, TABLE_SHAPES,
 };

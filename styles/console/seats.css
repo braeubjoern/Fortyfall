@@ -1,0 +1,93 @@
+/* Console: tab Seats. Imported by styles/display.css. The list of the turn order is in game.css. */
+@layer components {
+  .tbl {
+    @apply relative select-none rounded-rune border border-accent-700/60;
+    --ratio: 1.6; --seat-w: 5.6rem; aspect-ratio: var(--ratio);
+    width: min(100%, var(--tbl-h) * var(--ratio)); /* the first control below it stays on the screen */
+    margin-inline: auto;
+    background: radial-gradient(ellipse at 50% 45%, --alpha(var(--color-surface-600) / 60%), --alpha(var(--color-surface-900) / 90%));
+    box-shadow: inset 0 0 40px rgb(0 0 0 / 0.6);
+  }
+  .tbl.many { --seat-w: min(7rem, 19.5%); } /* four side by side */
+  .tbl.many .seat { @apply px-0.5; }
+  .tbl.shape-square { --ratio: 1; }
+  @media (max-width: 699px) and (orientation: portrait) {
+    .tbl:not(.shape-square) { --ratio: 1.25; }
+    .tbl.many .seat { @apply text-[0.72rem]; }
+    .tbl.many .seat-start { @apply text-[0.65rem] tracking-tight; }
+  }
+  .tbl-top {
+    @apply absolute flex items-center justify-center font-heading text-[0.8rem] font-bold tracking-wider;
+    color: --alpha(var(--color-accent-100) / 55%);
+    background: radial-gradient(ellipse at 40% 30%, var(--color-table-1), var(--color-table-2) 70%);
+    border: 3px solid var(--color-accent-600);
+    box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.5), inset 0 0 0 5px --alpha(var(--color-accent-400) / 25%), inset 0 0 34px rgb(0 0 0 / 0.6), 0 10px 30px rgb(0 0 0 / 0.6);
+  }
+  /* small enough that the seats stand around it, not on it */
+  .tbl { --beside: calc(var(--seat-w) + 0.7rem); }
+  .tbl.shape-round .tbl-top { inset: 29% max(26%, var(--beside)); border-radius: 50%; }
+  .tbl.shape-rect .tbl-top { inset: 30% 16%; border-radius: 14px; }
+  .tbl.shape-square .tbl-top { inset: max(24%, var(--beside)); border-radius: 10px; }
+  .seat {
+    @apply absolute z-[1] flex touch-none min-h-[3.1rem] cursor-grab flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 font-heading text-[0.8rem] font-bold;
+    width: var(--seat-w);
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 0 1.5px var(--color-accent-400), 0 4px 12px rgb(0 0 0 / 0.6);
+    text-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  }
+  .seat.empty { @apply border-2 border-dashed border-accent-700 bg-surface-800/80 font-normal text-ink-500 shadow-none; text-shadow: none; }
+  .seat.sel { @apply outline-3 outline-offset-2 outline-accent-200; }
+  .seat.active { box-shadow: 0 0 0 2px var(--color-accent-100), 0 0 20px --alpha(var(--color-accent-100) / 70%); }
+  .seat.dragging { @apply z-[2] cursor-grabbing opacity-90; }
+  .seat-no {
+    @apply absolute -top-2.5 -left-2.5 flex size-6 items-center justify-center rounded-pill font-heading text-[0.72rem] font-black text-surface-950;
+    background: var(--bg-active);
+    box-shadow: 0 0 0 1px var(--color-accent-700), 0 2px 4px rgb(0 0 0 / 0.6);
+  }
+  .tbl.many .seat-no { left: 0; } /* not under the seat beside it */
+  .seat-name { @apply max-w-full truncate; }
+  .seat-start, .seat-team { @apply max-w-full truncate font-sans text-[0.72rem] leading-none; }
+  .tbl-side { @apply flex flex-col gap-3.5; }
+  .tbl-hint { @apply text-[0.95rem] text-ink-300; }
+  .tbl-hint:empty, #seatOrder:empty { display: none; }
+  .tbl-free { @apply flex flex-wrap items-center gap-2; }
+  .tbl-free-title { @apply w-full font-heading text-[0.85rem] font-bold tracking-wide text-ink-300; }
+  .free-chip { @apply cursor-pointer rounded-md border-0 px-3 py-1.5 font-heading text-[0.85rem] font-bold; box-shadow: 0 0 0 1px var(--color-accent-500), 0 2px 6px rgb(0 0 0 / 0.5); }
+  .free-chip.sel { @apply outline-3 outline-offset-2 outline-accent-200; }
+  .tbl-ok { @apply text-heal-300; }
+
+  #tabSeats { --tbl-h: max(48dvh, 15rem); }
+  #seatFix { @apply mb-5 max-w-2xl; }
+  #seatFix > .hint { @apply mt-2.5 mb-0; }
+  .tbl-wrap { @apply grid items-start gap-5; grid-template-columns: minmax(0, 1fr); }
+  .tbl-hint .btn { @apply mt-2 flex w-full; min-height: var(--tap); }
+  .free-chip { min-height: var(--tap); }
+  #seatOrder .btn { min-height: var(--tap); }
+  .tbl-tools { @apply grid items-end gap-2.5; grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr)); }
+  .tbl-tools .btn { min-height: var(--tap); }
+  .tbl-tools .con-field { @apply flex items-stretch; grid-column: 1 / -1; max-width: 24rem; }
+
+  @media (min-width: 700px), (orientation: landscape) and (max-height: 499px) {
+    .tbl-wrap { @apply gap-8; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+    /* a square table is narrower: the players stand right beside it */
+    .tbl-wrap:has(.shape-square) { grid-template-columns: minmax(0, var(--tbl-h)) minmax(14rem, 1fr); }
+    .tbl { margin-inline: 0; }
+    /* button and hint in one line */
+    #seatFix { @apply flex flex-wrap items-center gap-x-4 gap-y-2.5; }
+    #seatFix > * { @apply m-0; }
+    #seatFix > .warn { @apply w-full; }
+  }
+  @media (min-width: 700px) and (min-height: 500px) { .tbl:not(.many) { --seat-w: 7rem; } }
+  /* Wide enough: the table at the left, everything that changes it beside it. */
+  @media (orientation: landscape) and (max-height: 499px), (min-width: 1024px) and (min-height: 500px) {
+    #tabSeats { --tbl-h: clamp(19rem, 100dvh - 14rem, 44rem); }
+    #tabSeats .con-inner { @apply grid items-start gap-x-8; grid-template: "fix fix" auto "table side" auto "table tools" 1fr / minmax(0, 1.4fr) minmax(20rem, 1fr); }
+    #tabSeats .con-inner:has(.shape-square) { grid-template-columns: minmax(0, var(--tbl-h)) minmax(20rem, 1fr); }
+    #seatFix { grid-area: fix; }
+    .tbl-wrap { display: contents; }
+    .tbl-main { grid-area: table; }
+    .tbl-side { @apply mb-6; grid-area: side; }
+    .tbl-tools { grid-area: tools; }
+    .tbl-tools .con-field { max-width: none; }
+  }
+}
