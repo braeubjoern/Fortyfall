@@ -92,6 +92,8 @@ class ServerRulesTest {
         assertEquals(Nav.MENU, ServerRules.navigation("fortyfall-app://menu", origin, mainFrame = true, tapped = false))
         assertEquals(Nav.MENU, ServerRules.navigation("fortyfall-app://menu?x=1&y=2&w=3&h=4", origin, mainFrame = true, tapped = true))
         assertEquals(Nav.DROP, ServerRules.navigation("fortyfall-app://menu", origin, mainFrame = false, tapped = true))
+        assertEquals(Nav.LEAVE, ServerRules.navigation("fortyfall-app://leave", origin, mainFrame = true, tapped = true))
+        assertEquals(Nav.DROP, ServerRules.navigation("fortyfall-app://leave", origin, mainFrame = false, tapped = true))
         assertEquals(Nav.DROP, ServerRules.navigation("fortyfall-app://other", origin, mainFrame = true, tapped = true))
         assertEquals(Nav.DROP, ServerRules.navigation("fortyfall-app://menu.example.org", origin, mainFrame = true, tapped = true))
     }

@@ -152,6 +152,25 @@ test('own modes: save, update, delete, kept over a restart, validated', async ()
   await s1.stop();
 });
 
+test('match length is no rule of a mode that does not name it', async () => {
+  const srv = await startServer();
+  try {
+    const gm = await admin(srv);
+    await call(gm, 'admin:settings', { format: 'duelcmd' });
+    await nextState(gm, (x) => x.settings.format === 'duelcmd');
+    // Best of 3 and a match time: the mode stays, the rules of the mode are the same.
+    assert.deepEqual(await call(gm, 'admin:settings', { opts: { bestOf: 3 } }), { ok: true });
+    assert.equal((await nextState(gm, (x) => x.settings.opts.bestOf === 3)).settings.format, 'duelcmd');
+    assert.deepEqual(await call(gm, 'admin:settings', { opts: { bestOf: 3, matchTime: 30 } }), { ok: true });
+    assert.equal((await nextState(gm, (x) => x.settings.opts.matchTime === 30)).settings.format, 'duelcmd');
+    // A rule of the mode changed by hand makes it custom, Best of 3 or not.
+    await call(gm, 'admin:settings', { parts: { cmd: true } });
+    assert.equal((await nextState(gm, (x) => x.settings.parts.cmd === true)).settings.format, 'custom');
+  } finally {
+    await srv.stop();
+  }
+});
+
 test('limits and the rules of the Magic modes', async () => {
   const srv = await startServer();
   try {

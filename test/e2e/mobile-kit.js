@@ -9,6 +9,7 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { launch } = require('../helpers');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ROUTES = JSON.parse(fs.readFileSync(path.join(ROOT, 'mobile', 'routes.json'), 'utf8'));
@@ -28,7 +29,7 @@ before(async () => {
   dist = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-e2e-'));
   execFileSync(process.execPath, [path.join(ROOT, 'mobile', 'scripts', 'build.mjs'), dist], { cwd: ROOT, stdio: 'pipe' });
   Object.assign(app, await serveApp(dist));
-  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  browser = await launch(chromium);
 });
 after(async () => {
   if (browser) await browser.close();
@@ -75,8 +76,8 @@ async function run(fn) {
 }
 
 // A phone page of the app. A fresh context has empty storage, so each test starts from nothing saved.
-async function phone(name, { viewport = { width: 390, height: 844 }, native = null, init = null, locale = 'en-US' } = {}) {
-  const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, locale });
+async function phone(name, { viewport = { width: 390, height: 844 }, native = null, init = null, locale = 'en-US', draw } = {}) {
+  const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, locale, draw });
   contexts.push(ctx);
   if (native) {
     await ctx.route('**/native.js', (route) => route.fulfill({ contentType: 'application/javascript', body: native }));

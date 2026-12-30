@@ -18,19 +18,24 @@ The start screen has two groups:
 
 There is room for 4 players on a phone, and for 8 on a screen whose shorter side is 600 px or more, such as a tablet.
 
-A new game takes the language of your phone, English or German. **Settings** at the bottom of the start screen changes the
-language, the look and the animations. In a game they are under **Settings** in the tab **System**. What a browser calls the
-console is **Settings** in the app.
+A new game takes the language of your phone, English or German. **Settings** at the bottom of the start screen has two
+tabs: **System** for the language, the look, the animations and the vibration, and **Ruleset** for the
+[rules](usage.md#ruleset) of your next games. Quickplay uses the defaults of its game mode. In a game both tabs are under **Settings**, too. What a browser
+calls the console is **Settings** in the app.
 
 The status bar is hidden during a game. Swipe from the top edge to see it for a moment. The table then goes up to the top
 edge, around the camera or the Dynamic Island. To keep the status bar, turn off **Hide the status bar in a game** in the
 settings of the start screen. **Keep screen on** is there, too, and during a game under **Settings → System**. While you
 host a game for other phones the screen always stays on.
 
+**Vibration** turns off the buzz of the app's buttons. It has no effect on a server you joined. **Reset everything**
+deletes the saved game and its players. The settings stay.
+
 ### Quickplay
 
 For a game on one device without any setup. Tap **Quickplay** and the game starts, with random names and avatars and the
 default rules. The line below the button shows the number of players and the game mode. Tap it to change them.
+The mode you choose is also used for the next game you start here or host.
 
 Two-Headed Giant needs 4, 6 or 8 players. The app puts them in teams.
 
@@ -41,10 +46,9 @@ For a game on one device where everybody picks a name, an avatar and a colour.
 1. Tap **On this device**.
 2. Type a name, pick an avatar and tap **Join**.
 3. Tap **+ Add another player on this device** for each other player.
-4. Open the [menu](#during-the-game), tap **Settings** and then **Start game**.
-5. Open the menu again and tap **Table**.
+4. Tap **Start game** in the middle. **As set in the settings** uses your [ruleset](usage.md#ruleset), or pick a game mode.
 
-The screen then shows one panel per player.
+The screen shows one panel per player. You can also start the game under **Settings** in the [menu](#during-the-game).
 
 ### Host a game
 
@@ -55,7 +59,7 @@ Wi-Fi network.
 2. The others scan the code with their camera, or type the address in their browser. With the app they can use
    [Join a game](#join-a-game).
 3. They type a name and tap **Join**. If you play too, tap **Join yourself** below the code. **QR code and start** leads back.
-4. When everybody is in, tap **Start game** below the code. Nobody can join after that until you go back to the lobby.
+4. When everybody is in, tap **Start game** below the code. If you play too, your own seat opens. Nobody can join after that until you go back to the lobby.
 
 **Keep the app open.** The other phones need it. The screen stays on while you host, so plug your phone in for a long
 evening. If you switch to another app or lock the phone, the others can lose the connection. Nothing is lost: open
@@ -116,6 +120,9 @@ Life, commander damage, counters, dice and attacks work as in the server version
 
 ## Leave and continue
 
+- When a game is won, the winner and the statistics open. **Play again** starts the next one if you
+  host or everybody plays on this phone. **Main menu** goes straight to the start screen. If you host and
+  other phones are connected, the app asks first.
 - The app saves the game while you play, and again when you leave it or switch to another app.
 - **Continue game** on the start screen opens the saved game. The line below it names the players.
 - There is one saved game. If you start a new one, the app asks before it deletes the old one. Joining a server does not

@@ -184,6 +184,8 @@ const Rules = {
     const g = kept ? state.goal : state && state.settings && state.settings.goal;
     return Number.isInteger(g) && g > 0 ? g : null;
   },
+  // A game with a goal that starts at 0 counts points, not life: the pages and the recap say so.
+  countsPoints: (state) => !!Rules.goalOf(state) && state.settings.startingLife === 0,
   // The lowest life total: 0 with a goal (nobody is out at 0) or with belowZero off, else LIFE_MIN.
   lifeMin: (state) => (Rules.goalOf(state) || Rules.optOf(state, 'belowZero') === false ? 0 : Rules.LIFE_MIN),
   // The amounts of the life buttons, ascending, each once. Both off means 1.
@@ -341,7 +343,8 @@ const Rules = {
   },
   // Player numbers Quickplay offers for a mode, up to max. Teams of two need an even number from 4.
   quickCounts(format, max) {
-    const all = [2, 3, 4, 5, 6, 7, 8].filter((n) => n <= max);
+    const [from, to] = { brawl: [2, 2], brawlmulti: [3, 8] }[format.id] || [2, 8]; // these two name their players
+    const all = [2, 3, 4, 5, 6, 7, 8].filter((n) => n <= max && n >= from && n <= to);
     return format.shared ? all.filter((n) => n >= 4 && n % 2 === 0) : all;
   },
   randomName(lang, taken = [], max = 28, look = null) {

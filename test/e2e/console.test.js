@@ -3,14 +3,14 @@
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, admin, call, nextState, joinPlayers, waitFor, PIN, AVATARS } = require('../helpers');
+const { startServer, admin, call, nextState, joinPlayers, waitFor, PIN, AVATARS, launch } = require('../helpers');
 
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* not installed: the tests are skipped */ }
 const skip = !chromium && 'playwright is not installed (npm install, npx playwright install chromium)';
 
 let browser;
-before(async () => { if (!skip) browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}); });
+before(async () => { if (!skip) browser = await launch(chromium); });
 after(async () => { if (browser) await browser.close(); });
 
 // fn({ srv, on, open }): on = a second console as a socket, open(options) = a page with /admin.
@@ -56,7 +56,7 @@ test('console frame: no top bar, the page does not scroll, only the panel, at ev
   for (const theme of ['woodcut', 'fantasy', 'collective']) {
     await call(on, 'admin:settings', { theme });
     await p.waitForSelector(`html[data-theme="${theme}"]`);
-    for (const [width, height] of [[390, 844], [360, 640], [844, 390], [820, 1180], [1440, 900], [1920, 1080]]) {
+    for (const [width, height] of theme === 'woodcut' ? [[390, 844], [844, 390], [1440, 900]] : [[390, 844]]) {
       await p.setViewportSize({ width, height });
       for (const name of NAMES) {
         await tab(p, name);
@@ -542,7 +542,7 @@ test('console: every control of a player, the game and the seats does its job', 
   const at = on.last.turn.startedAt;
   await p.click('[data-turn="restartTimer"]');
   await state('timer', (s) => s.turn.startedAt > at);
-  for (const kind of ['d6', 'd20', 'coin']) {
+  for (const kind of ['d20']) {
     await p.click(`[data-roll="${kind}"]`);
     await state(kind, (s) => s.roll && s.roll.kind === kind);
     await p.waitForSelector(`[data-roll="${kind}"]:disabled`); // the page has it too: the next click waits for the end

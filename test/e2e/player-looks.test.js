@@ -6,14 +6,14 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const { startServer, admin, call, joinPlayers, nextState } = require('../helpers');
+const { startServer, admin, call, joinPlayers, nextState, launch } = require('../helpers');
 
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* not installed: the tests are skipped */ }
 const skip = !chromium && 'playwright is not installed (npm install, npx playwright install chromium)';
 
 let browser;
-before(async () => { if (!skip) browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}); });
+before(async () => { if (!skip) browser = await launch(chromium); });
 after(async () => { if (browser) await browser.close(); });
 const LOOKS = ['woodcut', 'fantasy', 'collective'];
 const shot = (p, name) => (process.env.SHOTS ? p.screenshot({ path: path.join(process.env.SHOTS, `${name}.png`) }) : null);
@@ -22,8 +22,8 @@ async function run(fn) {
   const srv = await startServer();
   const errors = [];
   const contexts = [];
-  const open = async (url, size, players = []) => {
-    const ctx = await browser.newContext({ viewport: size, reducedMotion: 'reduce' });
+  const open = async (url, size, players = [], draw = false) => {
+    const ctx = await browser.newContext({ viewport: size, reducedMotion: 'reduce', draw });
     contexts.push(ctx);
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
@@ -124,10 +124,10 @@ test('own looks: the draw shows the avatar beside the name', { skip }, () => run
   const players = await joinPlayers(srv, 4);
   await Promise.all(['fantasy', 'collective', 'woodcut'].map((theme, i) => call(players[i].socket, 'player:update', { theme, name: ['Lantern Otter', 'Ben', 'A very long name for a player'][i] })));
   for (const [name, size] of [['tv', { width: 1920, height: 1080 }], ['phone', { width: 390, height: 844 }]]) {
-    const dash = await open('/', size);
+    const dash = await open('/', size, [], true);
     await dash.waitForSelector(name === 'tv' ? '#lobbyList li' : '.tile', { state: 'attached' });
     await call(gm, 'admin:restart');
-    await dash.waitForSelector('#draw.done', { timeout: 15000 });
+    await dash.waitForSelector('#draw.done');
     const box = await dash.evaluate(() => {
       const r = (sel) => document.querySelector(sel).getBoundingClientRect().toJSON();
       return { av: r('#drawName .win-av'), text: r('#drawName .draw-text'), all: r('#drawName'), w: innerWidth };
@@ -137,7 +137,7 @@ test('own looks: the draw shows the avatar beside the name', { skip }, () => run
     assert.ok(box.all.left >= 0 && box.all.right <= box.w, 'on the screen');
     assert.equal(await dash.$eval('#drawName', (e) => e.style.getPropertyValue('--c') !== ''), true);
     await shot(dash, `draw-${name}`);
-    await dash.waitForSelector('#draw.hidden', { state: 'attached', timeout: 15000 });
+    await dash.evaluate(() => document.querySelector('#draw').click());
     await shot(dash, `dash-${name}`);
   }
   const table = await open('/play', { width: 820, height: 1180 }, players);

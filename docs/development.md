@@ -34,6 +34,7 @@ server/
   sockets/index.js    Socket.IO setup: logging, rate limit, admin check, player removal
   sockets/admin.js    console events that belong to the server (PIN, log, QR code, host settings)
   sockets/quick.js    Quickplay from the join page (the game itself: core/quick.js, also for the phone app)
+  sockets/tv.js       Play again on the TV that runs the server itself (Android TV app)
 gamemodes/            game modes (formats), one JSON file each, read at start; see gamemodes/README.md
 public/index.html     dashboard (/dash), console (/admin), dashboard with a link to the console (/)
   display.js          dashboard: lobby, tiles, change badges, draw and roll overlays
@@ -41,11 +42,13 @@ public/index.html     dashboard (/dash), console (/admin), dashboard with a link
   console-game.js     tab Game: start, turn, dice, start over, addresses to join
   console-players.js  tab Players: rows, avatar dialog, "New device"
   console-seats.js    tab Seats: table editor, order of the turns
-  console-settings.js tabs Rules and System
+  console-settings.js tabs Ruleset and System
   morph.js            VLMorph and VLSet: update a page and keep the focus and typed text (see below)
   fx.js               life effects (blood, sparks)
   roll-view.js        the big dice and coin picture of a roll
-  recap.js            recap under the winner (chart and facts)
+  draw-view.js        the draw of the starting player, on the dashboard, the phones and the table
+  recap.js            winner and recap (chart and facts), on the dashboard and in end.js
+  end.js              dialog at the end of a game on the phones and the table
 public/play.html      phones (/play)
   play.js             join, waiting and game screen of one player
   table.js, shared.js several players on one phone (table view)
@@ -228,7 +231,7 @@ Events, as handled in `server/core/events/` (the console's PIN, log and settings
 
 | Sender | Events |
 |--------|--------|
-| Phone | `player:hello`, `player:claim`, `player:join` (each also with `device`), `player:quick` (`format`, `count`), `player:startTable` (`format`, `tokens` of everybody who joined), `player:update`, `player:leave`, `player:partner`; in the game: `player:life` (±1, ±5), `player:cmd` (±1, `slot` 2 = second commander), `player:poison` (±1), `player:tax` (± its step, `slot`), `player:energy` and `player:experience` (±1), `player:counter` (±1), `player:out` (`on`), `player:shared` (`kind`, `value`), `player:undo`, `player:drain` (`n`, `gain`), `player:concede` (`on`), `player:attack` (`to`, `dmg`, `cmd`, `slot`), `player:attackWithdraw` (`id`), `player:attackCancel` (`id`), `player:attackKeep` (`id`), `player:block` (`id`, `block`, `blockCmd`), `player:marker` (`kind`, `on`), `player:roll` (`d6`, `d20`, `coin`; also in the lobby); own counters (also in the lobby): `player:counterAdd`, `player:counterRemove`; turns: `player:confirmOrder`, `player:combat`, `player:endTurn` |
+| Phone | `player:hello`, `player:claim`, `player:join` (each also with `device`), `player:quick` (`format`, `count`), `player:startTable` (`format`, or `current` for the rules as they are set; `tokens` of everybody who joined), `player:again` (after a win: the next game, with `quit` back to an empty lobby; `tokens`, not needed on the phone that hosts), `player:update`, `player:leave`, `player:partner`; in the game: `player:life` (±1, ±5), `player:cmd` (±1, `slot` 2 = second commander), `player:poison` (±1), `player:tax` (± its step, `slot`), `player:energy` and `player:experience` (±1), `player:counter` (±1), `player:out` (`on`), `player:shared` (`kind`, `value`), `player:undo`, `player:drain` (`n`, `gain`), `player:concede` (`on`), `player:attack` (`to`, `dmg`, `cmd`, `slot`), `player:attackWithdraw` (`id`), `player:attackCancel` (`id`), `player:attackKeep` (`id`), `player:block` (`id`, `block`, `blockCmd`), `player:marker` (`kind`, `on`), `player:roll` (`d6`, `d20`, `coin`; also in the lobby); own counters (also in the lobby): `player:counterAdd`, `player:counterRemove`; turns: `player:confirmOrder`, `player:combat`, `player:endTurn` |
 | Dashboard | `display:hello` |
 | Game master | `admin:auth`, `admin:setupPin` (first start, local only); after the login: `admin:changePin`, `admin:log`, `admin:claimCode`, `admin:restore`, `admin:start`, `admin:restart`, `admin:rerollStart`, `admin:toLobby`, `admin:resetAll`, `admin:settings`, `admin:edit`, `admin:team`, `admin:kick`, `admin:life`, `admin:cmd`, `admin:poison`, `admin:tax`, `admin:energy`, `admin:experience`, `admin:counter`, `admin:out` (`id`, `on`), `admin:shared` (`kind`, `value`), `admin:partner`, `admin:concede` (`id`, `on`), `admin:marker` (`id` `null` = nobody), `admin:attackConfirm` (`id`), `admin:attackWithdraw` (`id`), `admin:roll`, `admin:seat`, `admin:seatPos`, `admin:table`, `admin:turn` |
 | Server | `state`, `claimed`, `replaced`, `kicked`, `resession`, `admin:revoked` |
@@ -237,7 +240,7 @@ While a saved session waits for the restore decision, the console's game actions
 `err.restoreFirst`. Only `admin:restore` works, besides login, PIN change, log and `admin:claimCode`.
 
 Routes: `/`, `/dash`, `/admin` → `index.html`; `/play` → `play.html`; `/about` → `about.html`;
-`/api/join-info` (join URL, QR SVG, dashboard URL); `/healthz` (JSON with app, version and local name,
+`/api/join-info` (join URL, dashboard URL and console URL, with QR SVGs); `/healthz` (JSON with app, version and local name,
 used by the Android TV app to recognise a server); `/fonts/…` from `node_modules/@fontsource`; everything else from `public/`.
 
 ## Build number
@@ -371,7 +374,7 @@ from `server.js` through `server/` and adds the Socket.IO browser client and the
 CSS refers to. `scripts/prune-deps.mjs <dir>` deletes everything else from `<dir>/node_modules`
 (license files of the kept packages stay). `scripts/stage-server.mjs` (desktop and Android TV builds)
 and the container image run it, so they ship about 2.6 MB instead of 18 MB. `test/runtime.test.js`
-prunes a copy and runs the server and security tests on it.
+prunes a copy and plays a short game on it.
 
 `/about` lists Fortyfall's license (GPL-3.0, link to the source) and exactly the shipped components
 with version and license; `/licenses.txt` holds all license texts. Both come from
@@ -441,16 +444,11 @@ The first command checks a network part that is already running, the second one 
 host in Node.js behind it. Use the second one for native parts. With `mobile/dev/run.mjs` the game host runs in the browser,
 and the check with a client that does not read may fail there: it floods the host with far more messages than a game does.
 
-The tests of the app are part of `npm test`: `test/mobile-build.test.js` (the build and the lan/ rules),
-`test/mobile-host.test.js` (the host without Node.js), `test/mobile-client.test.js` (the socket stand-in),
-`test/mobile-conformance.test.js` (the reference network part against the suite and its broken variants),
-`test/mobile-bridge.test.js` (the bridge), `test/mobile-address.test.js` (which server addresses are allowed),
-`test/mobile-android.test.js` and `test/mobile-ios.test.js` (the native
-projects against the shell, without building them), `test/mobile-altstore.test.js` (the source for SideStore and AltStore),
-`test/mobile-workflows.test.js` (the two workflows and the
-licenses), and `test/mobile-docs.test.js` (store text limits, the user guide's numbers, links and the privacy
-claims in the code). In a browser `test/e2e/mobile-start.test.js`, `mobile-menu`, `mobile-hosting` and `mobile-screen` play in the app, and `test/e2e/mobile-connect.test.js` joins a
-server, with a stand-in for the native part.
+Tests, all part of `npm test`: `test/mobile-build.test.js` (the build and the lan/ rules), `test/mobile-host.test.js` (the host
+without Node.js), `test/mobile-client.test.js` (the socket stand-in), `test/mobile-conformance.test.js` (the reference network
+part against the suite) and `test/mobile-bridge.test.js` (the bridge). The other `test/mobile-*.test.js` check addresses, the
+native projects without building them, the workflows and the texts. `test/e2e/mobile-*.test.js` play in the app in a browser,
+with a stand-in for the native part.
 
 ## Testing
 
@@ -463,27 +461,19 @@ npm run test:e2e                 # browser tests: console, dashboard, phones, ph
 npm run test:all                 # both
 ```
 
-| File | Covers |
+| Files in `test/` | Cover |
 |------|--------|
-| `test/unit.test.js` | `public/rules.js` and `public/common.js` (elimination, winner, timer, counters, texts, attack forms, default names), avatars, translations complete in EN and DE, license files up to date |
-| `test/game.test.js`, `test/attack.test.js`, `test/recap.test.js` | The rules through the events of phones and console, straight at the core (`test/core-host.js`): life, counters, markers, undo, dice, turns, teams, conceding, goals, the attack button, the recap |
-| `test/switch-*.test.js` | One file per switch of the ruleset: poison limit, tax step, life below 0, confirming out, time limit, match, day and night, storm, energy and experience |
-| `test/server.test.js` | The real server over Socket.IO: join, reconnect, claim QR, Quickplay, settings, restart and restore |
-| `test/core.test.js` | The core in a VM context without Node.js: every file loads, other modules are refused, a whole game through the events, save and restore |
-| `test/rules.test.js`, `test/random.test.js` | Turn order, team concede, undo of large groups, seating, restored timer. Ids, codes and dice |
-| `test/security.test.js` | Headers, foreign origin and host names, PIN lockout, first PIN only locally, `INITIAL_PIN`, own address, hostile payloads, flood limit, file rights |
-| `test/runtime.test.js` | The pruned app (only the shipped dependency files) passes the server and security tests |
-| `test/log.test.js`, `test/update.test.js`, `test/mdns.test.js` | Action log and its rotation, update hint (`UPDATE_URL` points the server at a stand-in for GitHub), local name and `_vibelife._tcp` |
-| `test/gamemodes.test.js` | Bundled game modes, `GAMEMODES_DIR`, invalid and missing mode files |
-| `test/themes.test.js`, `test/look-css.test.js`, `test/icons.test.js`, `test/avatar-styles.test.js` | Themes complete and readable, the build step for own looks, icon sets, all 400 avatars |
-| `test/mobile-*.test.js` | The phone app, see [Mobile app](#mobile-app) |
-| `test/e2e/play.test.js`, `table.test.js`, `dashboard.test.js`, `dice.test.js`, `attack.test.js` | A real server in Chromium (`browser-kit.js`): player page, several players on one device, dashboard, dice, attack button. Fails on script errors or CSP violations |
-| `test/e2e/console*.test.js` | The console: login, tabs by keyboard, status line, open attacks, focus during updates, restore, every control, and the tabs Game, Players, Seats and Settings |
-| `test/e2e/play-dialogs.test.js`, `table-menu.test.js`, `dialogs.test.js`, `game-rules.test.js` | Dialogs of the player page, table view and menu button, shared helpers, parts and goals in the pages |
-| `test/e2e/avatar-looks.test.js`, `player-looks.test.js`, `morph.test.js` | Avatars across looks, an own look per player, `VLMorph` and `VLSet` |
-| `test/e2e/mobile-*.test.js` | The phone app in a browser: start screen, menu, hosting, screen sizes (`mobile-kit.js`), joining a server |
+| `game`, `attack`, `recap`, `rules`, `switch-*` | The rules, straight at the core (`core-host.js`) |
+| `core` | The core without Node.js: loads alone, plays a whole game, saves and restores |
+| `server`, `security`, `log`, `update`, `mdns`, `gamemodes` | The real server over Socket.IO |
+| `unit`, `themes`, `icons`, `avatar-styles`, `look-css` | Shared helpers, texts in both languages, looks and avatars complete |
+| `runtime` | The app with only the shipped dependency files |
+| `mobile-*` | The phone app without a phone: build, game host, network part, native projects |
+| `e2e/*` | Everything in Chromium. A script error or CSP violation fails the test |
 
-Every test starts its own server (`test/helpers.js`) on a free port with a temporary state folder.
+Every test starts its own server (`test/helpers.js`) on a free port with a temporary state folder, so files can run at the
+same time. `launch()` in the helpers opens the browser without animations and taps the draw of the starting player away.
+`draw: true` keeps both. Wait for something to happen, not for a fixed time.
 `CHROMIUM_PATH` points the browser tests at another Chromium binary.
 
 Manual run:

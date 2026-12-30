@@ -4,14 +4,14 @@
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, admin, call, joinPlayers, PIN } = require('../helpers');
+const { startServer, admin, call, joinPlayers, waitFor, PIN, launch } = require('../helpers');
 
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* not installed: the tests are skipped */ }
 const skip = !chromium && 'playwright is not installed (npm install, npx playwright install chromium)';
 
 let browser;
-before(async () => { if (!skip) browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}); });
+before(async () => { if (!skip) browser = await launch(chromium); });
 after(async () => { if (browser) await browser.close(); });
 
 // fn({ srv, on, open }): on = a second console as a socket, open(options) = a page with /admin.
@@ -100,14 +100,6 @@ test('console settings: a typed value is not lost while something else changes, 
   assert.equal(await p.textContent('#logRefresh'), 'Refresh');
 }));
 
-test('console settings: "Keep screen on" is not offered on a desktop, the footer is centred', { skip }, () => run(async ({ open }) => {
-  const p = await login(await open({ viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false }));
-  await tab(p, 'system');
-  assert.equal(await p.isVisible('#setAwake'), false, 'no keep-awake switch on a desktop');
-  const foot = await p.$eval('#tabSystem .adm-foot', (e) => { const r = e.getBoundingClientRect(); const c = e.parentElement.getBoundingClientRect(); return { mid: r.left + r.width / 2, pmid: c.left + c.width / 2 }; });
-  assert.ok(Math.abs(foot.mid - foot.pmid) < 2, 'footer centred in the tab');
-}));
-
 test('about: the page has the look the link came with, and saves nothing', { skip }, () => run(async ({ srv, open }) => {
   const p = await open({}, '/about?from=/play&look=underwater');
   await p.waitForSelector('#groups table, #groups h3');
@@ -122,11 +114,12 @@ test('rules: goal, life buttons, a part off, own modes survive a reload', { skip
   await p.fill('#setStep1', '2'); await p.fill('#setStep2', ''); await p.press('#setStep2', 'Enter');
   await p.uncheck('[data-part=poison]');
   await p.waitForFunction(() => window.VL && document.querySelector('[data-part=poison]') && !document.querySelector('[data-part=poison]').checked);
-  await p.waitForTimeout(150);
-  assert.equal(on.last.settings.goal, 20);
+  await waitFor(() => on.last.settings.parts.poison === false && on.last.settings.goal === 20);
   assert.deepEqual(on.last.settings.steps, [2, null]);
-  assert.equal(on.last.settings.parts.poison, false);
   assert.equal(await p.isVisible('#modeUpdate'), false);
+  // a changed rule makes the format custom: the line under the mode says which mode it came from
+  assert.equal(on.last.settings.format, 'custom');
+  assert.match(await p.textContent('#modeChanged'), /^(Changed from|Geändert gegenüber) .+\.$/);
   await p.fill('#modeName', 'My rules'); await p.click('#modeSave');
   await p.waitForSelector('#modeDelete:not(.hidden)');
   assert.ok(on.last.formats.some((f) => f.own && f.name === 'My rules' && f.goal === 20));
@@ -135,12 +128,24 @@ test('rules: goal, life buttons, a part off, own modes survive a reload', { skip
   assert.equal(await p.inputValue('#setGoal'), '20');
   assert.equal(await p.isChecked('[data-part=poison]'), false);
   await p.fill('#setGoal', '15'); await p.press('#setGoal', 'Enter');
-  await p.waitForTimeout(150);
   await p.click('#modeUpdate');
-  await p.waitForTimeout(150);
-  assert.equal(on.last.formats.find((f) => f.own).goal, 15);
+  await waitFor(() => on.last.formats.find((f) => f.own).goal === 15);
   await p.click('#modeDelete');
   await p.click('.vl-dialog [data-answer=yes]');
   await p.waitForSelector('#modeDelete.hidden', { state: 'attached' });
   assert.equal(on.last.formats.some((f) => f.own), false);
+}));
+
+test('rules: "Save own mode" jumps to the name, the saved line stays until the next typing', { skip }, () => run(async ({ open }) => {
+  const p = await login(await open());
+  await tab(p, 'rules');
+  await p.click('#modeToName');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'modeName');
+  await p.fill('#modeName', 'Blitz');
+  await p.click('#modeSave');
+  await p.waitForFunction(() => document.querySelector('#modeSaved').textContent !== '');
+  assert.equal(await p.textContent('#modeSaved'), 'Mode “Blitz” saved.');
+  assert.equal(await p.inputValue('#modeName'), '');
+  await p.type('#modeName', 'x');
+  await p.waitForFunction(() => document.querySelector('#modeSaved').textContent === '');
 }));

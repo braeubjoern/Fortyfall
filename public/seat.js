@@ -73,7 +73,7 @@ const VLSeat = (o) => {
       const asked = on ? VL.attacksBy(st, p.id).filter((a) => a.cancel).length : 0;
       if (asked > s.cancelAsked) buzz([80, 60, 80]);
       s.cancelAsked = asked;
-      if (!s.canAttack(p)) s.atkForm = null;
+      if (!s.canAttack(p)) { s.atkForm = null; s.atkCombat = false; }
       if (s.atkForm) s.atkForm = VL.attackForm(st, p, s.atkForm);
       if (!p || !VL.canDrain(p, st)) s.drnForm = null;
       if (s.drnForm) s.drnForm = VL.drainForm(s.drnForm);
@@ -87,9 +87,27 @@ const VLSeat = (o) => {
     },
 
     // ---------- taps: d = the data-* of the button b
-    openAttack() { buzz(); s.atkForm = {}; o.redraw(true); },
+    // On the own turn the attack starts the combat phase: the turn timer waits while the player chooses.
+    openAttack() {
+      buzz();
+      const st = o.state();
+      const t = st.turn;
+      if (VL.canPause(st) && !VL.inCombat(st) && t.status === 'running' && t.order[t.active] === s.myId) {
+        s.atkCombat = true;
+        s.socket.emit('player:combat', { on: true }, () => {});
+      }
+      s.atkForm = {};
+      o.redraw(true);
+    },
     openDrain() { buzz(); s.drnForm = {}; o.redraw(true); },
-    closeForms() { s.atkForm = null; s.drnForm = null; o.redraw(); },
+    closeForms() {
+      // Nothing sent: the timer goes on, unless combat had started before.
+      if (s.atkForm && s.atkCombat) s.socket.emit('player:combat', { on: false }, () => {});
+      s.atkCombat = false;
+      s.atkForm = null;
+      s.drnForm = null;
+      o.redraw();
+    },
     attackTap(b) {
       const d = b.dataset;
       if (d.atkAct === 'withdraw' || d.atkAct === 'keep') {
@@ -106,13 +124,13 @@ const VLSeat = (o) => {
       if (!form) return;
       buzz();
       if (d.atkTo) form.to = d.atkTo;
-      else if (d.atk) form[d.atk] += Number(d.d);
+      else if (d.atk) form[d.atk] = VL.stepTo(form[d.atk], d);
       else if (d.atkSlot) form.slot = Number(d.atkSlot);
       else if (d.atkAct === 'cancel') return void s.closeForms();
       else if (d.atkAct === 'send') {
         b.disabled = true;
         s.socket.emit('player:attack', { to: form.to, dmg: form.dmg, cmd: form.cmd, slot: form.slot }, (r) => {
-          if (r && r.ok) s.atkForm = null;
+          if (r && r.ok) { s.atkForm = null; s.atkCombat = false; }
           else if (s.atkForm) s.atkForm.err = fail(r);
           o.redraw(true);
         });
@@ -126,7 +144,7 @@ const VLSeat = (o) => {
       const form = s.blkForm;
       if (!form.id) return;
       buzz();
-      if (d.blk) { form[d.blk] += Number(d.d); form.err = ''; return void o.redraw(); }
+      if (d.blk) { form[d.blk] = VL.stepTo(form[d.blk], d); form.err = ''; return void o.redraw(); }
       if (d.blkAct === 'undo') return void s.undo();
       if (d.blkAct === 'all') { form.block = form.blockCmd = VL.ATTACK_MAX; form.err = ''; return void o.redraw(); } // capped by VL.blockForm
       const id = form.id;

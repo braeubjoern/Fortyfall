@@ -51,30 +51,53 @@ window.VLConsoleTabs.game = (ctx) => {
     start: ['admin:start'],
     draw: ['admin:rerollStart'],
     restart: ['admin:restart', 'act.restartQ'],
+    again: ['admin:restart'], // the game is decided: nothing to lose
     lobby: ['admin:toLobby', 'act.lobbyQ'],
   };
   const act = (nr, key, label, cls = '', more = '') => `<button type="button" class="btn ${cls}" data-act="${nr}" data-do="${key}" ${more}>${label}</button>`;
 
   function mainHtml(s) {
-    if (s.phase !== 'running') return act(0, 'start', t('act.start', { n: s.players.length }), 'primary', s.players.length ? '' : 'disabled');
+    if (s.phase !== 'running') {
+      const none = s.players.length ? '' : `<p class="hint">${t('adm.noPlayers')}</p>`; // why the button is locked
+      return act(0, 'start', t('act.start', { n: s.players.length }), 'primary', s.players.length ? '' : 'disabled') + none;
+    }
+    if (VL.winner(s)) return act(0, 'again', t('act.restart'), 'primary');
     const starter = s.players.find((p) => p.id === s.startPlayerId);
     if (!starter) return act(0, 'draw', t('act.draw'), 'primary');
     // Without turns nothing else says who starts.
     return VL.turnsOn(s) ? '' : `<p class="hint">${t('status.running', { n: s.players.length, name: VL.esc(starter.name) })}</p>`;
   }
 
+  // The phone that hosts and plays goes on to its game after the start, as soon as the console is not needed any more:
+  // the starting player is drawn and the seats are fixed.
+  let goFrom = null; // the round before the start
+  function go(s) {
+    if (goFrom === null || s.round === goFrom || s.phase !== 'running') return;
+    if (!s.startPlayerId || (VL.turnsOn(s) && s.turn.status === 'seating')) return;
+    goFrom = null;
+    if (!playsHere()) return;
+    setTimeout(() => $('toGame').click()); // a link that the app's shell opens
+  }
+
+  $('tabGame').addEventListener('change', (e) => {
+    if (e.target.id === 'lobbyFormat') send('admin:settings', { format: e.target.value });
+  });
   $('tabGame').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.do) {
       const [event, question] = ACTIONS[b.dataset.do];
-      send(event, {}, question ? t(question) : null);
+      const round = ctx.state.round;
+      send(event, {}, question ? t(question) : null).then((r) => {
+        if (r && r.ok && ctx.state.app && event !== 'admin:toLobby') { goFrom = round; go(ctx.state); }
+      });
     } else if (b.dataset.roll) send('admin:roll', { kind: b.dataset.roll });
     else if (b.dataset.shared) send('admin:shared', VL.sharedData(b));
     else if (b.dataset.goto) ctx.openTab(b.dataset.goto);
     else if (b.dataset.open) ctx.openTab('players', { focus: b.dataset.open });
     else if (b.id === 'gameReroll') send('admin:rerollStart', {});
     else if (b.id === 'lobbyPlayers') ctx.openTab('players');
+    else if (b.id === 'modeRules') ctx.openTab('rules');
   });
 
   // Share the join address: the app's own sheet, the browser's, the clipboard, or at least select it.
@@ -112,9 +135,18 @@ window.VLConsoleTabs.game = (ctx) => {
       VLSet($('hostJoin'), 'textContent', t(here ? 'app.mySeat' : 'app.joinSelf'));
       $('hostJoin').classList.toggle('primary', !here); // then the start is the next step
       $('tabGame').classList.toggle('in-lobby', !running);
+      show($('toGame'), running && playsHere());
+      $('toGame').classList.toggle('primary', !VL.winner(s)); // then the next game is the main action
+      go(s);
+      const shell = VL.shell();
+      show($('keepOpen'), !running && !!(s.app && shell && shell.hosting && shell.hosting()));
       const turn = turnHtml(s);
       show($('turnPanel'), turn);
       VLMorph($('turnPanel'), turn);
+      show($('modeBox'), !running);
+      VLMorph($('lobbyFormatBox'), VL.formatSelectHtml(s, 'lobbyFormat').replace('<select ', VL.modeLocked(s) ? '<select disabled ' : '<select '));
+      show($('lobbyModeLife'), s.settings.format === 'custom'); // the other modes name both in the select
+      $('lobbyModeLife').textContent = VL.lifeGoalText(s.settings.startingLife, s.settings.goal);
       const main = mainHtml(s);
       show($('adminActions'), main);
       VLMorph($('adminActions'), main);
@@ -128,7 +160,7 @@ window.VLConsoleTabs.game = (ctx) => {
       show($('gameReroll'), running && !!s.startPlayerId); // before that the big button draws
       show($('againBox'), running);
       VLMorph($('rollBtns'), VL.diceHtml(VL.rollLocked(s, Date.now() + ctx.clockOffset) ? 'disabled' : ''));
-      VLMorph($('againBtns'), act(1, 'restart', t('act.restart')) + act(2, 'lobby', t('act.lobby')));
+      VLMorph($('againBtns'), (VL.winner(s) ? '' : act(1, 'restart', t('act.restart'))) + act(2, 'lobby', t('act.lobby')));
 
       const shared = running ? VL.sharedHtml(s) : '';
       show($('sharedBox'), shared);

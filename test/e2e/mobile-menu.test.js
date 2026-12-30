@@ -291,7 +291,7 @@ test('the back button: a page that finishes loading after the switch to the next
     const p = await phone('late', { native: FAKE_LAN });
     await lanGame(p);
     // The dashboard is slow, and the load event of the console comes in the meantime.
-    await p.route((url) => url.pathname === '/dash', async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue(); });
+    await p.route((url) => url.pathname === '/dash', async (route) => { await new Promise((r) => setTimeout(r, 700)); await route.continue(); });
     await go(p, 'dashboard');
     await p.evaluate(() => document.querySelector('iframe.page-view:not([inert])').dispatchEvent(new Event('load')));
     await openMenu(p);
@@ -391,10 +391,12 @@ test('the back button closes the open sheets of a page before it asks about leav
     await frame(p).locator('#claimModal').waitFor({ state: 'hidden' });
     await at(p, '/admin'); // the console is still shown
     await frame(p).locator('#tab-rules').click();
-    await frame(p).locator('.info-btn:visible').first().click();
-    await frame(p).locator('#infoBox').waitFor({ state: 'visible' });
+    const infoBtn = frame(p).locator('.info-btn:visible').first();
+    await infoBtn.click();
+    const infoPanel = frame(p).locator(`#${await infoBtn.getAttribute('aria-controls')}`);
+    await infoPanel.waitFor({ state: 'visible' });
     assert.equal(await back(), true);
-    await frame(p).locator('#infoBox').waitFor({ state: 'hidden' });
+    await infoPanel.waitFor({ state: 'hidden' });
     await at(p, '/admin'); // explanation: the console is still shown
   });
   await run(async () => {

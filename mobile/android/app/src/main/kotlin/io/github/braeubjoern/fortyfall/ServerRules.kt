@@ -8,9 +8,10 @@ import java.net.InetAddress
 // of shell/address.js, checked again here. On top of that loopback is refused: the app's own pages are
 // at localhost, and a page from there would share their storage.
 internal object ServerRules {
-    enum class Nav { LOAD, BROWSER, MENU, DROP }
+    enum class Nav { LOAD, BROWSER, MENU, LEAVE, DROP }
 
     const val MENU_URL = "fortyfall-app://menu"
+    const val LEAVE_URL = "fortyfall-app://leave" // the main menu at the end of a game
     const val DEFAULT_PAGE = "/play"
     private const val PLAY = "seat"
     private val PAGES = mapOf("/play" to PLAY, "/dash" to "dashboard", "/admin" to "settings")
@@ -54,6 +55,7 @@ internal object ServerRules {
     // Where a main page or a frame may go. Links to other servers open in the browser, and only after a tap.
     fun navigation(url: String, origin: String, mainFrame: Boolean, tapped: Boolean): Nav {
         if (mainFrame && (url == MENU_URL || url.startsWith("$MENU_URL?"))) return Nav.MENU
+        if (mainFrame && url == LEAVE_URL) return Nav.LEAVE
         val to = origin(url) ?: return Nav.DROP
         return when {
             to == origin -> Nav.LOAD

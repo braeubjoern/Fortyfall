@@ -17,19 +17,22 @@ const CLAIM_TTL_MS = 10 * 60 * 1000;
 const claims = new Map();
 function createClaim(playerId) {
   for (const [code, c] of claims) if (c.playerId === playerId || c.expires < Date.now()) claims.delete(code);
-  const code = random.code();
+  const code = random.claimCode();
   claims.set(code, { playerId, expires: Date.now() + CLAIM_TTL_MS });
   return code;
 }
 // The answer to admin:claimCode: a link with a new code for the player and its QR code. base: the page to join.
 async function claimLink(playerId, base, qrSvg) {
-  const url = `${base}?claim=${createClaim(playerId)}`;
-  return { ok: true, url, svg: await qrSvg(url), minutes: CLAIM_TTL_MS / 60000 };
+  const code = createClaim(playerId);
+  const url = `${base}?claim=${code}`;
+  return { ok: true, url, code, svg: await qrSvg(url), minutes: CLAIM_TTL_MS / 60000 };
 }
-// Takes a code (it works once): the player id, or null if it is unknown or expired.
+// Takes a code (it works once; case, spaces and dashes do not count): the player id, or null if it is unknown
+// or expired.
 function redeemClaim(code) {
-  const claim = claims.get(code);
-  claims.delete(code);
+  const key = String(code).toUpperCase().replace(/[\s-]/g, '');
+  const claim = claims.get(key);
+  claims.delete(key);
   return claim && claim.expires > Date.now() ? claim.playerId : null;
 }
 function dropClaims(playerId) {

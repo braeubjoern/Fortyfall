@@ -53,6 +53,7 @@ internal class ServerPage(
         // The first page could not be loaded.
         fun failed(failure: ServerProbe.Failure)
         fun menu()
+        fun leave()
         fun crashed()
     }
 
@@ -230,6 +231,8 @@ internal class ServerPage(
             when (ServerRules.navigation(request.url.toString(), origin, request.isForMainFrame, request.hasGesture())) {
                 ServerRules.Nav.LOAD -> false
                 ServerRules.Nav.MENU -> true.also { if (ready) events.menu() }
+                // Later: it ends the web view that is asking.
+                ServerRules.Nav.LEAVE -> true.also { if (ready) main.post { events.leave() } }
                 ServerRules.Nav.BROWSER -> true.also { openInBrowser(request.url) }
                 ServerRules.Nav.DROP -> true
             }

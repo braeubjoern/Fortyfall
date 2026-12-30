@@ -70,11 +70,12 @@ test('log files rotate: at most 10 files, none over the size limit', async () =>
   const srv = await startServer({ env: { LOG_MAX_BYTES: String(max) } });
   try {
     const gm = await admin(srv);
-    const [p] = await joinPlayers(srv, 1);
+    const ps = await joinPlayers(srv, 6); // together they may send more per second
     await call(gm, 'admin:start', {});
-    for (let i = 0; i < 120; i++) await call(p.socket, 'player:life', { delta: i % 2 ? 1 : -1 });
+    const changes = (n) => Promise.all(ps.map(async (p) => { for (let i = 0; i < n; i++) await call(p.socket, 'player:life', { delta: i % 2 ? 1 : -1 }); }));
+    await changes(18);
     await waitFor(() => readLogs(srv.dir).includes('fortyfall.9.log'));
-    for (let i = 0; i < 20; i++) await call(p.socket, 'player:life', { delta: 1 });
+    await changes(16);
     const files = readLogs(srv.dir);
     assert.deepEqual(files, ['fortyfall.1.log', 'fortyfall.2.log', 'fortyfall.3.log', 'fortyfall.4.log', 'fortyfall.5.log',
       'fortyfall.6.log', 'fortyfall.7.log', 'fortyfall.8.log', 'fortyfall.9.log', 'fortyfall.log']);

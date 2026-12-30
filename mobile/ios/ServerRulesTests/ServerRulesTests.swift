@@ -104,7 +104,9 @@ final class ServerRulesTests: XCTestCase {
         XCTAssertEqual(go("fortyfall-app://menu", fromPage: false), .drop)
         XCTAssertEqual(go("fortyfall-app://menu", .frame), .drop)
         XCTAssertEqual(go("fortyfall-app://menu", .window), .drop)
-        XCTAssertEqual(go("fortyfall-app://leave"), .drop)
+        XCTAssertEqual(go("fortyfall-app://leave"), .leave)
+        XCTAssertEqual(go("fortyfall-app://leave", fromPage: false), .drop)
+        XCTAssertEqual(go("fortyfall-app://leave", .frame), .drop)
         XCTAssertEqual(go("fortyfall-app://menus"), .drop)
     }
 

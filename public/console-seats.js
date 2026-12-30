@@ -52,13 +52,15 @@ window.VLConsoleTabs.seats = (ctx) => {
       const hex = p ? VL.hexOf(s, p) : '';
       const on = !!p && p.id === picked;
       const starts = !!p && p.id === s.startPlayerId && running;
+      const team = !!p && VL.teamOf(p, s) ? t('team', { n: p.team }) : ''; // shared life: the team beside the name
       const at = keyed && keyed.i === i ? keyed : x;
       const cls = ['seat', p ? 'taken' : 'empty', on ? 'sel' : '', p && active && p.id === active.id ? 'active' : ''].filter(Boolean).join(' ');
       return `<button type="button" class="${cls}" data-key="${i}" data-seat="${i}" aria-pressed="${on}" aria-describedby="seatKeys"
-          aria-label="${VL.esc(p ? t('con.seat', { n: number[i], name: p.name }) + (starts ? `, ${t('tile.start')}` : '') : t('con.seatFree', { n: number[i] }))}"
+          aria-label="${VL.esc(p ? t('con.seat', { n: number[i], name: p.name }) + (starts ? `, ${t('tile.start')}` : '') + (team ? `, ${team}` : '') : t('con.seatFree', { n: number[i] }))}"
           style="left:${seatX(at.x)};top:${seatY(at.y)};${p ? `background:${hex};color:${VL.textOn(hex)}` : ''}">
         <span class="seat-no">${number[i]}</span>
         <span class="seat-name">${p ? VL.esc(p.name) : t('tbl.free')}</span>
+        ${team ? `<span class="seat-team">${VL.esc(team)}</span>` : ''}
         ${starts ? `<span class="seat-start">${t('tile.start')}</span>` : ''}
       </button>`;
     }).join(''));
@@ -68,7 +70,8 @@ window.VLConsoleTabs.seats = (ctx) => {
     VLMorph($('tblFree'), !players.length ? '' : free.length
       ? `<div class="tbl-free-title">${t('tbl.noSeat')}</div>` + free.map((p) => {
         const hex = VL.hexOf(s, p);
-        return `<button type="button" class="free-chip ${p.id === picked ? 'sel' : ''}" data-key="${p.id}" data-free="${p.id}" aria-pressed="${p.id === picked}" style="background:${hex};color:${VL.textOn(hex)}">${VL.esc(p.name)}</button>`;
+        const team = VL.teamOf(p, s) ? ` <small>${VL.esc(t('team', { n: p.team }))}</small>` : '';
+        return `<button type="button" class="free-chip ${p.id === picked ? 'sel' : ''}" data-key="${p.id}" data-free="${p.id}" aria-pressed="${p.id === picked}" style="background:${hex};color:${VL.textOn(hex)}">${VL.esc(p.name)}${team}</button>`;
       }).join('')
       : `<div class="tbl-ok">${t('tbl.allSeated')}</div>`);
 

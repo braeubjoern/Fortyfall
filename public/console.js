@@ -29,51 +29,39 @@ window.VLConsole = {
     const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
     // ---------------------------------------------------------------- explanations
-    // A click or tap on an (i) opens its text in a small box below it; the same (i), a click elsewhere,
-    // Escape or scrolling closes it. data-info = the text keys, one paragraph each.
-    const info = document.createElement('div');
-    info.id = 'infoBox';
-    info.className = 'info-box hidden';
-    info.setAttribute('role', 'status');
-    document.body.appendChild(info);
-    let infoBtn = null; // the open one
-    let infoTop = 0; // where it is
-    function closeInfo() {
-      if (!infoBtn) return;
-      infoBtn.setAttribute('aria-expanded', 'false');
-      infoBtn = null;
-      info.classList.add('hidden');
+    // A click or tap on an (i) opens its text below its row; several can stay open. The same (i) closes it,
+    // Escape closes the last one opened. data-info = the text keys, one paragraph each.
+    const infoOpen = []; // the open (i) buttons, oldest first
+    let infoSeq = 0;
+    let infoLang = I18N.lang;
+    function infoPanel(btn) {
+      if (!btn.infoPanel) {
+        const panel = document.createElement('div');
+        panel.id = `info-${++infoSeq}`;
+        panel.className = 'info-panel hidden';
+        const row = btn.closest('.con-switch, .con-field, h1, h2, h3, h4, p');
+        (row || btn).after(panel); // a bare (i) keeps its panel inside its own box
+        btn.setAttribute('aria-controls', panel.id);
+        btn.infoPanel = panel;
+      }
+      return btn.infoPanel;
+    }
+    function setInfo(btn, on) {
+      const panel = infoPanel(btn);
+      const i = infoOpen.indexOf(btn);
+      if (on && i < 0) infoOpen.push(btn);
+      if (!on && i >= 0) infoOpen.splice(i, 1);
+      if (on) panel.innerHTML = btn.dataset.info.split(' ').map((k) => `<p>${t(k)}</p>`).join('');
+      panel.classList.toggle('hidden', !on);
+      btn.setAttribute('aria-expanded', String(on));
     }
     document.addEventListener('click', (e) => {
-      if (info.contains(e.target)) return;
       const btn = e.target.closest('.info-btn');
-      const again = btn === infoBtn;
-      closeInfo();
-      if (!btn || again) return;
-      infoBtn = btn;
-      btn.setAttribute('aria-expanded', 'true');
-      info.innerHTML = btn.dataset.info.split(' ').map((k) => `<p>${t(k)}</p>`).join('');
-      info.classList.remove('hidden');
-      placeInfo();
+      if (btn) setInfo(btn, !infoOpen.includes(btn));
     });
-    function placeInfo() {
-      const r = infoBtn.getBoundingClientRect();
-      infoTop = r.top;
-      const below = r.bottom + 8;
-      const left = Math.min(r.left - 12, innerWidth - info.offsetWidth - 12);
-      info.style.left = `${Math.max(12, left)}px`;
-      info.style.top = `${below + info.offsetHeight > innerHeight - 12 ? Math.max(12, r.top - 8 - info.offsetHeight) : below}px`;
-    }
-    // After an update of the page: the box follows its (i), or closes if that is gone.
-    function checkInfo() {
-      if (!infoBtn) return;
-      if (infoBtn.getClientRects().length) placeInfo();
-      else closeInfo();
-    }
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeInfo(); });
-    // Only when the (i) has really moved: the event of a scroll before the click can arrive after it.
-    document.addEventListener('scroll', () => { if (infoBtn && Math.abs(infoBtn.getBoundingClientRect().top - infoTop) > 4) closeInfo(); }, true);
-    window.addEventListener('resize', closeInfo);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && infoOpen.length) setInfo(infoOpen[infoOpen.length - 1], false);
+    });
 
     // ---------------------------------------------------------------- login
     socket.on('connect', () => {
@@ -82,6 +70,9 @@ window.VLConsole = {
       render();
     });
     socket.on('disconnect', () => render());
+    // The settings of the phone app without a game show this page with the ruleset only (/admin?rules, shell.js).
+    const RULES_ONLY = !!VL.shell() && new URLSearchParams(location.search).has('rules');
+    document.body.classList.toggle('rules-only', RULES_ONLY);
     if (MODE === 'admin') $('adminModal').classList.remove('hidden');
 
     function logout() {
@@ -113,13 +104,20 @@ window.VLConsole = {
       logout();
     });
 
+    $('pinInput').addEventListener('input', () => $('pinInput').removeAttribute('aria-invalid'));
     $('pinForm').onsubmit = (e) => {
       e.preventDefault();
       const pin = $('pinInput').value;
       socket.emit('admin:auth', { pin }, (r) => {
         isAdmin = r.ok;
         if (r.ok) { sessionStorage.setItem('vl-pin', pin); $('pinError').textContent = ''; $('pinInput').value = ''; }
-        else $('pinError').textContent = r.error ? I18N.err(r) : t('pin.wrong');
+        else {
+          $('pinError').textContent = r.error ? I18N.err(r) : t('pin.wrong');
+          // A wrong PIN: the field is marked and selected again, ready for the next try.
+          $('pinInput').setAttribute('aria-invalid', 'true');
+          $('pinInput').focus();
+          $('pinInput').select();
+        }
         render();
       });
     };
@@ -171,8 +169,34 @@ window.VLConsole = {
         send('admin:life', { id, delta: Number(d) });
       } else send('admin:turn', { action: b.dataset.turn }, b.dataset.confirm ? { text: b.dataset.confirm, danger: false } : null);
     });
+    // A life typed by hand counts 700 ms after the last key press, and at Enter or when the field is left (change).
+    // The same value is sent once per typing. Nothing is sent for an empty or not whole value (a lone minus sign).
+    const LIFE_TYPING_MS = 700;
+    const lifeSent = new Map(); // player -> the value sent during the current typing
+    const lifeTimers = new Map();
+    const sendLife = (field) => {
+      const id = field.dataset.setlife;
+      const v = field.value.trim();
+      if (!/^-?\d+$/.test(v) || lifeSent.get(id) === v) return;
+      lifeSent.set(id, v);
+      send('admin:life', { id, value: v });
+    };
+    panels.addEventListener('input', (e) => {
+      if (!e.target.matches('[data-setlife]')) return;
+      const id = e.target.dataset.setlife;
+      clearTimeout(lifeTimers.get(id));
+      lifeTimers.set(id, setTimeout(() => sendLife(e.target), LIFE_TYPING_MS));
+    });
     panels.addEventListener('change', (e) => {
-      if (e.target.matches('[data-setlife]')) send('admin:life', { id: e.target.dataset.setlife, value: e.target.value });
+      if (!e.target.matches('[data-setlife]')) return;
+      clearTimeout(lifeTimers.get(e.target.dataset.setlife));
+      sendLife(e.target);
+    });
+    // Leaving the field: the next typing starts afresh and the field shows the newest state.
+    panels.addEventListener('focusout', (e) => {
+      if (!e.target.matches('[data-setlife]')) return;
+      clearTimeout(lifeTimers.get(e.target.dataset.setlife));
+      lifeSent.delete(e.target.dataset.setlife);
     });
 
     // ---------------------------------------------------------------- tabs
@@ -181,6 +205,7 @@ window.VLConsole = {
     const scrolled = {}; // tab -> how far it was scrolled
     let tab = 'game';
     try { const last = sessionStorage.getItem('vl-tab'); if (TABS.includes(last)) tab = last; } catch { /* storage blocked */ }
+    if (RULES_ONLY) tab = 'rules';
 
     function markTab() {
       for (const name of TABS) {
@@ -192,6 +217,7 @@ window.VLConsole = {
     }
 
     function openTab(name, opts = {}) {
+      if (RULES_ONLY) name = 'rules';
       const from = panel(tab);
       const changed = name !== tab;
       const hadFocus = from.contains(document.activeElement);
@@ -209,7 +235,6 @@ window.VLConsole = {
       // The button that was pressed may be in the panel that is hidden now.
       if (!done && changed && (hadFocus || opts.focus !== undefined)) panel(tab).focus({ preventScroll: true });
       VL.tickTimers(page.state, page.clockOffset);
-      checkInfo();
     }
 
     // Tabs at the side: short screens in landscape and wide screens (styles/console/frame.css).
@@ -341,7 +366,6 @@ window.VLConsole = {
       VLMorph(list, shown.map((a) => attackHtml(s, a)).join('') + (open.length > 1
         ? `<button type="button" class="btn adm-atk-more" data-key="more" data-atk-more aria-expanded="${allAttacks}" aria-label="${VL.esc(t('con.moreAttacks', { n: open.length - 1 }))}">${t('con.more', { n: open.length - 1 })}${VL.icon('chevron')}</button>` : ''));
       if (hadFocus && document.activeElement === document.body) (list.querySelector('button:not(:disabled)') || panel(tab)).focus({ preventScroll: true });
-      checkInfo();
     }
     // The answer to what was sent just before never comes.
     socket.on('disconnect', () => { if (sent.size) { sent.clear(); renderAttacks(); } });
@@ -386,7 +410,8 @@ window.VLConsole = {
       const starter = s.players.find((p) => p.id === s.startPlayerId);
       const win = VL.winner(s);
       setText($('gameStatus'), s.restore ? t('con.restore')
-        : s.phase === 'running' ? t('status.running', { n: s.players.length, name: starter ? starter.name : '–' }) + (win ? t('status.won', { name: VL.sideName(win) }) : '')
+        : win ? t('status.wonBy', { name: VL.sideName(win) })
+        : s.phase === 'running' ? t('status.running', { n: s.players.length, name: starter ? starter.name : '–' })
         : t('status.lobby', { n: s.players.length, max: s.maxPlayers, online: s.players.filter((p) => p.connected).length }));
       // Nobody can join during a game: the addresses fold into one line when it starts and open again in
       // the lobby. In between the game master opens and closes them as they like.
@@ -419,13 +444,29 @@ window.VLConsole = {
     const modules = Object.fromEntries(TABS.map((name) => [name, window.VLConsoleTabs[name](ctx)]));
     markTab();
 
+    let pinShown = false;
     function render() {
       if (MODE !== 'admin') return;
       const s = page.state;
+      if (infoLang !== I18N.lang) { // open explanations follow a new language
+        infoLang = I18N.lang;
+        infoOpen.forEach((b) => setInfo(b, true));
+      }
+      // The name of each (i) names its topic: "Explanation: Monarch" (the label beside it).
+      document.querySelectorAll('.info-btn').forEach((b) => {
+        infoPanel(b);
+        const topic = b.dataset.topic ? t(b.dataset.topic) : b.previousElementSibling ? b.previousElementSibling.textContent.trim() : '';
+        const name = topic ? `${t('info.open')}: ${topic}` : t('info.open');
+        if (b.getAttribute('aria-label') !== name) b.setAttribute('aria-label', name);
+      });
       const setup = !!(s && s.pinSetup) && !isAdmin;
       show($('pinView'), !isAdmin);
       show($('adminView'), isAdmin);
       show($('pinLogin'), !setup);
+      // The PIN field gets the focus once, when the login appears; a redraw does not take it back.
+      const login = !isAdmin && !setup;
+      if (login && !pinShown) $('pinInput').focus();
+      pinShown = login;
       show($('pinSetup'), setup && IS_LOCAL);
       show($('pinSetupRemote'), setup && !IS_LOCAL);
       setText($('pinConnection'), s && !socket.connected ? t('status.disconnected') : '');
@@ -435,6 +476,13 @@ window.VLConsole = {
       // The phone app's console has no server: its server-only parts are hidden (styles/display.css).
       document.body.classList.toggle('in-app', !!s.app);
       renderInfo(s);
+      // In the TV app the phones need only the same Wi-Fi: no firewall commands (display.js keeps the key set here).
+      const fw = $('fwHint');
+      const fwKey = s.tvServer ? 'ci.fwTextTv' : 'ci.fwText';
+      if (fw && fw.dataset.i18nHtml !== fwKey) {
+        fw.dataset.i18nHtml = fwKey;
+        I18N.apply(fw.parentElement);
+      }
       renderAttacks();
       if (isAdmin) {
         renderStatus(s);
@@ -446,7 +494,6 @@ window.VLConsole = {
         }
         VL.tickTimers(s, page.clockOffset);
       }
-      queueMicrotask(checkInfo);
     }
 
     return { render };

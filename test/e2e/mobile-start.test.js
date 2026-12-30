@@ -37,18 +37,21 @@ test('quickplay: players and mode from the start screen, random names, the game 
     await openQuick(p);
     assert.deepEqual(await counts(), ['2', '3', '4'], 'a phone has room for four');
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/quick-phone.png` });
-    await p.click('#quickCount .btn:text-is("3")');
     await p.selectOption('#quickMode', 'brawl');
+    assert.deepEqual(await counts(), ['2'], 'Brawl for two');
+    await p.selectOption('#quickMode', 'brawlmulti');
+    assert.deepEqual(await counts(), ['3', '4']);
+    await p.click('#quickCount .btn:text-is("3")');
     assert.match(await p.locator('#quickLine').innerText(), /^3 players · Brawl/);
     await p.click('#quickGo');
     const f = frame(p);
     await f.locator('#table .seat .g-life').nth(2).waitFor({ state: 'visible' });
-    assert.deepEqual((await f.locator('#table .g-life').allInnerTexts()).map((x) => x.trim()), ['25', '25', '25']);
+    assert.deepEqual((await f.locator('#table .g-life').allInnerTexts()).map((x) => x.trim()), ['30', '30', '30']);
     const names = await f.locator('body').evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('vl-token')).length);
     assert.equal(names, 3, 'every seat has its own login');
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/quick-table.png` });
     await lifePlus(p);
-    await f.locator('#table .g-life:text-is("26")').first().waitFor();
+    await f.locator('#table .g-life:text-is("31")').first().waitFor();
 
     // Leaving keeps it; another quick game asks before it replaces the saved one.
     await go(p, 'leave');
@@ -57,7 +60,7 @@ test('quickplay: players and mode from the start screen, random names, the game 
     await p.click('#quickGo');
     await p.click('#dlgNo');
     assert.equal(await p.locator('#start').isVisible(), true);
-    await p.click('#quickCount .btn:text-is("2")');
+    await p.selectOption('#quickMode', 'brawl');
     await p.click('#quickGo');
     await p.click('#dlgYes');
     await frame(p).locator('#table .g-life').nth(1).waitFor({ state: 'visible' });
@@ -71,7 +74,7 @@ test('quickplay: players and mode from the start screen, random names, the game 
     await p.click('#quickGo');
     await p.click('#dlgYes');
     await frame(p).locator('#table .g-life').nth(1).waitFor({ state: 'visible' });
-    assert.match(await frame(p).locator('#table .seat').first().innerText(), /\/ 20/);
+    assert.match(await frame(p).locator('#table .seat').first().innerText(), /Goal 20/);
     assert.equal(await frame(p).locator('#table .s-atk:visible').count(), 0, 'no attack button');
   });
 });
@@ -255,7 +258,7 @@ test('the shell: without the native part hosting and joining are disabled and sa
   });
 });
 
-test('settings on the start screen: language, look and animations apply at once and to the next game', { skip }, async () => {
+test('settings and ruleset on the start screen: they apply at once and to the next game', { skip }, async () => {
   await run(async () => {
     const p = await phone('prefs', { native: FAKE_LAN });
     await open(p);
@@ -267,11 +270,18 @@ test('settings on the start screen: language, look and animations apply at once 
     await p.selectOption('#prefTheme', 'collective');
     assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'collective');
     await p.locator('#prefAnim').uncheck();
+    await p.click('#prefTabRules');
+    const rules = p.frameLocator('#prefRules iframe');
+    await rules.locator('#setLife').waitFor();
+    assert.equal(await rules.locator('#conTabs').isVisible(), false, 'only the ruleset, the tabs are those of the shell');
+    assert.equal(await p.locator('#prefLang').isVisible(), false);
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/rules.png` });
+    await rules.locator('#setLife').fill('33');
     assert.equal(await p.evaluate(() => window.__back()), true, 'the back button leads to the start screen');
     assert.equal(await p.locator('#start').isVisible(), true);
     assert.equal(await p.evaluate(() => document.activeElement.id), 'prefsOpen');
     assert.equal(await p.locator('#continueBox').isVisible(), false, 'settings alone are no saved game');
-    await p.waitForFunction(() => /collective/.test(localStorage.getItem('ff-session') || ''));
+    await p.waitForFunction(() => /collective/.test(localStorage.getItem('ff-session') || '') && /"startingLife":33/.test(localStorage.getItem('ff-session')));
     await open(p);
     await p.click('#prefsOpen');
     assert.deepEqual([await p.inputValue('#prefLang'), await p.inputValue('#prefTheme'), await p.isChecked('#prefAnim')], ['de', 'collective', false], 'kept after a restart');
@@ -302,7 +312,7 @@ test('the shared table starts at once with a game mode and its defaults, the pla
         else await f.locator('.seat-add:visible').first().waitFor();
         if (!i) continue;
         await f.locator('.bar-start').click();
-        assert.equal(await f.locator('.start-mode').count(), i === 3 ? 15 : 12, `${i + 1} players: the modes with teams need four`);
+        assert.equal(await f.locator('.start-mode').count(), i === 3 ? 14 : 11, `${i + 1} players: the modes with teams need four, the current one is not listed twice`);
         const box = await f.locator('#startCancel').boundingBox();
         assert.ok(box.y >= 0 && box.y + box.height <= size.height, 'Cancel is in view');
         await f.locator('#startCancel').click();
@@ -315,5 +325,85 @@ test('the shared table starts at once with a game mode and its defaults, the pla
       assert.deepEqual((await f.locator('#table .s-name').allTextContents()).map((x) => x.trim()).sort(), ['Anna', 'Ben', 'Cleo', 'Dora']);
       assert.equal(await f.locator('.bar-start').isVisible(), false);
     }
+  });
+});
+
+test('a mode chosen on the start screen is the one of the next game, and the table starts it without a second listing', { skip }, async () => {
+  await run(async () => {
+    const p = await phone('chosen mode', { native: FAKE_LAN });
+    await open(p);
+    await openQuick(p);
+    const name = await p.locator('#quickMode option[value="brawl"]').textContent();
+    await p.selectOption('#quickMode', 'brawl');
+    await p.click('#device');
+    const f = frame(p);
+    await f.locator('#nameInput').fill('Anna');
+    await f.locator('#joinBtn').click();
+    await f.locator('.seat-add:visible').first().waitFor();
+    await f.locator('.seat-add:visible').first().click();
+    await f.locator('#nameInput').fill('Ben');
+    await f.locator('#joinBtn').click();
+    await f.locator('#table .seat[data-mode="wait"]').nth(1).waitFor();
+    await f.locator('.bar-start').click();
+    const own = f.locator('[data-mode-id="current"]');
+    await own.waitFor();
+    assert.ok((await own.textContent()).includes(name), 'the settings of the host are the chosen mode');
+    assert.equal(await f.locator('.start-mode[data-mode-id="brawl"]').count(), 0, 'not listed twice');
+    // Rules changed after the choice are the newer ones.
+    const q = await phone('chosen mode, then rules', { native: FAKE_LAN });
+    await open(q);
+    await openQuick(q);
+    await q.selectOption('#quickMode', 'brawl');
+    await q.click('#prefsOpen');
+    await q.click('#prefTabRules');
+    await q.frameLocator('#prefRules iframe').locator('#setLife').fill('33');
+    await q.click('#prefsBack');
+    await q.waitForFunction(() => /"startingLife":33/.test(localStorage.getItem('ff-session') || ''));
+    await q.click('#device');
+    await frame(q).locator('#nameInput').fill('Anna');
+    await frame(q).locator('#joinBtn').click();
+    await q.waitForFunction(() => /"name":"Anna"/.test(localStorage.getItem('ff-session') || '')); // saved after the mode would have been sent
+    assert.ok(await q.evaluate(() => /"startingLife":33/.test(localStorage.getItem('ff-session'))), 'the choice does not undo them');
+  });
+});
+
+test('settings: Vibration turns the app\'s buzzes off; Reset everything clears the saved game and keeps the settings', { skip }, async () => {
+  await run(async () => {
+    const p = await phone('reset', { native: FAKE_LAN });
+    await open(p);
+    await p.click('#prefsOpen');
+    assert.equal(await p.isDisabled('#prefReset'), true, 'no saved game, nothing to reset');
+    await p.click('#prefsBack');
+    await p.evaluate(() => { window.__buzzes = 0; navigator.vibrate = () => { window.__buzzes += 1; return true; }; });
+    const buzz = () => p.evaluate(() => { window.FortyfallShell.haptic('press'); return window.__buzzes; });
+    assert.equal(await buzz(), 1, 'vibrates by default');
+    await p.click('#prefsOpen');
+    await p.locator('#prefVibrate').uncheck();
+    assert.equal(await buzz(), 1, 'switched off: no vibration');
+    assert.equal(await p.evaluate(() => localStorage.getItem('vl-vibrate')), '0', 'kept for this device');
+    await p.locator('#prefVibrate').check();
+    assert.equal(await buzz(), 2);
+    await p.locator('#prefAnim').uncheck();
+    await p.click('#prefsBack');
+
+    await playGame(p, ['Anna']);
+    await go(p, 'leave');
+    await p.locator('#dlgYes').click();
+    await p.locator('#continue').waitFor({ state: 'visible' });
+    await p.click('#prefsOpen');
+    assert.equal(await p.isDisabled('#prefReset'), false, 'a saved game can be reset');
+    await p.click('#prefReset');
+    assert.equal(await p.locator('#dialog').isVisible(), true, 'asked first');
+    await p.locator('#dlgNo').click();
+    await p.click('#prefsBack');
+    await p.locator('#continue').waitFor({ state: 'visible' });
+    await p.click('#prefsOpen');
+    await p.click('#prefReset');
+    await p.locator('#dlgYes').click();
+    await p.waitForFunction(() => document.querySelector('#prefReset').disabled);
+    await p.click('#prefsBack');
+    await p.locator('#continueBox').waitFor({ state: 'hidden' });
+    await p.click('#prefsOpen');
+    assert.deepEqual([await p.isChecked('#prefAnim'), await p.isChecked('#prefVibrate')], [false, true], 'the settings stay');
   });
 });

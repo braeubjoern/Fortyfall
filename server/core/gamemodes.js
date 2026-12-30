@@ -119,9 +119,20 @@ function rulesOf(settings) {
   };
 }
 
+// Match length and match time are rules of a mode only when the mode sets them (a value other than the default).
+// Otherwise a Best of 3 would turn every mode into a custom one.
+const MATCH_OPTS = ['bestOf', 'matchTime'];
+
 // Whether the settings still are what mode f says.
 function sameRules(settings, f) {
-  return JSON.stringify(rulesOf(settings)) === JSON.stringify({ life: f.life, shared: !!f.shared, goal: f.goal ?? null, steps: f.steps, cmdLethal: f.cmdLethal, parts: f.parts, opts: f.opts });
+  const have = rulesOf(settings);
+  const want = { life: f.life, shared: !!f.shared, goal: f.goal ?? null, steps: f.steps, cmdLethal: f.cmdLethal, parts: f.parts, opts: { ...f.opts } };
+  for (const k of MATCH_OPTS) {
+    if (f.opts && f.opts[k] !== DEFAULT_OPTS[k]) continue; // the mode names it: compare it
+    delete have.opts[k];
+    delete want.opts[k];
+  }
+  return JSON.stringify(have) === JSON.stringify(want);
 }
 
 // Choosing a mode copies all its rules (not for 'custom').

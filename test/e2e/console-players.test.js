@@ -3,14 +3,14 @@
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, admin, call, joinPlayers, waitFor, PIN, AVATARS } = require('../helpers');
+const { startServer, admin, call, joinPlayers, waitFor, PIN, AVATARS, launch } = require('../helpers');
 
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* not installed: the tests are skipped */ }
 const skip = !chromium && 'playwright is not installed (npm install, npx playwright install chromium)';
 
 let browser;
-before(async () => { if (!skip) browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}); });
+before(async () => { if (!skip) browser = await launch(chromium); });
 after(async () => { if (browser) await browser.close(); });
 
 // fn({ srv, on, open }): on = a second console as a socket, open(options) = a page with /admin.
@@ -229,7 +229,7 @@ test('players: the signs in the short row, names are only text', { skip }, () =>
   assert.equal(await p.locator('#x').count(), 0);
   assert.match(await p.textContent(`${row(a.id)} .ap-signs`), /Monarch.*Team 2/);
   assert.match(await p.textContent(`${row(b.id)} .ap-signs`), /not connected/);
-  assert.match(await p.textContent(`${row(c.id)} .ap-signs`), /^out$/);
+  assert.match(await p.textContent(`${row(c.id)} .ap-signs`), /^Eliminated$/);
   assert.equal(await p.getAttribute(`#adminPlayers [data-setlife="${b.id}"]`, 'aria-label'), 'Life of P2');
   await p.click(opener(a.id));
   assert.equal(await p.locator(`${row(a.id)} [data-cmd="${a.id}|${b.id}|1|1"]`).getAttribute('aria-label'), 'Commander damage from P2: +1');
@@ -258,4 +258,17 @@ test('players: a game on one device has no "New device" and no offline sign', { 
   assert.equal(await p.locator('#adminPlayers .ap-away, #adminPlayers .av.off').count(), 0);
   assert.equal(await p.isVisible('[data-claim]'), false);
   assert.equal(await p.isVisible('[data-kick]'), true);
+}));
+
+test('players: an eliminated player says "Eliminated", the minus is locked, the plus stays', { skip }, () => run(async ({ srv, on, open }) => {
+  const ps = await joinPlayers(srv, 2);
+  await call(on, 'admin:start');
+  await call(on, 'admin:life', { id: ps[0].id, delta: -60 });
+  const p = await login(await open({}));
+  await tab(p, 'players');
+  await p.waitForSelector(`${row(ps[0].id)} .ap-row.ap-dead`);
+  assert.match(await p.textContent(`${row(ps[0].id)} .ap-words`), /Eliminated/);
+  assert.equal(await p.isDisabled(`${row(ps[0].id)} [data-life$="|-1"]`), true, 'minus locked');
+  assert.equal(await p.isDisabled(`${row(ps[0].id)} [data-life$="|1"]`), false, 'plus stays');
+  assert.equal(await p.$(`${row(ps[1].id)} .ap-dead`), null, 'the others are not dimmed');
 }));

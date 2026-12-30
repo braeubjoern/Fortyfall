@@ -53,9 +53,12 @@ opens its dashboard. Phones join via the QR code as usual.
 
 - **First PIN:** before the first start the app asks for the admin PIN, typed twice with the TV keyboard.
   The server stores only a hash of it, in the app's private storage. The game master then logs in on a
-  phone at `/admin`.
+  phone: the QR code marked **Game master: scan here** on the dashboard lobby opens the console there.
 - At the next start **Start server on this TV** is selected, so **OK** starts it. While it runs, **Open
   the dashboard of this TV** opens it again. **Stop server on this TV** stops it, and the game is saved.
+- When a game is won, the dashboard of this TV has two buttons: **Play again** starts the next game with the same players,
+  without the PIN. **Stop server** asks first, saves the game and goes back to the server list.
+- In the lobby and during a game, the top bar has **Stop server** too, next to **Reload**. The bar also says where **Back** leads.
 - It runs as a foreground service with a notification and keeps Wi-Fi awake. Some TVs still cut the
   network in standby, and the server is then away until the TV is on again.
 - The port is 3000, and `fortyfall.local` works as on a computer ([Setup](setup.md#local-name-fortyfalllocal)).

@@ -19,8 +19,10 @@
   <div id="turnInfo" class="turn-info"></div>
   <div id="gameBar" class="game-bar"></div>
   <div id="status" class="status"></div>
+  <span id="backHint" class="back-hint hidden" data-i18n="tv.back">Back: choose another server</span>
   <button id="fsBtn" class="btn icon-btn" data-i18n-title="top.fullscreenTitle"><i class="ico ico-fullscreen" aria-hidden="true"></i><span data-i18n="top.fullscreen">Fullscreen</span></button>
   <button id="reloadBtn" class="btn icon-btn reload-btn hidden" data-i18n-title="top.reload" aria-label="Reload">↻</button>
+  <button id="stopBtn" class="btn icon-btn reload-btn hidden" type="button" data-i18n="tv.stop">Stop server</button>
   <a id="adminBtn" class="btn icon-btn no-underline" href="/admin" target="_blank" rel="noopener" data-i18n="top.admin" data-i18n-title="top.adminTitle">⚙ Game master</a>
 </header>
 
@@ -40,6 +42,15 @@
       <h2><span data-i18n="lobby.players">Players</span> <span id="lobbyCount"></span></h2>
       <ul id="lobbyList"></ul>
       <p class="hint" id="lobbyHint"></p>
+      <!-- The console, for whoever leads the round -->
+      <div class="lead-card hidden">
+        <div id="leadQr" class="lead-qr"></div>
+        <div>
+          <h3 data-i18n="lobby.lead">You lead the round?</h3>
+          <p data-i18n="lobby.leadSub">Start the game, set the rules: scan this code and enter the PIN.</p>
+          <p class="url" id="leadUrl"></p>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -53,6 +64,11 @@
     <div class="win-label" data-i18n="win.label">Victory</div>
     <div id="winName" class="win-name"></div>
     <div id="winRecap" class="recap"></div>
+    <!-- Only in the Android TV app that runs the server itself -->
+    <div id="winActs" class="win-acts hidden">
+      <button type="button" class="btn" id="winAgain" data-i18n="tv.again">Play again</button>
+      <button type="button" class="btn" id="winStop" data-i18n="tv.stop">Stop server</button>
+    </div>
   </div>
 </div>
 
@@ -97,7 +113,7 @@
       </div>
       <!-- First start: no PIN yet. Only possible on the server machine (localhost). -->
       <div id="pinSetup" class="pin-setup hidden">
-        <h1><span data-i18n="setup.title">Set the admin PIN</span> <button type="button" class="info-btn" data-info="setup.text setup.hint" data-i18n-aria="info.open" aria-expanded="false">i</button></h1>
+        <h1><span data-i18n="setup.title">Set the admin PIN</span> <button type="button" class="info-btn" data-info="setup.text setup.hint" aria-expanded="false">i</button></h1>
         <form id="setupForm" class="setup-form">
           <label class="con-field"><span data-i18n="setup.new">New PIN</span><input id="setupPin" type="password" inputmode="numeric" autocomplete="new-password" data-i18n-placeholder="setup.newPh"></label>
           <label class="con-field"><span data-i18n="setup.repeat">Repeat PIN</span><input id="setupPin2" type="password" inputmode="numeric" autocomplete="new-password"></label>
@@ -134,7 +150,7 @@
 
     <!-- After a server restart: continue the saved session or start a new one. Nothing else can be done before. -->
     <section id="restoreBox" class="con-restore hidden server-only">
-      <h2><span data-i18n="restore.title">The server was restarted</span> <button type="button" class="info-btn" data-info="restore.hint" data-i18n-aria="info.open" aria-expanded="false">i</button></h2>
+      <h2><span data-i18n="restore.title">The server was restarted</span> <button type="button" class="info-btn" data-info="restore.hint" aria-expanded="false">i</button></h2>
       <p id="restoreText"></p>
       <div class="con-pair">
         <button type="button" class="btn primary" id="restoreYes" data-i18n="restore.yes">Restore last session</button>
@@ -147,7 +163,7 @@
     <p id="admAttacksTitle" class="sr-only" aria-live="polite"></p>
     <section id="admAttacks" class="con-atks hidden" aria-labelledby="admAttacksTitle">
       <div id="admAttackList" class="adm-atks"></div>
-      <button type="button" class="info-btn" data-info="adm.attacksHint" data-i18n-aria="info.open" aria-expanded="false">i</button>
+      <button type="button" class="info-btn" data-info="adm.attacksHint" data-topic="atk.open" aria-expanded="false">i</button>
     </section>
 
     <div id="conTabs" class="con-tabs" role="tablist" data-i18n-aria="con.tabs" aria-label="Console sections">
@@ -165,12 +181,22 @@
         <div id="gameUpdate"><p id="updateHint" class="update-hint hidden" role="status"><b id="updateTitle"></b> <span id="updateHow"></span> <a id="updateLink" target="_blank" rel="noopener" data-i18n="upd.link">What is new and download</a></p></div>
         <div class="con-inner game-cols">
           <div class="game-main">
+            <!-- a player of this device: back to the game (console-game.js) -->
+            <a id="toGame" class="btn primary to-game hidden" href="/play" data-i18n="con.toGame">To the game</a>
             <!-- whose turn, timer, end turn -->
             <div id="turnPanel" class="turn-panel"></div>
             <!-- lobby: start; game: draw the starting player -->
             <div id="adminActions" class="admin-actions"></div>
             <!-- lobby: who is in, opens Players -->
             <button type="button" id="lobbyPlayers" class="lobby-chips hidden"></button>
+            <!-- lobby: the game mode, the same choice as in the rules (console-game.js) -->
+            <section id="modeBox" class="con-sec hidden">
+              <h3><label for="lobbyFormat" data-i18n="con.gameMode">Game mode</label></h3>
+              <div id="lobbyFormatBox" class="con-field"></div>
+              <p id="lobbyModeLife" class="hint"></p>
+              <button type="button" class="btn" id="modeRules" data-i18n="con.modeRules">Change the rules</button>
+            </section>
+            <p id="keepOpen" class="hint hidden" data-i18n="app.keepOpen">Keep this app open: other phones can join only while it is open.</p>
           </div>
           <div class="game-more">
             <section id="sharedBox" class="con-sec hidden"></section>
@@ -191,7 +217,7 @@
                 <div class="ci-join">
                   <div id="consoleQr" class="qr small-qr"></div>
                   <div class="ci-text">
-                    <h4><span data-i18n="ci.players">Players</span> <button type="button" class="info-btn" data-info="ci.playersText" data-i18n-aria="info.open" aria-expanded="false">i</button></h4>
+                    <h4><span data-i18n="ci.players">Players</span> <button type="button" class="info-btn" data-info="ci.playersText" aria-expanded="false">i</button></h4>
                     <p class="url" id="consoleJoinUrl"></p>
                     <p class="url local-url hidden" id="consoleLocalUrl"><span data-i18n="qr.or">or</span> <span></span></p>
                     <!-- The phone that hosts plays too: a link, the app's shell opens it (console-game.js) -->
@@ -204,7 +230,7 @@
                 </div>
                 <!-- The phone app has no dashboard to connect -->
                 <div class="ci-dash server-only">
-                  <h4><span data-i18n="ci.dash">Dashboard</span> <button type="button" class="info-btn" data-info="ci.dashText" data-i18n-aria="info.open" aria-expanded="false">i</button></h4>
+                  <h4><span data-i18n="ci.dash">Dashboard</span> <button type="button" class="info-btn" data-info="ci.dashText" aria-expanded="false">i</button></h4>
                   <p class="url" id="dashUrl"></p>
                   <p id="dashStatus" class="dash-status"></p>
                 </div>
@@ -236,7 +262,7 @@
           <div id="seatFix" class="turn-panel hidden"></div>
           <div class="con-sec tbl-wrap">
             <div class="tbl-main">
-              <h3><span data-i18n="tbl.title">Table &amp; turn order</span> <button type="button" class="info-btn" data-info="tbl.help tbl.turnHelp" data-i18n-aria="info.open" aria-expanded="false">i</button></h3>
+              <h3><span data-i18n="tbl.title">Table &amp; turn order</span> <button type="button" class="info-btn" data-info="tbl.help tbl.turnHelp" aria-expanded="false">i</button></h3>
               <div id="tbl" class="tbl shape-round"></div>
               <p id="seatKeys" class="sr-only" data-i18n="con.seatKeys">Enter picks or places a player, arrow keys move the seat.</p>
             </div>
@@ -269,12 +295,13 @@
           <div class="con-cols">
             <div class="con-fields">
               <!-- The options change with the modes and the language: VLMorph on the span around the select -->
-              <label class="con-field"><span data-i18n="set.format">Format</span><span id="formatBox"><select id="setFormat"></select></span></label>
+              <label class="con-field"><span data-i18n="set.format">Format</span><span class="format-pick"><span id="formatBox"><select id="setFormat"></select></span><button type="button" class="link-btn" id="modeToName" data-i18n="set.modeLink">Save own mode</button></span></label>
+              <p id="modeChanged" class="hint hidden" aria-live="polite"></p>
               <p id="modeHint" class="hint hidden" data-i18n="set.modeLocked">Format and goal can be changed when no game is running.</p>
-              <div class="con-field"><span class="con-label"><label for="setLife" data-i18n="set.life">Starting life</label> <button type="button" class="info-btn" data-info="set.lifeInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></span><input id="setLife" type="number" inputmode="numeric" enterkeyhint="done" min="0" max="9999"></div>
-              <div class="con-field"><span class="con-label"><label for="setGoal" data-i18n="set.goal">Goal</label> <button type="button" class="info-btn" data-info="set.goalInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></span><input id="setGoal" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="9999" aria-describedby="modeHint" data-i18n-placeholder="set.goalPh"></div>
-              <div class="con-field"><span class="con-label"><label for="setStep1" data-i18n="set.step1">Life button 1</label> <button type="button" class="info-btn" data-info="set.stepInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></span><input id="setStep1" type="number" inputmode="numeric" enterkeyhint="done" min="0" max="99"></div>
-              <div class="con-field"><span class="con-label"><label for="setStep2" data-i18n="set.step2">Life button 2</label> <button type="button" class="info-btn" data-info="set.stepInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></span><input id="setStep2" type="number" inputmode="numeric" enterkeyhint="done" min="0" max="99"></div>
+              <div class="con-field"><span class="con-label"><label for="setLife" data-i18n="set.life">Starting life</label> <button type="button" class="info-btn" data-info="set.lifeInfo" aria-expanded="false">i</button></span><input id="setLife" type="number" inputmode="numeric" enterkeyhint="done" min="0" max="9999"></div>
+              <div class="con-field"><span class="con-label"><label for="setGoal" data-i18n="set.goal">Goal</label> <button type="button" class="info-btn" data-info="set.goalInfo" aria-expanded="false">i</button></span><input id="setGoal" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="9999" aria-describedby="modeHint" data-i18n-placeholder="set.goalPh"></div>
+              <div class="con-field"><span class="con-label"><label for="setStep1" data-i18n="set.step1">Life button 1</label> <button type="button" class="info-btn" data-info="set.stepInfo" aria-expanded="false">i</button></span><input id="setStep1" type="number" inputmode="numeric" enterkeyhint="done" min="0" max="99"></div>
+              <div class="con-field"><span class="con-label"><label for="setStep2" data-i18n="set.step2">Life button 2</label> <button type="button" class="info-btn" data-info="set.stepInfo" aria-expanded="false">i</button></span><input id="setStep2" type="number" inputmode="numeric" enterkeyhint="done" min="0" max="99"></div>
               <label class="con-field"><span data-i18n="set.timer">Turn timer</span>
                 <select id="setTimer">
                   <option value="" data-i18n="timer.off">Off</option>
@@ -287,16 +314,16 @@
                   <option value="900" data-i18n="timer.mins" data-i18n-params='{"n":15}'>15 minutes per turn</option>
                 </select>
               </label>
-              <div class="con-switch"><label><span data-i18n="set.combatPause">Pause on attack</span><input id="setCombatPause" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="set.combatPauseInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="set.combatPause">Pause on attack</span><input id="setCombatPause" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="set.combatPauseInfo" aria-expanded="false">i</button></div>
             </div>
             <div class="con-fields">
               <div class="con-switch"><label><span data-i18n="set.autoStart">Draw the starting player automatically</span><input id="setAutoStart" type="checkbox" role="switch" switch></label></div>
               <div class="con-switch"><label><span data-i18n="set.shared">Team mates share one life total</span><input id="setShared" type="checkbox" role="switch" switch aria-describedby="sharedHint"></label></div>
               <p id="sharedHint" class="hint hidden"></p>
-              <div class="con-switch"><label><span data-i18n="opt.belowZero">Life can go below 0</span><input data-opt="belowZero" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="opt.belowZeroInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
-              <div class="con-switch"><label><span data-i18n="opt.confirmOut">Confirm before a player is out</span><input data-opt="confirmOut" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="opt.confirmOutInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
-              <div class="con-field"><span class="con-label"><label for="optMatchTime" data-i18n="opt.matchTime">Time limit of the game (minutes)</label> <button type="button" class="info-btn" data-info="opt.matchTimeInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></span><input id="optMatchTime" data-opt="matchTime" type="number" inputmode="numeric" enterkeyhint="done" min="0" max="600"></div>
-              <div class="con-field"><span class="con-label"><label for="optBestOf" data-i18n="opt.bestOf">Match</label> <button type="button" class="info-btn" data-info="opt.bestOfInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></span><select id="optBestOf" data-opt="bestOf"><option value="1" data-i18n="opt.bestOf1">Single game</option><option value="3" data-i18n="opt.bestOf3">Best of 3</option><option value="5" data-i18n="opt.bestOf5">Best of 5</option></select></div>
+              <div class="con-switch"><label><span data-i18n="opt.belowZero">Life can go below 0</span><input data-opt="belowZero" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="opt.belowZeroInfo" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="opt.confirmOut">Confirm before a player is out</span><input data-opt="confirmOut" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="opt.confirmOutInfo" aria-expanded="false">i</button></div>
+              <div class="con-field"><span class="con-label"><label for="optMatchTime" data-i18n="opt.matchTime">Time limit of the game (minutes)</label> <button type="button" class="info-btn" data-info="opt.matchTimeInfo" aria-expanded="false">i</button></span><input id="optMatchTime" data-opt="matchTime" type="number" inputmode="numeric" enterkeyhint="done" min="0" max="600"></div>
+              <div class="con-field"><span class="con-label"><label for="optBestOf" data-i18n="opt.bestOf">Match</label> <button type="button" class="info-btn" data-info="opt.bestOfInfo" aria-expanded="false">i</button></span><select id="optBestOf" data-opt="bestOf"><option value="1" data-i18n="opt.bestOf1">Single game</option><option value="3" data-i18n="opt.bestOf3">Best of 3</option><option value="5" data-i18n="opt.bestOf5">Best of 5</option></select></div>
             </div>
           </div>
         </section>
@@ -305,39 +332,39 @@
           <div id="partList" class="part-list">
             <div class="part-group">
               <h4 data-i18n="parts.commander">Commander</h4>
-              <div class="con-switch"><label><span data-i18n="part.cmd">Commander damage</span><input data-part="cmd" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.cmdInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
-              <div class="con-switch"><label><span data-i18n="set.cmdLife">Commander damage also reduces life</span><input id="setCmdLife" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="set.cmdLifeInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
-              <div class="con-field"><span class="con-label"><label for="setCmdLethal" data-i18n="set.cmdLethal">Lethal commander damage</label> <button type="button" class="info-btn" data-info="set.cmdLethalInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></span><input id="setCmdLethal" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="99"></div>
-              <div class="con-switch"><label><span data-i18n="part.tax">Commander tax</span><input data-part="tax" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.taxInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
-              <div class="con-field"><span class="con-label"><label for="optTaxStep" data-i18n="opt.taxStep">Commander tax per cast</label> <button type="button" class="info-btn" data-info="opt.taxStepInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></span><input id="optTaxStep" data-opt="taxStep" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="20"></div>
+              <div class="con-switch"><label><span data-i18n="part.cmd">Commander damage</span><input data-part="cmd" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.cmdInfo" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="set.cmdLife">Commander damage also reduces life</span><input id="setCmdLife" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="set.cmdLifeInfo" aria-expanded="false">i</button></div>
+              <div class="con-field"><span class="con-label"><label for="setCmdLethal" data-i18n="set.cmdLethal">Lethal commander damage</label> <button type="button" class="info-btn" data-info="set.cmdLethalInfo" aria-expanded="false">i</button></span><input id="setCmdLethal" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="99"></div>
+              <div class="con-switch"><label><span data-i18n="part.tax">Commander tax</span><input data-part="tax" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.taxInfo" aria-expanded="false">i</button></div>
+              <div class="con-field"><span class="con-label"><label for="optTaxStep" data-i18n="opt.taxStep">Commander tax per cast</label> <button type="button" class="info-btn" data-info="opt.taxStepInfo" aria-expanded="false">i</button></span><input id="optTaxStep" data-opt="taxStep" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="20"></div>
             </div>
             <div class="part-group">
               <h4 data-i18n="parts.titles">Titles</h4>
-              <div class="con-switch"><label><span data-i18n="part.monarch">Monarch</span><input data-part="monarch" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.monarchInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
-              <div class="con-switch"><label><span data-i18n="part.initiative">Initiative</span><input data-part="initiative" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.initiativeInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
-              <div class="con-switch"><label><span data-i18n="part.blessing">City's blessing</span><input data-part="blessing" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.blessingInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="part.monarch">Monarch</span><input data-part="monarch" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.monarchInfo" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="part.initiative">Initiative</span><input data-part="initiative" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.initiativeInfo" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="part.blessing">City's blessing</span><input data-part="blessing" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.blessingInfo" aria-expanded="false">i</button></div>
             </div>
             <div class="part-group">
               <h4 data-i18n="parts.counters">Counters</h4>
-              <div class="con-switch"><label><span data-i18n="part.poison">Poison</span><input data-part="poison" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.poisonInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
-              <div class="con-field"><span class="con-label"><label for="optPoisonOut" data-i18n="opt.poisonOut">Poison: player out at</label> <button type="button" class="info-btn" data-info="opt.poisonOutInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></span><input id="optPoisonOut" data-opt="poisonOut" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="99"></div>
-              <div class="con-field"><span class="con-label"><label for="optPoisonTeam" data-i18n="opt.poisonTeam">Poison: team out at</label> <button type="button" class="info-btn" data-info="opt.poisonTeamInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></span><input id="optPoisonTeam" data-opt="poisonTeam" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="99"></div>
-              <div class="con-switch"><label><span data-i18n="part.energy">Energy</span><input data-part="energy" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.energyInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
-              <div class="con-switch"><label><span data-i18n="part.experience">Experience</span><input data-part="experience" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.experienceInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
-              <div class="con-switch"><label><span data-i18n="part.counters">Own counters</span><input data-part="counters" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.countersInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="part.poison">Poison</span><input data-part="poison" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.poisonInfo" aria-expanded="false">i</button></div>
+              <div class="con-field"><span class="con-label"><label for="optPoisonOut" data-i18n="opt.poisonOut">Poison: player out at</label> <button type="button" class="info-btn" data-info="opt.poisonOutInfo" aria-expanded="false">i</button></span><input id="optPoisonOut" data-opt="poisonOut" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="99"></div>
+              <div class="con-field"><span class="con-label"><label for="optPoisonTeam" data-i18n="opt.poisonTeam">Poison: team out at</label> <button type="button" class="info-btn" data-info="opt.poisonTeamInfo" aria-expanded="false">i</button></span><input id="optPoisonTeam" data-opt="poisonTeam" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="99"></div>
+              <div class="con-switch"><label><span data-i18n="part.energy">Energy</span><input data-part="energy" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.energyInfo" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="part.experience">Experience</span><input data-part="experience" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.experienceInfo" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="part.counters">Own counters</span><input data-part="counters" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.countersInfo" aria-expanded="false">i</button></div>
             </div>
             <div class="part-group">
               <h4 data-i18n="parts.table">Whole table</h4>
-              <div class="con-switch"><label><span data-i18n="part.dayNight">Day and night</span><input data-part="dayNight" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.dayNightInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
-              <div class="con-switch"><label><span data-i18n="part.storm">Storm counter</span><input data-part="storm" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.stormInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="part.dayNight">Day and night</span><input data-part="dayNight" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.dayNightInfo" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="part.storm">Storm counter</span><input data-part="storm" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.stormInfo" aria-expanded="false">i</button></div>
             </div>
             <div class="part-group">
               <h4 data-i18n="parts.actions">Actions</h4>
-              <div class="con-switch"><label><span data-i18n="part.attack">Enable attack button</span><input id="setDirectAttack" aria-describedby="attackHint" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.attackInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="part.attack">Enable attack button</span><input id="setDirectAttack" aria-describedby="attackHint" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.attackInfo" aria-expanded="false">i</button></div>
               <p id="attackHint" class="hint hidden" data-i18n="set.attackLocked">Off, because three or more players share a device. It needs at most 2 players per device.</p>
-              <div class="con-switch"><label><span data-i18n="part.drain">Damage each opponent</span><input data-part="drain" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.drainInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
-              <div class="con-switch"><label><span data-i18n="part.dice">Dice</span><input data-part="dice" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.diceInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
-              <div class="con-switch"><label><span data-i18n="part.concede">Concede</span><input data-part="concede" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.concedeInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="part.drain">Damage each opponent</span><input data-part="drain" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.drainInfo" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="part.dice">Dice</span><input data-part="dice" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.diceInfo" aria-expanded="false">i</button></div>
+              <div class="con-switch"><label><span data-i18n="part.concede">Concede</span><input data-part="concede" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.concedeInfo" aria-expanded="false">i</button></div>
             </div>
           </div>
         </section>
@@ -350,6 +377,7 @@
               <button type="button" class="btn hidden" id="modeUpdate" data-i18n="set.modeUpdate">Save changes</button>
               <button type="button" class="btn hidden" id="modeDelete" data-i18n="set.modeDelete">Delete</button>
             </div>
+            <p id="modeSaved" class="hint" role="status"></p>
           </div>
         </section>
       </div>
@@ -363,7 +391,7 @@
               <div class="con-fields">
                 <label class="con-field"><span data-i18n="set.language">Language</span><span id="languageBox"><select id="setLanguage"></select></span></label>
                 <label class="con-field"><span data-i18n="set.theme">Look</span><span id="themeBox"><select id="setTheme"></select></span></label>
-                <div class="con-switch"><label><span data-i18n="set.playerThemes">Players choose their own look</span><input id="setPlayerThemes" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="set.playerThemesInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
+                <div class="con-switch"><label><span data-i18n="set.playerThemes">Players choose their own look</span><input id="setPlayerThemes" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="set.playerThemesInfo" aria-expanded="false">i</button></div>
                 <div class="con-switch"><label><span data-i18n="set.anim">Animations enabled</span><input id="setAnim" type="checkbox" role="switch" switch></label></div>
                 <!-- Of this phone, not of the game (keepawake.js). On a server the players have it on their page. -->
                 <div class="con-switch app-only awake-row"><label><span data-i18n="awake">Keep screen on</span><input id="setAwake" type="checkbox" role="switch" switch></label></div>
@@ -372,19 +400,19 @@
             <section class="con-sec server-only">
               <h3 data-i18n="con.network">Network</h3>
               <div class="con-fields">
-                <div class="con-switch"><label><span data-i18n="set.quickplay">Quickplay on the join page</span><input id="setQuick" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="set.quickplayInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
+                <div class="con-switch"><label><span data-i18n="set.quickplay">Quickplay on the join page</span><input id="setQuick" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="set.quickplayInfo" aria-expanded="false">i</button></div>
                 <!-- Local name (fortyfall.local): the switch, below it the name while it is on -->
                 <div class="net-set">
-                  <div class="con-switch"><label><span data-i18n="set.mdns">Network name</span><input id="setMdnsOn" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="set.mdnsInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
+                  <div class="con-switch"><label><span data-i18n="set.mdns">Network name</span><input id="setMdnsOn" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="set.mdnsInfo" aria-expanded="false">i</button></div>
                   <div id="mdnsName" class="mdns-input hidden"><input id="setMdns" type="text" maxlength="63" enterkeyhint="done" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" data-i18n-aria="set.mdns"><span>.local</span></div>
                   <p class="hint" id="mdnsHint"></p>
                 </div>
                 <div id="ownUrlSet" class="net-set">
-                  <div class="con-label"><label for="setOwnUrl" data-i18n="set.ownUrl">Own address (HTTPS)</label> <button type="button" class="info-btn" data-info="set.ownUrlInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
+                  <div class="con-label"><label for="setOwnUrl" data-i18n="set.ownUrl">Own address (HTTPS)</label> <button type="button" class="info-btn" data-info="set.ownUrlInfo" aria-expanded="false">i</button></div>
                   <input id="setOwnUrl" type="text" inputmode="url" maxlength="260" enterkeyhint="done" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off">
                   <p class="hint" id="ownUrlHint"></p>
                 </div>
-                <div class="con-switch"><label><span data-i18n="set.update">Look for updates</span><input id="setUpdate" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="set.updateInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
+                <div class="con-switch"><label><span data-i18n="set.update">Look for updates</span><input id="setUpdate" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="set.updateInfo" aria-expanded="false">i</button></div>
               </div>
             </section>
           </div>
@@ -400,7 +428,7 @@
                   <p id="pinChangeMsg" class="hint" role="status"></p>
                 </form>
               </details>
-              <p id="pinEnvHint" class="con-label hidden"><span data-i18n="pinChange.fromEnv">The PIN is set by the server.</span> <button type="button" class="info-btn" data-info="pinChange.env" data-i18n-aria="info.open" aria-expanded="false">i</button></p>
+              <p id="pinEnvHint" class="con-label hidden"><span data-i18n="pinChange.fromEnv">The PIN is set by the server.</span> <button type="button" class="info-btn" data-info="pinChange.env" aria-expanded="false">i</button></p>
             </section>
             <!-- Action log: loaded when opened (admin only) -->
             <section class="con-sec server-only">
@@ -414,7 +442,7 @@
               </details>
             </section>
             <section class="con-sec">
-              <h3><span data-i18n="con.session">Session</span> <button type="button" class="info-btn" data-info="reset.text" data-i18n-aria="info.open" aria-expanded="false">i</button></h3>
+              <h3><span data-i18n="con.session">Session</span> <button type="button" class="info-btn" data-info="reset.text" aria-expanded="false">i</button></h3>
               <div class="con-pair">
                 <button type="button" class="btn danger" id="resetAllBtn" data-i18n="reset.btn">Reset everything</button>
                 <button type="button" class="btn server-only" id="logoutBtn" data-logout data-i18n="adm.logout">Log out</button>
@@ -438,6 +466,7 @@
     <h2 id="claimTitle"><span data-i18n="claim.title">Reconnect:</span> <span id="claimName"></span></h2>
     <div id="claimQr" class="qr claim-qr"></div>
     <p data-i18n="claim.text"></p>
+    <p class="claim-code"><span data-i18n="claim.code">Code:</span> <b id="claimCode"></b></p>
     <p class="hint" id="claimHint"></p>
     <p class="url" id="claimUrl"></p>
     <button type="button" class="btn" data-close-claim data-i18n="con.close">Close</button>
@@ -465,6 +494,7 @@
 <script src="/keepawake.js"></script>
 <script src="/fx.js"></script>
 <script src="/roll-view.js"></script>
+<script src="/draw-view.js"></script>
 <script src="/recap.js"></script>
 <script src="/console-game.js"></script>
 <script src="/console-players.js"></script>

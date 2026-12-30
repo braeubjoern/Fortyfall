@@ -46,7 +46,7 @@
   }
   .tbl.many .seat-no { left: 0; } /* not under the seat beside it */
   .seat-name { @apply max-w-full truncate; }
-  .seat-start { @apply max-w-full truncate font-sans text-[0.72rem] leading-none; }
+  .seat-start, .seat-team { @apply max-w-full truncate font-sans text-[0.72rem] leading-none; }
   .tbl-side { @apply flex flex-col gap-3.5; }
   .tbl-hint { @apply text-[0.95rem] text-ink-300; }
   .tbl-hint:empty, #seatOrder:empty { display: none; }

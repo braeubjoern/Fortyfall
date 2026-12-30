@@ -100,6 +100,8 @@
     touch-action: manipulation; /* quick taps do not zoom */
   }
   .mini:hover { @apply border-accent-500 text-accent-50; }
+  .mini:disabled { @apply cursor-not-allowed opacity-35; }
+  .ap-dead .ap-open { @apply opacity-60; }
   .mini.mk.on { @apply border-accent-300 text-accent-50; background: --alpha(var(--color-accent-800) / 60%); }
   .mini.mk.on .ico { @apply text-accent-300; }
   .mini > .ico { margin-right: 0.35rem; }
@@ -109,6 +111,7 @@
   /* ================================================================ dialogs */
   .claim-box { @apply max-h-full w-[min(560px,100%)] overflow-y-auto text-center; }
   .claim-box h2, .av-box h2 { @apply m-0 gilded text-[1.4rem] break-words; }
+  .claim-box .claim-code { @apply m-0 font-mono text-[1.6rem] tracking-widest text-accent-200; }
   .claim-box .claim-qr { @apply mx-auto my-4 rounded-md p-3; width: min(360px, 70vw, 45vh); height: auto; aspect-ratio: 1; background: var(--color-ink-50); box-shadow: 0 0 0 2px var(--color-accent-400), 0 0 30px --alpha(var(--color-accent-300) / 25%); }
   .claim-box .url { @apply my-3 font-mono text-[0.85rem] break-all text-ink-500; }
   .claim-box .btn, .av-box .btn { min-height: var(--tap); min-width: 10rem; }

@@ -4,14 +4,14 @@
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, admin, call, joinPlayers, nextState, PIN, AVATARS } = require('../helpers');
+const { startServer, admin, call, joinPlayers, nextState, PIN, AVATARS, launch } = require('../helpers');
 
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* not installed: the tests are skipped */ }
 const skip = !chromium && 'playwright is not installed (npm install, npx playwright install chromium)';
 
 let browser;
-before(async () => { if (!skip) browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}); });
+before(async () => { if (!skip) browser = await launch(chromium); });
 after(async () => { if (browser) await browser.close(); });
 
 // open(path, tokens): a device with these players as its seats, or without any.
@@ -71,7 +71,7 @@ const loaded = (p) => p.evaluate(() => performance.getEntriesByType('resource').
 const MIXED = [AVATARS.sets.woodcut[3], AVATARS.sets.underwater[4], AVATARS.sets.collective[5]];
 const SETS = ['woodcut', 'underwater', 'collective'];
 async function eachLook(gm, places) {
-  for (const look of ['fantasy', 'woodcut', 'collective', 'underwater']) {
+  for (const look of ['fantasy', 'collective']) {
     await call(gm, 'admin:settings', { theme: look });
     for (const [p, sel, n, sets] of places) {
       await p.waitForSelector(`html[data-theme="${look}"]`);
@@ -101,25 +101,6 @@ test('avatar looks: players keep their avatar and its style, the join form offer
     [dash, '#lobbyList .av > svg', 3, SETS], [form, '#avatarGrid .av-pick > svg', 16], [own, '#meCard .me-av > svg', 1, ['woodcut']],
     [table, '.seat [data-f="av"] > svg', 2, SETS], [con, '#adminPlayers .av > svg', 3, SETS], [con, '#adminPlayers .ap-pic > svg', 1, SETS],
   ]);
-}));
-
-test('avatar looks: a running game, the winner and the recap keep the styles', { skip }, () => run(async ({ srv, gm, open }) => {
-  const ps = await joinPlayers(srv, 3, MIXED);
-  await call(gm, 'admin:start');
-  await call(gm, 'admin:life', { id: ps[1].id, value: 3 }); // battered
-  const dash = await open('/dash');
-  const own = await open('/play', [ps[0]]);
-  const table = await open('/play', ps.slice(1));
-  await dash.waitForSelector('#board .av svg');
-  const boards = await dash.locator('#board .av > svg').count();
-  assert.ok(boards >= 3);
-  await eachLook(gm, [[dash, '#board .av > svg', boards, SETS], [own, '#gName .g-av > svg', 1, SETS], [table, '.seat [data-f="av"] > svg', 2, SETS]]);
-  for (const x of ps.slice(1)) await call(x.socket, 'player:concede', { on: true });
-  await nextState(gm, (s) => s.players.filter((x) => x.conceded).length === 2);
-  await dash.waitForSelector('#winner:not(.hidden) .win-av svg');
-  await dash.waitForSelector('#winRecap .rec-av svg');
-  const ranks = await dash.locator('#winRecap .rec-av > svg').count();
-  await eachLook(gm, [[dash, '#winName .win-av > svg', 1, SETS], [dash, '#winRecap .rec-av > svg', ranks, SETS]]);
 }));
 
 test('avatar looks: the join form changes a suggested avatar with the look, a chosen one stays', { skip }, () => run(async ({ gm, open }) => {

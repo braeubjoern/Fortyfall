@@ -13,8 +13,10 @@ test('uuid: version 4 with variant 8, 9, a or b', () => {
   for (let i = 0; i < 100; i++) assert.match(random.uuid(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
 
-test('code: 16 characters of the base64url alphabet', () => {
-  for (let i = 0; i < 100; i++) assert.match(random.code(), /^[A-Za-z0-9_-]{16}$/);
+test('claimCode: 8 characters without 0, O, 1, I, L, and all 31 symbols come up', () => {
+  for (let i = 0; i < 100; i++) assert.match(random.claimCode(), /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/);
+  const seen = new Set(Array.from({ length: 5000 }, () => random.claimCode()).join('').split(''));
+  assert.equal(seen.size, 31);
 });
 
 test('uuid: 1000 values are all different', () => {

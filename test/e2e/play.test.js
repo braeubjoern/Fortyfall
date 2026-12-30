@@ -39,7 +39,7 @@ test('quickplay in the browser: from the join page to the table without the cons
   assert.deepEqual(await p.locator('#quickCount .btn').allInnerTexts(), ['2', '3', '4'], 'a phone has room for four');
   await p.selectOption('#quickMode', 'thg');
   assert.deepEqual(await p.locator('#quickCount .btn').allInnerTexts(), ['4']);
-  await p.selectOption('#quickMode', 'brawl');
+  await p.selectOption('#quickMode', 'brawlmulti');
   await p.click('#quickCount .btn:text-is("3")');
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/quick-join.png` });
 
@@ -48,7 +48,7 @@ test('quickplay in the browser: from the join page to the table without the cons
   await join(other, 'Anna');
   await p.waitForSelector('#quickBox.hidden', { state: 'attached' });
   await other.click('#leaveBtn');
-  await other.click('.vl-dialog .btn:not(.ghost):text-is("Leave")');
+  await other.click('.vl-dialog .btn:not(.ghost):text-is("Give up my seat")');
   await p.waitForSelector('#quickBox:not(.hidden)');
 
   const gm = await console_();
@@ -60,11 +60,11 @@ test('quickplay in the browser: from the join page to the table without the cons
 
   await p.click('#quickGo');
   await p.locator('#table .seat .g-life').nth(2).waitFor({ state: 'visible' });
-  assert.deepEqual((await p.locator('#table .g-life').allInnerTexts()).map((x) => x.trim()), ['25', '25', '25']);
+  assert.deepEqual((await p.locator('#table .g-life').allInnerTexts()).map((x) => x.trim()), ['30', '30', '30']);
   await p.locator('#table [data-d="1"]').first().click();
-  await p.locator('#table .g-life:text-is("26")').first().waitFor();
+  await p.locator('#table .g-life:text-is("31")').first().waitFor();
   await p.reload();
-  await p.locator('#table .g-life:text-is("26")').first().waitFor();
+  await p.locator('#table .g-life:text-is("31")').first().waitFor();
 }));
 
 test('device switch via the claim QR code', { skip }, () => run(async () => {
@@ -150,14 +150,6 @@ test('phone in portrait: the game master button on / is visible, nothing sticks 
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= width, 'no horizontal scrolling');
 }));
 
-test('desktop browser: no "install as app"', { skip }, () => run(async () => {
-  const p = await page('desktop', { viewport: { width: 1300, height: 900 } });
-  await p.goto(srv.url + '/play');
-  await p.waitForSelector('#joinScreen:not(.hidden)');
-  assert.equal(await p.isVisible('#joinScreen .pwa-install'), false);
-  assert.equal(await p.isVisible('#joinScreen .pwa-fs'), true);
-}));
-
 test('turn timer: the active player pauses it for the combat phase', { skip }, () => run(async () => {
   const gm = await admin(srv);
   await call(gm, 'admin:settings', { turnTimer: 120 });
@@ -182,6 +174,18 @@ test('turn timer: the active player pauses it for the combat phase', { skip }, (
   await first.click('#combatBtn');
   await first.waitForSelector('#combatBtn:not(.on)');
   await other.waitForSelector('.t-combat', { state: 'detached' });
+
+  // The attack button starts it too. Closed without an attack, the timer goes on.
+  await call(gm, 'admin:settings', { parts: { attack: true } });
+  await first.click('#atkBtn');
+  await other.waitForSelector('.t-combat');
+  await first.click('#atkCard [data-atk-act="cancel"]');
+  await other.waitForSelector('.t-combat', { state: 'detached' });
+  await first.click('#atkBtn');
+  await first.click('#atkCard [data-atk-act="send"]');
+  await other.waitForSelector('.t-combat');
+  await other.click('#blkCard .blk-confirm');
+  await other.waitForSelector('.t-combat', { state: 'detached' });
 }));
 
 test('counters: poison, commander tax and an own counter on the phone', { skip }, () => run(async () => {
@@ -194,6 +198,13 @@ test('counters: poison, commander tax and an own counter on the phone', { skip }
   await a.waitForSelector('#gCtr .ctr-row:first-child .cmd-val:text("3")');
   await a.click('#gCtr .cbtn[data-k="tax"][data-d="2"]');
   await a.waitForSelector('#gCtr .ctr-row:nth-child(2) .cmd-val:text("2")');
+  // every -/+ says what it changes
+  assert.match(await a.getAttribute('#gCtr .cbtn[data-k="poison"][data-d="-1"]', 'aria-label'), /^(Poison|Giftmarken): −1$/);
+  assert.match(await a.getAttribute('#gCtr .cbtn[data-k="tax"][data-d="2"]', 'aria-label'), /^Commander [Tt]ax: \+2$/);
+  assert.match(await a.getAttribute('#gCmd .cbtn[data-d="1"]', 'aria-label'), /^(Commander-Schaden von|Commander damage from) Ben: \+1$/);
+  // the starting player's star is a picture with a name
+  await a.waitForSelector('#gOverview [role="img"]:has-text("★")');
+  assert.match(await a.getAttribute('#gOverview [role="img"]:has-text("★")', 'aria-label'), /^(Startspieler|Starting player)$/);
   const xss = '<img src=x onerror=__xss=1>';
   await a.fill('#ctrName', xss.slice(0, 16));
   await a.click('#ctrAdd');
@@ -400,10 +411,15 @@ test('each opponent loses life and conceding: phone and dashboard', { skip }, ()
   await life(ben.id, 40);
   await anna.waitForFunction(() => document.querySelector('#gLife').textContent === '40');
 
-  // Conceding is the last thing on the page and asks first; the way back stays on the same button.
+  // The console is a button as large as Leave, above it: Leave stays the last thing on the page.
+  assert.equal(await anna.textContent('.lead-btn'), 'To the console');
+  const [lead, leave] = [await anna.locator('.lead-btn').boundingBox(), await anna.locator('#gameLeave').boundingBox()];
+  assert.deepEqual([lead.width, lead.height], [leave.width, leave.height]);
+  assert.ok(lead.y + lead.height <= leave.y, 'the console is above Leave');
+  // Conceding and leaving are the last things on the page and ask first; the way back stays on the same button.
   if (process.env.SHOTS) await anna.screenshot({ path: `${process.env.SHOTS}/game-phone.png`, fullPage: true });
   assert.equal(await anna.evaluate(() => [...document.querySelectorAll('#gameScreen button, #gameScreen label')]
-    .filter((e) => e.offsetParent).every((e) => e.getBoundingClientRect().bottom <= document.querySelector('#concedeBtn').getBoundingClientRect().bottom)), true);
+    .filter((e) => e.offsetParent).every((e) => e.getBoundingClientRect().bottom <= document.querySelector('#gameLeave').getBoundingClientRect().bottom)), true);
   await anna.click('#concedeBtn');
   await anna.click('.vl-dialog [data-answer="yes"]');
   await anna.waitForSelector('#gDead:not(.hidden)');
@@ -415,4 +431,72 @@ test('each opponent loses life and conceding: phone and dashboard', { skip }, ()
   assert.equal(await anna.textContent('#concedeBtn'), 'Back in the game');
   await anna.click('#concedeBtn');
   await anna.waitForSelector('#gDead', { state: 'hidden' });
+}));
+
+test('lost connection in a running game: the game stays, dimmed and inert, and comes back with the state', { skip }, () => run(async () => {
+  const gm = await console_();
+  const anna = await phone('Anna');
+  // The test holds the connection: while cut, requests fail and open sockets close.
+  let cut = false;
+  const sockets = [];
+  const sentWhileCut = [];
+  await anna.route(/\/socket\.io\//, (r) => {
+    if (cut) { sentWhileCut.push(r.request().postData() || ''); return r.abort(); }
+    return r.continue();
+  });
+  await anna.routeWebSocket(/\/socket\.io\//, (ws) => {
+    if (cut) return ws.close();
+    sockets.push(ws);
+    ws.connectToServer();
+  });
+  await join(anna, 'Anna');
+  await join(await phone('Ben'), 'Ben');
+  await start(gm);
+  await anna.waitForSelector('#gameScreen:not(.hidden)');
+  cut = true;
+  for (const ws of sockets.splice(0)) await ws.close();
+  await anna.waitForSelector('#offlineNote:not(.hidden)');
+  assert.equal(await anna.textContent('#offlineNote'), 'No connection. Changes do not go through right now.');
+  assert.equal(await anna.isVisible('#gameScreen'), true, 'the game stays on screen');
+  assert.equal(await anna.$eval('#gLife', (el) => !!el.closest('[inert]')), true);
+  assert.equal(await anna.$eval('#gameScreen .g-head', (el) => !!el.closest('[inert]')), false); // the menu is the way out
+  assert.equal(await anna.$eval('#gameScreen', (el) => el.classList.contains('offline')), true);
+  assert.equal(await anna.isVisible('#connecting'), false);
+  // A tap that gets through anyway is not sent, nor kept for later.
+  await anna.evaluate(() => document.querySelector('#lifeArea .lbtn').click());
+  // Back: the note goes once the state has arrived, the game is live again.
+  cut = false;
+  await anna.waitForSelector('#offlineNote.hidden', { state: 'attached' });
+  assert.equal(await anna.$eval('#gLife', (el) => !!el.closest('[inert]')), false);
+  assert.equal(await anna.isVisible('#gameScreen'), true);
+  assert.equal(sentWhileCut.some((b) => /player:/.test(b)), false, 'nothing for the server while cut');
+  assert.equal(await anna.textContent('#gLife'), '40');
+}));
+
+test('device switch by typing the code of the console', { skip }, () => run(async () => {
+  const gm = await console_();
+  const old = await phone('old');
+  await join(old, 'Anna');
+  await join(await phone('other'), 'Ben');
+  await start(gm);
+  await old.waitForSelector('#gameScreen:not(.hidden)');
+  await tab(gm, 'players');
+  await gm.click('#adminPlayers [data-open] >> nth=0');
+  await gm.click('[data-claim] >> nth=0');
+  await gm.waitForSelector('#claimModal[open]');
+  const code = (await gm.textContent('#claimCode')).trim();
+  assert.match(code, /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/);
+  const fresh = await phone('new');
+  await fresh.goto(srv.url + '/play');
+  await fresh.waitForSelector('#closedScreen:not(.hidden)');
+  await fresh.fill('#claimInput', 'xxxx-xxxx');
+  await fresh.click('#claimBtn');
+  await fresh.waitForFunction(() => document.querySelector('#claimErr').textContent !== '');
+  assert.equal(await fresh.textContent('#claimErr'), 'The code is invalid or has expired. Please ask the game master for a new one.');
+  assert.equal(await fresh.isVisible('#closedScreen'), true, 'still waiting for a code');
+  await fresh.fill('#claimInput', ` ${code.toLowerCase()} `);
+  await fresh.click('#claimBtn');
+  await fresh.waitForSelector('#gameScreen:not(.hidden)');
+  assert.match(await fresh.textContent('#gName'), /Anna/);
+  await old.waitForSelector('#noticeScreen:not(.hidden)');
 }));

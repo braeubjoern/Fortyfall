@@ -1,0 +1,13 @@
+/* The draw of the starting player (public/draw-view.js): dashboard, phones and table view. */
+@layer components {
+  .draw-inner { @apply min-w-0 max-w-full px-4 text-center; }
+  .draw.hidden { display: none; }
+  .draw { @apply fixed inset-0 z-50 flex items-center justify-center; background: radial-gradient(ellipse at center, --alpha(var(--color-surface-900) / 92%), --alpha(var(--color-surface-950) / 97%)); }
+  .draw-label { @apply mb-[3vh] font-heading font-bold uppercase tracking-[0.2em] text-ink-300 text-[clamp(1.3rem,3.5vw,3.2rem)]; }
+  .draw-name .win-av { @apply size-[1.6em]; }
+  .draw-text { @apply min-w-0; overflow-wrap: anywhere; }
+  .draw-name { @apply min-w-[40vw] justify-center text-[clamp(2rem,5.5vw,6rem)]; transition: transform 0.15s; }
+  .draw.done .draw-name { animation: winner 0.8s ease-out; filter: drop-shadow(0 0 60px --alpha(var(--color-accent-300) / 70%)); }
+  .draw.done .draw-label { @apply gilded; }
+}
+@keyframes winner { 0% { transform: scale(0.7); } 60% { transform: scale(1.1); } 100% { transform: scale(1); } }

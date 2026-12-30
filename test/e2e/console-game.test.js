@@ -3,14 +3,14 @@
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, admin, call, joinPlayers, waitFor, PIN } = require('../helpers');
+const { startServer, admin, call, joinPlayers, waitFor, PIN, launch } = require('../helpers');
 
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* not installed: the tests are skipped */ }
 const skip = !chromium && 'playwright is not installed (npm install, npx playwright install chromium)';
 
 let browser;
-before(async () => { if (!skip) browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}); });
+before(async () => { if (!skip) browser = await launch(chromium); });
 after(async () => { if (browser) await browser.close(); });
 
 // fn({ srv, on, open }): on = a second console as a socket, open(options) = a page with /admin.
@@ -200,6 +200,7 @@ test('console game: sharing the address in the app and in the browser', { skip }
     await route.fulfill({ response: r, headers });
   });
   await p.reload();
+  await p.waitForFunction(() => document.getElementById('groups').children.length); // the page is still filling itself until then
   await p.evaluate(() => {
     window.answer = 'shared';
     window.FortyfallShell = { openMenu() {}, haptic() {}, share: async (x) => { window.asked = x; if (window.answer === 'throw') throw new Error('no'); return window.answer; } };
@@ -238,4 +239,20 @@ test('console game: sharing the address in the app and in the browser', { skip }
   await web.click('#shareBtn');
   await web.waitForFunction(() => getSelection().toString().trim() === document.querySelector('#consoleJoinUrl').textContent.trim());
   assert.equal(await web.textContent('#shareMsg'), '');
+}));
+
+test('console game: the game mode is chosen in the lobby, the rules open from it, and it is gone during a game', { skip }, () => run(async ({ srv, on, open }) => {
+  await joinPlayers(srv, 2);
+  const p = await login(await open());
+  await tab(p, 'game');
+  await p.waitForSelector('#modeBox:not(.hidden)');
+  await p.selectOption('#lobbyFormat', 'brawl');
+  await waitFor(() => on.last.settings.format === 'brawl');
+  assert.match(await p.textContent('#lobbyModeLife'), new RegExp(`${on.last.settings.startingLife}`));
+  await p.click('#modeRules');
+  await p.waitForSelector('#tabRules:not([hidden])');
+  assert.equal(await p.inputValue('#setFormat'), 'brawl');
+  await tab(p, 'game');
+  await p.click('[data-do="start"]');
+  await p.waitForSelector('#modeBox.hidden', { state: 'attached' });
 }));

@@ -6,7 +6,7 @@ const { MAX_PLAYERS, COLOR_IDS, AVATAR_IDS } = require('../limits');
 const { formatById } = require('../gamemodes');
 const VL = require('../../../public/rules.js');
 const THEMES = require('../../../public/themes.js');
-const { store, findPlayer, cleanName, colorTaken, avatarTaken, syncSeats, newPlayer } = require('../state');
+const { store, findPlayer, cleanName, uniqueName, colorTaken, avatarTaken, syncSeats, newPlayer } = require('../state');
 const game = require('../game');
 const recent = require('../recent');
 const { sockets, redeemClaim } = require('../clients');
@@ -18,6 +18,10 @@ const deviceOf = (data) => (data && typeof data.device === 'string' && /^[\w-]{8
 const themeOf = (id) => (id === store.state.settings.theme ? null : id);
 const themeKnown = (id) => id === undefined || id === null || THEMES.ids.includes(id);
 const lastRoll = new Map(); // player id -> time of the last roll (memory only)
+// Claim codes are short enough to type: wrong ones are counted, and after CLAIM_FAILS in a minute
+// that device cannot try again until the minute is over. (A code works once and for 10 minutes.)
+const CLAIM_FAILS = 60; // of 31^8 codes: far too few to guess one, enough that typing errors lock nobody out
+const claimFails = new Map(); // address of the device (socket.data.address, if the host knows it) -> times of its wrong codes
 
 module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast }) => {
   on('display:hello', () => {
@@ -41,10 +45,18 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
   });
 
   on('player:claim', (data, cb) => {
+    const now = Date.now();
+    for (const [address, times] of claimFails) if (now - times.at(-1) > 60000) claimFails.delete(address);
+    const from = socket.data.address || '';
+    const fails = (claimFails.get(from) || []).filter((at) => now - at <= 60000);
+    if (fails.length >= CLAIM_FAILS) return ack(cb, { error: 'err.tooFast' });
     const code = data && typeof data.code === 'string' ? data.code : '';
     const id = redeemClaim(code);
     const p = id && findPlayer(id);
-    if (!p) return ack(cb, { error: 'err.claimInvalid' });
+    if (!p) {
+      claimFails.set(from, [...fails, now]);
+      return ack(cb, { error: 'err.claimInvalid' });
+    }
     // New token: the old device can no longer reconnect as this player.
     p.token = random.uuid();
     p.device = deviceOf(data);
@@ -74,7 +86,7 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
     if (!AVATAR_IDS.has(avatar)) return ack(cb, { error: 'err.avatar' });
     if (avatarTaken(avatar)) return ack(cb, { error: 'err.avatarTaken' });
     if (!themeKnown(data.theme)) return ack(cb, { error: 'err.themeUnknown' });
-    const p = newPlayer({ name, color, avatar, theme: themeOf(data.theme || null), life: state.settings.startingLife });
+    const p = newPlayer({ name: uniqueName(name, null), color, avatar, theme: themeOf(data.theme || null), life: state.settings.startingLife });
     p.device = deviceOf(data);
     state.players.push(p);
     syncSeats();
@@ -94,7 +106,7 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
     if (data && data.name !== undefined) {
       const name = cleanName(data.name);
       if (!name) return ack(cb, { error: 'err.name' });
-      p.name = name;
+      p.name = uniqueName(name, p.id);
     }
     if (data && data.color !== undefined) {
       if (!COLOR_IDS.has(data.color)) return ack(cb, { error: 'err.colorInvalid' });
@@ -110,8 +122,9 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
   on('player:leave', (_d, cb) => {
     const p = currentPlayer();
     if (!p) return ack(cb, { ok: true });
-    if (store.state.phase !== 'lobby') return ack(cb, { error: 'err.leaveRunning' });
+    if (store.pendingRestore) return ack(cb, { error: 'err.restorePending' });
     removePlayer(p.id);
+    if (store.state.phase === 'running' && !store.state.players.length) game.toLobby();
     ack(cb, { ok: true });
     broadcast();
   });
@@ -232,7 +245,7 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
   });
 
   // The table view starts its own game with the defaults of a mode, without the game master: only while everybody who
-  // joined sits on that device, which it shows with their logins.
+  // joined sits on that device, which it shows with their logins. Format 'current': the rules set in the console.
   on('player:startTable', (data, cb) => {
     const { state } = store;
     const d = data || {};
@@ -241,10 +254,48 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
     if (state.phase !== 'lobby') return ack(cb, { error: 'err.running' });
     const tokens = new Set(Array.isArray(d.tokens) ? d.tokens : []);
     if (!currentPlayer() || !state.players.every((p) => tokens.has(p.token))) return ack(cb, { error: 'err.tableOthers' });
-    const format = formatById(d.format);
-    if (!format || format.life == null) return ack(cb, { error: 'err.formatUnknown' });
-    if (!VL.quickCounts(format, MAX_PLAYERS).includes(state.players.length)) return ack(cb, { error: 'err.notPossible' });
-    game.startWith(format);
+    if (d.format === 'current') { // the rules as they are set in the console
+      if (!state.settings.autoStart) return ack(cb, { error: 'err.notPossible' });
+      game.pairTeams();
+      const err = game.startGame();
+      if (err) return ack(cb, { error: err });
+    } else {
+      const format = formatById(d.format);
+      if (!format || format.life == null) return ack(cb, { error: 'err.formatUnknown' });
+      if (!VL.quickCounts(format, MAX_PLAYERS).includes(state.players.length)) return ack(cb, { error: 'err.notPossible' });
+      game.startWith(format);
+    }
+    ack(cb, { ok: true });
+    broadcast();
+  });
+
+  // After a won game: the next one, or with quit the end (lobby, everybody signed out). For the phone that hosts, and for
+  // a device that all players sit on, which it shows with their logins. With stop: a running game ends for good, the
+  // seats stay in the lobby (only for a device that all players sit on).
+  on('player:again', (data, cb) => {
+    const { state } = store;
+    const d = data || {};
+    if (store.pendingRestore) return ack(cb, { error: 'err.restorePending' });
+    const tokens = new Set(Array.isArray(d.tokens) ? d.tokens : []);
+    const all = !!currentPlayer() && state.players.every((p) => tokens.has(p.token));
+    if (d.stop) {
+      if (state.phase !== 'running') return ack(cb, { error: 'err.notPossible' });
+      if (!all) return ack(cb, { error: 'err.tableOthers' });
+      game.toLobby();
+      ack(cb, { ok: true });
+      broadcast();
+      return;
+    }
+    if (!VL.winner(state)) return ack(cb, { error: 'err.notPossible' });
+    // On a server socket.local is something else (Socket.IO), but never true.
+    if (!all && (d.quit || socket.local !== true)) return ack(cb, { error: 'err.tableOthers' });
+    if (d.quit) {
+      game.toLobby();
+      for (const p of [...state.players]) removePlayer(p.id);
+    } else {
+      const err = game.startGame();
+      if (err) return ack(cb, { error: err });
+    }
     ack(cb, { ok: true });
     broadcast();
   });

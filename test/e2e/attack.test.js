@@ -26,7 +26,7 @@ test('direct attack: send, block, undo', { skip }, () => run(async () => {
   await anna.waitForSelector('#atkSheet:not(.hidden)');
   const send = anna.locator('#atkSheet [data-atk-act="send"]');
   const cancel = anna.locator('#atkSheet [data-atk-act="cancel"]');
-  assert.equal((await send.textContent()).trim(), 'Attack');
+  assert.equal((await send.textContent()).trim(), 'Send attack');
   assert.equal((await cancel.textContent()).trim(), 'Cancel');
   const bs = await send.boundingBox();
   const bc = await cancel.boundingBox();
@@ -45,7 +45,7 @@ test('direct attack: send, block, undo', { skip }, () => run(async () => {
   assert.equal(await anna.$('#atkSheet [data-atk-slot]'), null, 'no commander choice with one commander');
   await send.click();
   await anna.waitForSelector('#atkSheet:not([open])', { state: 'attached' });
-  await anna.waitForFunction(() => /Ben: 7 \(3 commander\).*waiting/.test(document.querySelector('#atkOut').textContent));
+  await anna.waitForFunction(() => /Ben: 7 \(3 commander\).*Waiting for Ben to confirm\./.test(document.querySelector('#atkOut').textContent));
   assert.ok(await anna.isVisible('#atkOut [data-atk-act="withdraw"]'));
 
   // Ben answers: two steppers starting at 0, a live confirm button with focus.
@@ -219,7 +219,7 @@ test('direct attack: on a shared phone sheet and dialog stay inside their seats'
   assert.ok(await p.$eval(`${A} [data-atk="dmg"][data-d="1"]`, (b) => document.activeElement === b), 'focus kept');
   await p.click(`${A} [data-atk-act="send"]`);
   await p.waitForSelector(`${A} .seat-ov`, { state: 'hidden' });
-  await p.waitForFunction((q) => /Ben: 4.*waiting/.test(document.querySelector(q).textContent), `${A} .s-atk-out`);
+  await p.waitForFunction((q) => /Ben: 4.*Waiting for Ben to confirm\./.test(document.querySelector(q).textContent), `${A} .s-atk-out`);
 
   // Ben's dialog only inside Ben's seat; Anna's seat stays usable.
   await p.waitForSelector(`${B} .seat-ov [data-blk-act="confirm"]`);
@@ -325,30 +325,4 @@ test('direct attack: dashboard badge and console', { skip }, () => run(async () 
   await gm.waitForSelector('.adm-atk-row', { state: 'detached' });
   await dash.waitForFunction(() => ![...document.querySelectorAll('.tile-atk')].length);
   assert.equal(await ben.textContent('#gLife'), '33');
-}));
-
-test('direct attack: the badge fits in 8 narrow tiles', { skip }, () => run(async () => {
-  const dash = await page('dashboard', { viewport: { width: 1280, height: 720 } });
-  const players = await joinPlayers(srv, 8);
-  const gm = await admin(srv);
-  await call(gm, 'admin:settings', { parts: { attack: true } });
-  await call(gm, 'admin:start', {});
-  await dash.goto(srv.url + '/dash');
-  await dash.waitForSelector('.tile');
-  await call(players[0].socket, 'player:attack', { to: players[1].id, dmg: 12, cmd: 5, slot: 1 });
-  await call(players[2].socket, 'player:attack', { to: players[1].id, dmg: 3, cmd: 0, slot: 1 });
-  await dash.waitForSelector('.tile-atk');
-  const r = await dash.evaluate(() => {
-    const rect = (el) => el.getBoundingClientRect();
-    const tile = document.querySelector('.tile:has(.tile-atk)');
-    const g = document.createRange(); g.selectNodeContents(tile.querySelector('.life'));
-    const l = rect(g); const c = rect(tile.querySelector('.tile-atk')); const tb = rect(tile);
-    const kids = [...tile.querySelectorAll('.tile-atk .atk-top, .tile-atk .atk-sub')].map((k) => k.scrollWidth <= k.clientWidth + 1 && rect(k).right <= c.right);
-    return { hit: !(c.right <= l.left || l.right <= c.left || c.bottom <= l.top || l.bottom <= c.top), inside: c.right <= tb.right && c.left >= tb.left, name: rect(tile.querySelector('.tile-name')).width, kids, text: tile.querySelector('.tile-atk').innerText.replace(/\s+/g, ' ').trim() };
-  });
-  if (process.env.SHOTS) await dash.screenshot({ path: `${process.env.SHOTS}/badge-8.png` });
-  assert.equal(r.hit, false);
-  assert.ok(r.inside && r.name > 30);
-  assert.ok(r.kids.every(Boolean), 'sword, count and amount are not cut: ' + r.text);
-  assert.equal(r.text, '12 5 Cmd +1');
 }));

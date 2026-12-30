@@ -70,4 +70,4 @@ docker compose cp fortyfall:/data/state.json .     # back up the game state
 docker compose logs -f                            # action log live (also in /data/logs)
 ```
 
-After a restart the console offers to continue the saved session. A new version starts a new session.
+After a restart or an update the console offers to continue the saved game, see [Setup](setup.md#data-and-restart).

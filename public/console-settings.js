@@ -40,6 +40,7 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
     });
     // The own mode that is chosen. Changing a rule by hand makes the format custom: the mode stays the one to change.
     let lastOwn = null;
+    let lastMode = null; // the format before "custom", this page only
     const ownNow = () => {
       const st = ctx.state;
       if (!st) return null;
@@ -48,10 +49,16 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
       return st.formats.find((f) => f.own && f.id === lastOwn) || null;
     };
     const modeName = () => $('modeName').value.trim();
+    $('modeToName').onclick = () => { $('modeName').scrollIntoView({ block: 'center' }); $('modeName').focus(); };
+    $('modeName').addEventListener('input', () => { $('modeSaved').textContent = ''; });
     $('modeSave').onclick = async () => {
-      if (!modeName()) { $('modeName').focus(); return; }
-      const r = await send('admin:modeSave', { name: modeName() });
-      if (r && r.ok) $('modeName').value = '';
+      const name = modeName();
+      if (!name) { $('modeName').focus(); return; }
+      const r = await send('admin:modeSave', { name });
+      if (r && r.ok) {
+        $('modeName').value = '';
+        $('modeSaved').textContent = t('set.modeSaved', { name });
+      }
     };
     $('modeUpdate').onclick = () => { const m = ownNow(); if (m) send('admin:modeUpdate', { id: m.id }); };
     $('modeDelete').onclick = () => {
@@ -67,7 +74,7 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
       render(s) {
         const set = s.settings;
         const locked = VL.modeLocked(s);
-        VLMorph($('formatBox'), select('setFormat', s.formats.map((f) => option(f.id, f.id === set.format, `${VL.esc(VL.formatName(f))}${f.life != null && f.id !== 'custom' ? ` – ${t('fmt.life', { life: f.life })}${f.goal ? ` · ${t('fmt.goal', { goal: f.goal })}` : ''}` : ''}`))).replace('<select ', locked ? '<select disabled aria-describedby="modeHint" ' : '<select '));
+        VLMorph($('formatBox'), VL.formatSelectHtml(s, 'setFormat').replace('<select ', locked ? '<select disabled aria-describedby="modeHint" ' : '<select '));
         VLSet($('setGoal'), 'disabled', locked);
         $('modeHint').classList.toggle('hidden', !locked);
         VLSet($('setLife'), 'value', set.startingLife);
@@ -90,6 +97,10 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
         for (const id of ['optPoisonOut', 'optPoisonTeam']) VLSet($(id), 'disabled', !VL.partOn(s, 'poison'));
         VLSet($('optTaxStep'), 'disabled', !VL.partOn(s, 'tax'));
         const own = ownNow();
+        if (set.format !== 'custom') lastMode = set.format;
+        const from = set.format === 'custom' && lastMode ? (s.formats || []).find((f) => f.id === lastMode) : null;
+        $('modeChanged').classList.toggle('hidden', !from);
+        VLSet($('modeChanged'), 'textContent', from ? t('set.changedFrom', { mode: VL.formatName(from) }) : '');
         $('modeUpdate').classList.toggle('hidden', !own);
         $('modeDelete').classList.toggle('hidden', !own);
         VLSet($('setShared'), 'checked', !!set.sharedLife);

@@ -4,7 +4,7 @@
 
 const { before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, PIN } = require('../helpers');
+const { startServer, PIN, launch } = require('../helpers');
 
 let chromium, devices;
 try {
@@ -18,7 +18,7 @@ let browser, errors, contexts;
 const srv = {}; // the server of the running test, filled by run()
 before(async () => {
   if (skip) return;
-  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  browser = await launch(chromium);
 });
 after(async () => { if (browser) await browser.close(); });
 
@@ -46,7 +46,7 @@ async function page(name, options = {}) {
   return p;
 }
 
-const phone = (name) => page(name, { ...devices['iPhone 13'] });
+const phone = (name, options) => page(name, { ...devices['iPhone 13'], ...options });
 
 async function console_() {
   const p = await page('console', { viewport: { width: 1300, height: 900 } });

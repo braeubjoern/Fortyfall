@@ -7,7 +7,7 @@ const I18N = require('../../../public/i18n.js');
 const THEMES = require('../../../public/themes.js');
 const { MAX_TEAMS, COLOR_IDS, AVATAR_IDS } = require('../limits');
 const { formatById, allFormats, checkRules, sameRules, applyFormat, rulesOf, MAX_OWN } = require('../gamemodes');
-const { store, freshTurn, newSession, findPlayer, cleanName, avatarTaken, colorTaken, clampInt } = require('../state');
+const { store, newSession, findPlayer, cleanName, uniqueName, avatarTaken, colorTaken, clampInt } = require('../state');
 const game = require('../game');
 const recap = require('../recap');
 const { sockets, claims } = require('../clients');
@@ -45,16 +45,7 @@ module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
 
   adminOn('admin:restart', () => game.startGame()); // new round, same players
 
-  adminOn('admin:toLobby', () => {
-    const state = store.state;
-    game.keepWin(); // the game that is over counts for its match, while it is still running
-    state.phase = 'lobby';
-    state.startPlayerId = null;
-    state.turn = freshTurn();
-    state.clock = { endsAt: null, extra: null };
-    game.resetScores();
-    game.clearMarkers();
-  });
+  adminOn('admin:toLobby', () => game.toLobby());
 
   // id null = nobody holds the marker
   adminOn('admin:marker', ({ kind, id }) => {
@@ -95,7 +86,7 @@ module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
     if (name !== undefined) {
       const n = cleanName(name);
       if (!n) return 'err.nameInvalid';
-      p.name = n;
+      p.name = uniqueName(n, id);
     }
     if (color !== undefined) {
       if (!COLOR_IDS.has(color)) return 'err.colorInvalid';

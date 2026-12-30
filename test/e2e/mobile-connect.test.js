@@ -9,6 +9,7 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { launch } = require('../helpers');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ROUTES = JSON.parse(fs.readFileSync(path.join(ROOT, 'mobile', 'routes.json'), 'utf8'));
@@ -43,7 +44,7 @@ before(async () => {
   });
   await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
   url = `http://127.0.0.1:${srv.address().port}/`;
-  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  browser = await launch(chromium);
 });
 after(async () => {
   if (browser) await browser.close();

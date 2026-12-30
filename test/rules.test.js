@@ -225,3 +225,31 @@ test('counters and markers: one table for core and pages', () => {
     assert.ok(html.includes(`data-part="${part}"`), part);
   }
 });
+
+test('countsPoints: a goal with 0 starting life counts points, anything else counts life', () => {
+  const st = state.freshState();
+  st.settings.goal = 20;
+  st.settings.startingLife = 0;
+  assert.equal(VL.countsPoints(st), true);
+  st.settings.startingLife = 40;
+  assert.equal(VL.countsPoints(st), false);
+  st.settings.startingLife = 0;
+  st.settings.goal = null;
+  assert.equal(VL.countsPoints(st), false);
+});
+
+test('formatName: built-in modes with a name of their own are translated, the others keep theirs', () => {
+  const I18N = require('../public/i18n.js');
+  global.I18N = I18N;
+  try {
+    I18N.setLang('de');
+    assert.equal(VL.formatName({ id: 'brawl', name: 'Brawl (2 players)' }), 'Brawl (2 Spieler)');
+    assert.equal(VL.formatName({ id: 'brawlmulti', name: 'Brawl (3 or more players)' }), 'Brawl (3 oder mehr Spieler)');
+    assert.equal(VL.formatName({ id: 'commander', name: 'Commander (EDH)' }), 'Commander (EDH)');
+    I18N.setLang('en');
+    assert.equal(VL.formatName({ id: 'brawl', name: 'Brawl (2 players)' }), 'Brawl (2 players)');
+  } finally {
+    I18N.setLang('en');
+    delete global.I18N;
+  }
+});

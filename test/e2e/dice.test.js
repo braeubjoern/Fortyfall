@@ -6,19 +6,24 @@ const assert = require('node:assert/strict');
 const { startServer, admin, call, nextState, joinPlayers } = require('../helpers');
 const { srv, skip, run, page, phone, console_, join, tab, start } = require('./browser-kit');
 
+// The draw of the starting player comes first: a tap shows the result, another one closes it.
+const drawn = (...pages) => Promise.all(pages.map(async (p) => {
+  await p.waitForSelector('#draw:not(.hidden)');
+  await p.evaluate(() => { const ov = document.querySelector('#draw'); for (let i = 0; i < 2 && !ov.classList.contains('hidden'); i++) ov.click(); });
+}));
+
 test('dice: a roll from the phone shows on the dashboard', { skip }, () => run(async () => {
-  const dash = await page('dashboard', { viewport: { width: 1600, height: 900 } });
+  const dash = await page('dashboard', { viewport: { width: 1600, height: 900 }, draw: true });
   await dash.goto(srv.url + '/dash');
   const gm = await console_();
-  const anna = await phone('Anna');
-  const ben = await phone('Ben');
+  const anna = await phone('Anna', { draw: true });
+  const ben = await phone('Ben', { draw: true });
   await join(anna, 'Anna');
   await join(ben, 'Ben');
   await start(gm);
   await anna.waitForSelector('#gameScreen:not(.hidden)');
   await ben.waitForSelector('#gameScreen:not(.hidden)');
-  await dash.waitForSelector('#draw:not(.hidden)'); // the start-player draw goes first
-  await dash.waitForSelector('#draw.hidden', { state: 'attached', timeout: 15000 });
+  await drawn(dash, anna, ben);
   const shown = (who) => dash.waitForFunction((w) => {
     const ov = document.querySelector('#rollOv');
     return !ov.classList.contains('hidden') && ov.querySelector('.roll-by').textContent.includes(w) ? ov.querySelector('.roll-result').textContent : false;
@@ -89,7 +94,7 @@ test('dice: restoring a saved session does not replay its old roll', { skip }, (
   fs.writeFileSync(file, JSON.stringify(saved));
 
   Object.assign(srv, await startServer({ dir: srv.dir })); // run() stops this one
-  const dash = await page('dashboard', { viewport: { width: 1600, height: 900 } });
+  const dash = await page('dashboard', { viewport: { width: 1600, height: 900 }, draw: true });
   await dash.goto(srv.url + '/dash');
   await dash.waitForSelector('#lobby:not(.hidden)');
   await dash.evaluate(() => {
@@ -101,16 +106,16 @@ test('dice: restoring a saved session does not replay its old roll', { skip }, (
   assert.deepEqual(await call(gm2, 'admin:restore', { restore: true }), { ok: true });
   await dash.waitForSelector('#board:not(.hidden)');
   // A roll waiting for the start-player draw would come right after it.
-  await dash.waitForSelector('#draw.hidden', { state: 'attached', timeout: 15000 });
-  await dash.waitForTimeout(500);
+  if (await dash.isVisible('#draw')) await drawn(dash);
+  await dash.waitForTimeout(400);
   assert.equal(await dash.evaluate(() => window.rollShown), false, 'the old roll is not animated');
 }));
 
 test('dice: a shared phone has one button for the table', { skip }, () => run(async () => {
   const gm = await console_();
-  const dash = await page('dashboard', { viewport: { width: 1600, height: 900 } });
+  const dash = await page('dashboard', { viewport: { width: 1600, height: 900 }, draw: true });
   await dash.goto(srv.url + '/dash');
-  const p = await phone('shared');
+  const p = await phone('shared', { draw: true });
   await join(p, 'Anna');
   await p.click('#waitScreen .seat-add');
   await p.waitForSelector('#joinScreen:not(.hidden)');
@@ -123,8 +128,7 @@ test('dice: a shared phone has one button for the table', { skip }, () => run(as
   await p.waitForSelector('.seat:nth-child(2)[data-mode="wait"]');
   await start(gm);
   await p.waitForSelector('.seat:nth-child(2)[data-mode="game"]');
-  await dash.waitForSelector('#draw:not(.hidden)'); // a roll during the draw would be stale afterwards
-  await dash.waitForSelector('#draw.hidden', { state: 'attached', timeout: 15000 });
+  await drawn(dash, p);
   await p.click('.seat:nth-child(2) [data-act="cmd"]');
   assert.equal(await p.locator('.seat [data-roll]').count(), 0, 'none in the panels');
   await p.click('.seat:nth-child(2) .sheet-close');
@@ -142,16 +146,15 @@ test('dice: a shared phone has one button for the table', { skip }, () => run(as
 }));
 
 test('dice: no replay after a reload, the sheet has a clear Cancel, names are escaped', { skip }, () => run(async () => {
-  const dash = await page('dashboard', { viewport: { width: 1600, height: 900 } });
+  const dash = await page('dashboard', { viewport: { width: 1600, height: 900 }, draw: true });
   await dash.goto(srv.url + '/dash');
   const gm = await console_();
   const name = '<b>Bo</b>';
-  const bo = await phone('Bo');
+  const bo = await phone('Bo', { draw: true });
   await join(bo, name);
   await start(gm);
   await bo.waitForSelector('#gameScreen:not(.hidden)');
-  await dash.waitForSelector('#draw:not(.hidden)');
-  await dash.waitForSelector('#draw.hidden', { state: 'attached', timeout: 15000 });
+  await drawn(dash, bo);
 
   // Cancel: labelled and at least as tall as a roll button; closes the sheet without rolling.
   await bo.click('#diceBtn');

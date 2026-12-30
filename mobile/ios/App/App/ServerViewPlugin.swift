@@ -642,6 +642,8 @@ final class ServerViewController: UIViewController, WKNavigationDelegate, WKUIDe
             UIApplication.shared.open(url)
         case .menu(let anchor):
             openMenu(from: anchor.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }, in: webView)
+        case .leave:
+            DispatchQueue.main.async { [weak self] in self?.close(.leave) } // later: it ends the web view that is asking
         case .drop:
             break
         }

@@ -16,6 +16,7 @@
     @apply relative h-full overflow-x-hidden overflow-y-auto overscroll-contain;
     padding: 0.5rem var(--page-r) 1.5rem var(--page-x); /* the first control starts above 110 px */
   }
+  body.rules-only :is(.con-status, .con-atks, .con-tabs) { display: none; }
   .con-panel:focus-visible { outline-offset: -2px; }
   .con-inner { @apply mx-auto; max-width: 1280px; }
 
@@ -160,10 +161,10 @@
   }
   .info-btn::before { content: ""; @apply absolute -inset-[0.65rem]; }
   .info-btn[aria-expanded="true"] { @apply bg-accent-300 text-surface-950; }
-  .info-box { @apply plate fixed z-[120] max-h-[70vh] w-[min(24rem,calc(100vw-24px))] overflow-auto border-accent-500 px-4 py-3 text-[0.95rem] leading-snug text-ink-100; box-shadow: 0 10px 30px rgb(0 0 0 / 0.7); }
-  .info-box p { @apply m-0; }
-  .info-box p + p { @apply mt-2.5; }
-  .info-box code { @apply rounded bg-surface-900 px-1.5 py-0.5 font-mono text-[0.9em] text-accent-200; }
+  .info-panel { @apply col-span-full mt-2 rounded-rune border-l-2 border-accent-700 bg-surface-900 px-3 py-2 text-[0.95rem] leading-snug text-ink-100; }
+  .info-panel p { @apply m-0; }
+  .info-panel p + p { @apply mt-2; }
+  .info-panel code { @apply rounded bg-surface-900 px-1.5 py-0.5 font-mono text-[0.9em] text-accent-200; }
 
   /* ================================================================ login */
   .con-login { @apply relative min-h-0 flex-1; }
@@ -177,6 +178,7 @@
   .pin-setup { @apply mb-4; }
   .pin-setup p { @apply my-3 leading-snug text-ink-300; }
   .pin-setup p.error { @apply text-harm-300; }
+  #pinInput[aria-invalid="true"] { @apply border-harm-300; }
   .pin-setup code { @apply rounded bg-surface-900 px-1.5 py-0.5 font-mono text-[0.9em] text-accent-200; }
   .setup-form { @apply my-4 flex flex-col gap-3; }
   .setup-form .btn { @apply self-start; min-height: var(--tap); }

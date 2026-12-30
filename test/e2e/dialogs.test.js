@@ -4,7 +4,7 @@
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer } = require('../helpers');
+const { startServer, launch } = require('../helpers');
 
 let chromium;
 try {
@@ -18,7 +18,7 @@ let browser, srv;
 before(async () => {
   if (skip) return;
   srv = await startServer();
-  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  browser = await launch(chromium);
 });
 after(async () => {
   if (browser) await browser.close();

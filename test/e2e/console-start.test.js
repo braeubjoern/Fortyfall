@@ -33,10 +33,14 @@ test('update hint: at the top of the console before the login, not during a game
 test('console: wrong PIN is refused, firewall hint opens on click only', { skip }, () => run(async () => {
   const p = await page('console', { viewport: { width: 1300, height: 900 } });
   await p.goto(srv.url + '/admin');
+  await p.waitForFunction(() => document.activeElement && document.activeElement.id === 'pinInput');
   await p.fill('#pinInput', '0000');
   await p.press('#pinInput', 'Enter');
   await p.waitForFunction(() => document.querySelector('#pinError').textContent.trim() !== '');
   assert.equal(await p.isVisible('#adminView'), false);
+  // A wrong PIN marks the field, and the field has the focus again.
+  assert.equal(await p.getAttribute('#pinInput', 'aria-invalid'), 'true');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'pinInput');
   await p.fill('#pinInput', PIN);
   await p.press('#pinInput', 'Enter');
   await p.waitForSelector('#adminView:not(.hidden)');
@@ -61,23 +65,31 @@ test('console: wrong PIN is refused, firewall hint opens on click only', { skip 
   assert.match(await dash.getAttribute('#joinUrl a', 'href'), /\/play$/);
 }));
 
-test('console: explanations open in a box on a click or tap', { skip }, () => run(async () => {
+test('console: explanations open below their row; several stay open, the same (i) or Escape closes the last', { skip }, () => run(async () => {
   const gm = await console_();
   await tab(gm, 'rules');
   const btn = '#setDirectAttack >> xpath=../.. >> .info-btn';
-  assert.equal(await gm.isVisible('#infoBox'), false);
+  const panel = async (b) => `#${await gm.getAttribute(b, 'aria-controls')}`;
+  const panelId = await panel(btn);
+  assert.equal(await gm.isVisible(panelId), false);
+  assert.match(await gm.getAttribute(btn, 'aria-label'), /^(Erklärung|Explanation): /, 'the name tells the topic');
   await gm.click(btn);
-  assert.match(await gm.textContent('#infoBox'), /send damage to an opponent/);
+  assert.match(await gm.textContent(panelId), /send damage to an opponent/);
   assert.equal(await gm.getAttribute(btn, 'aria-expanded'), 'true');
   assert.equal(await gm.isChecked('#setDirectAttack'), true, 'on by default, the (i) does not switch it');
+  // a second explanation opens and the first stays open
+  const goal = '[data-info="set.goalInfo"]';
+  await gm.click(goal);
+  assert.equal(await gm.isVisible(panelId), true);
+  assert.equal(await gm.isVisible(await panel(goal)), true);
   if (process.env.SHOTS) await gm.screenshot({ path: `${process.env.SHOTS}/info.png` });
-  await gm.click(btn); // again: closes
-  assert.equal(await gm.isVisible('#infoBox'), false);
-  await gm.click(btn);
-  await gm.keyboard.press('Escape');
-  assert.equal(await gm.isVisible('#infoBox'), false);
-  // Every (i) has a text, and its box stays inside the window, also on a phone.
-  for (const width of [1300, 375]) {
+  await gm.click(btn); // the same (i) again: closes that one only
+  assert.equal(await gm.isVisible(panelId), false);
+  assert.equal(await gm.isVisible(await panel(goal)), true);
+  await gm.keyboard.press('Escape'); // closes the last one opened
+  assert.equal(await gm.isVisible(await panel(goal)), false);
+  // Every (i) has a text, also on a phone.
+  for (const width of [375]) {
     await gm.setViewportSize({ width, height: 800 });
     let seen = 0;
     for (const name of ['game', 'players', 'seats', 'rules', 'system']) {
@@ -85,9 +97,9 @@ test('console: explanations open in a box on a click or tap', { skip }, () => ru
       for (const b of await gm.locator('.info-btn:visible').all()) {
         await b.scrollIntoViewIfNeeded();
         await b.click();
-        const box = await gm.locator('#infoBox').boundingBox();
-        assert.ok(box && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 800, await b.getAttribute('data-info'));
-        assert.doesNotMatch(await gm.textContent('#infoBox'), /^[a-z]+\.[a-zA-Z]+$/);
+        const text = await gm.textContent(`#${await b.getAttribute('aria-controls')}`);
+        assert.ok(text.trim(), await b.getAttribute('data-info'));
+        assert.doesNotMatch(text, /^[a-z]+\.[a-zA-Z]+$/);
         await b.click();
         seen += 1;
       }
@@ -95,15 +107,16 @@ test('console: explanations open in a box on a click or tap', { skip }, () => ru
     }
     assert.ok(seen >= 10, `the explanations of all tabs, ${seen}`);
   }
-  // The box goes with its (i): here the card of the open attacks, once the attack is answered.
+  // The attacks' explanation goes with its card once the attack is answered.
   const [anna, ben] = await joinPlayers(srv, 2);
   await start(gm);
   assert.ok((await call(anna.socket, 'player:attack', { to: ben.id, dmg: 3, cmd: 0 })).ok);
   await gm.click('#admAttacks .info-btn');
-  assert.equal(await gm.isVisible('#infoBox'), true);
+  const attackPanel = await panel('#admAttacks > .info-btn');
+  assert.equal(await gm.isVisible(attackPanel), true);
   assert.ok((await call(ben.socket, 'player:block', { id: (await nextState(ben.socket, (s) => s.attacks.length)).attacks[0].id, block: 0, blockCmd: 0 })).ok);
   await gm.waitForSelector('#admAttacks', { state: 'hidden' });
-  assert.equal(await gm.isVisible('#infoBox'), false);
+  assert.equal(await gm.isVisible(attackPanel), false);
 }));
 
 test('console: the network name has a switch; a TV server has no own address', { skip }, async () => {
@@ -175,4 +188,14 @@ test('console: addresses fold during a game, short player cards on a phone', { s
   await gm.click('[data-act="2"]');
   await gm.click('.vl-dialog [data-answer="yes"]');
   await gm.waitForFunction(() => document.querySelector('#consoleHead').open);
+}));
+
+test('start locked without players: the reason is under the button until somebody joins', { skip }, () => run(async () => {
+  const gm = await console_();
+  await tab(gm, 'game');
+  await gm.waitForSelector('#adminActions [data-act="0"][disabled]');
+  assert.equal(await gm.textContent('#adminActions .hint'), 'No players have joined yet.');
+  await join(await phone('p1'), 'Anna');
+  await gm.waitForSelector('#adminActions [data-act="0"]:not([disabled])');
+  assert.equal(await gm.locator('#adminActions .hint').count(), 0);
 }));

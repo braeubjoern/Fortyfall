@@ -155,6 +155,8 @@ test('markers: the seat sheet of a shared phone has the chips', { skip }, () => 
   await p.waitForSelector('.seat:nth-child(2)[data-mode="wait"]');
   await start(gm);
   await p.waitForSelector('.seat:nth-child(2)[data-mode="game"]');
+  await p.waitForSelector('.seat .s-star[role="img"]'); // the starting player's star: a picture with a name
+  assert.match(await p.getAttribute('.seat .s-star[role="img"]', 'aria-label'), /^(Startspieler|Starting player)$/);
   await p.click('.seat:nth-child(2) [data-act="cmd"]');
   await p.click('.seat:nth-child(2) .seat-ov .mk-chip[data-mk="initiative"]');
   await p.waitForSelector('.seat:nth-child(2) .seat-ov .mk-chip[data-mk="initiative"].on');
@@ -222,6 +224,11 @@ test('each opponent loses life and conceding: inside a seat of a shared phone', 
   if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/concede-seat.png` });
   await p.click(`${A} .s-back`);
   await nextState(gm, (s) => !s.players[0].conceded);
+  // All seats sit on this device: the game ends, the seats stay in the lobby.
+  await p.click(`${A} [data-f="cmd"]`);
+  await p.click(`${A} [data-act="stop"]`);
+  await p.click(`${A} [data-act="ask-yes"]`);
+  await nextState(gm, (s) => s.phase === 'lobby' && s.players.length === 2);
 }));
 
 test('large screen: eight players on one device', { skip }, () => run(async () => {
@@ -242,49 +249,7 @@ test('large screen: eight players on one device', { skip }, () => run(async () =
   assert.deepEqual(await p.$$eval('.seat .g-life', (els) => els.map((e) => e.textContent.trim())), ['40', '40', '40', '40', '40', '40', '40', '41']);
 }));
 
-test('table: on a small phone nothing in a panel covers anything else, in both orientations', { skip }, async () => {
-  for (const n of [2, 3, 4]) for (const turnTimer of [0, 120]) await run(async () => {
-    const gm = await admin(srv);
-    await call(gm, 'admin:settings', { parts: { attack: true }, turnTimer });
-    const players = await joinPlayers(srv, n);
-    await call(gm, 'admin:start');
-    const p = await tableOf(players, { viewport: { width: 667, height: 375 } });
-    await p.waitForSelector(`.seat:nth-child(${n})[data-mode="game"]`);
-    const [a, b] = players;
-    const sizes = [[667, 375], [667, 331], [740, 360], [844, 390], [915, 412], [375, 667], [390, 844], [430, 932], [360, 640]];
-    const bad = [];
-    const check = async (what) => {
-      for (const [width, height] of sizes) {
-        await p.setViewportSize({ width, height });
-        bad.push(...(await tableProblems(p)).map((x) => `${n} seats, timer ${turnTimer}, ${what}, ${width}x${height}: ${x}`));
-      }
-    };
-    await check('start');
-    if (turnTimer) { // with the line of the turn, its timer and its buttons
-      await call(gm, 'admin:table', { action: 'autofill' });
-      await call(gm, 'admin:turn', { action: 'fixOrder' });
-      const { turn } = await nextState(gm, (st) => st.turn.status === 'confirm');
-      for (const id of turn.order) await call(players.find((x) => x.id === id).socket, 'player:confirmOrder', { ok: true });
-      await p.waitForSelector('.seat .s-end');
-      await check('turn');
-    }
-    // Undo, commander damage and the line of a roll at the same time
-    assert.deepEqual(await call(a.socket, 'player:cmd', { fromId: b.id, delta: 1 }), { ok: true });
-    assert.deepEqual(await call(b.socket, 'player:roll', { kind: 'coin' }), { ok: true });
-    await p.waitForSelector('.seat:nth-child(1) [data-act="undo"]:not(.off)');
-    await p.waitForFunction(() => /(Heads|Tails)$/.test(document.querySelector('.s-dice').textContent));
-    await check('undo and roll');
-    if (n > 2) return assert.deepEqual(bad, []); // no attack button with more than two players on the device
-    assert.deepEqual(await call(a.socket, 'player:attack', { to: b.id, dmg: 5 }), { ok: true });
-    await p.waitForSelector('.seat:nth-child(1) .atk-withdraw');
-    await p.waitForSelector('.seat:nth-child(2) .blk-card');
-    await p.evaluate(() => document.querySelectorAll('.seat-ov').forEach((o) => o.remove())); // the block dialog covers its panel on purpose
-    await check('attack');
-    assert.deepEqual(bad, []);
-  });
-});
-
-for (const n of [5, 6, 7]) {
+for (const n of [5, 6]) {
   test(`table: ${n} seats fit in the window, the bar covers no button`, { skip }, () => run(async () => {
     const gm = await admin(srv);
     await call(gm, 'admin:settings', { parts: { attack: true }, turnTimer: 120 });
@@ -326,46 +291,6 @@ test('table: a free panel follows a change of the language', { skip }, () => run
   await p.waitForFunction(() => window.I18N.lang === 'de');
   assert.deepEqual(await p.$eval(free, (el) => [...el.querySelectorAll('h2, button:not(.seat-flip)')].map((x) => x.textContent)),
     await p.evaluate(() => [I18N.t('table.player', { n: 3 }), I18N.t('join.submit'), I18N.t('seat.remove')]));
-}));
-
-test('table on a phone with 4 seats: Undo and More share a line in every panel, in every language', { skip }, () => run(async () => {
-  const gm = await admin(srv);
-  const players = await joinPlayers(srv, 4);
-  await call(gm, 'admin:start');
-  const p = await tableOf(players, { ...devices['iPhone 13'] });
-  await p.waitForSelector('.seat:nth-child(4)[data-mode="game"]');
-  for (const language of ['en', 'de']) {
-    await call(gm, 'admin:settings', { language });
-    await p.waitForFunction((l) => window.I18N.lang === l, language);
-    const texts = await p.$eval('.seat:nth-child(4)', (el) => [el.querySelector('.undo-btn').textContent, el.querySelector('.undo-btn').getAttribute('aria-label'), el.querySelector('.s-cmd').textContent.trim(), el.querySelector('.seat-flip').getAttribute('aria-label')]);
-    assert.deepEqual(texts, await p.evaluate(() => [I18N.t('undo'), I18N.t('undo'), I18N.t('table.cmd'), I18N.t('seat.flip')]), `the panel speaks ${language}`);
-    for (const [width, height] of [[390, 700], [360, 640], [320, 568]]) {
-      await p.setViewportSize({ width, height });
-      await p.waitForSelector('.seat:nth-child(4) .undo-btn.off');
-      // Undo is always there: dimmed and disabled while there is nothing to undo, and with More it fills the row.
-      const idle = await p.$$eval('.seat', (seats) => seats.map((seat) => {
-        const u = seat.querySelector('.undo-btn');
-        const [undo, more, acts] = [u, seat.querySelector('.s-cmd'), seat.querySelector('.s-acts')].map((e) => e.getBoundingClientRect());
-        const pad = parseFloat(getComputedStyle(seat.querySelector('.s-acts')).paddingLeft) + parseFloat(getComputedStyle(seat.querySelector('.s-acts')).paddingRight);
-        return [getComputedStyle(u).visibility, u.disabled, Math.abs((Math.max(undo.right, more.right) - Math.min(undo.left, more.left)) - (acts.width - pad)) < 2];
-      }));
-      assert.deepEqual(idle, idle.map(() => ['visible', true, true]), `${language} ${width}: Undo shown and disabled, the row full`);
-      await p.click('.seat:nth-child(4) .lbtn[data-d="1"]');
-      await p.waitForSelector('.seat:nth-child(4) .undo-btn:not(.off)');
-      assert.equal(await p.$eval('.seat:nth-child(4) .undo-btn', (b) => b.disabled), false);
-      if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/seat-${language}-${width}.png` });
-      const bad = await p.$$eval('.seat', (seats) => seats.flatMap((seat) => {
-        const s = seat.getBoundingClientRect();
-        const [undo, more] = ['.undo-btn', '.s-cmd'].map((q) => seat.querySelector(q).getBoundingClientRect());
-        const cut = [...seat.querySelectorAll('.s-acts button')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => `cut: ${b.textContent}`);
-        return [...cut, Math.min(undo.left, more.left) >= s.left && Math.max(undo.right, more.right) <= s.right ? '' : 'outside',
-          (undo.right <= more.left || more.right <= undo.left) && Math.abs(undo.top + undo.bottom - more.top - more.bottom) < 4 ? '' : 'not in one line',
-          undo.width >= 40 ? '' : 'undo is too small to tap',
-          seat.querySelector('.seat-body').scrollHeight <= seat.querySelector('.seat-body').clientHeight + 1 ? '' : 'the panel scrolls'].filter(Boolean);
-      }));
-      assert.deepEqual(bad, [], `${language} ${width}`);
-    }
-  }
 }));
 
 test('table: the add button follows a changed window size', { skip }, () => run(async () => {

@@ -129,7 +129,7 @@ async function startHost({ storage = memoryStorage(), joinUrl = () => '', qrSvg 
     },
     onError: (event, error) => wire.errors.push({ event, error }),
   });
-  const app = createHostApp({ hub, storage, version: VERSION, modes: MODE_FILES, joinUrl, qrSvg, language });
+  const app = createHostApp({ hub, storage, version: VERSION, modes: MODE_FILES, joinUrl, qrSvg, language, saveDelay: 100 });
   await app.start();
   const core = loader.load('server/core/state.js');
   return { app, hub, wire, storage, loader, core };
@@ -396,6 +396,20 @@ test('host: a local connection becomes admin and starts a game', async () => {
   assert.deepEqual(await local.ask('admin:auth', { pin: '' }), { ok: false });
 });
 
+test('host: after a win the phone that hosts starts the next game, the others cannot', async () => {
+  const h = await startHost();
+  const local = connect(h, 'local', { local: true });
+  await local.ask('admin:auth', { pin: PIN });
+  const phones = [connect(h, 'p0'), connect(h, 'p1')];
+  for (const [i, phone] of phones.entries()) await joinPlayer(h, phone, i);
+  await local.ask('admin:start');
+  await local.ask('admin:life', { id: lastState(local).players[1].id, value: '0' });
+  assert.deepEqual(await phones[0].ask('player:again', {}), { error: 'err.tableOthers' });
+  assert.deepEqual(await local.ask('player:again', { quit: true }), { error: 'err.tableOthers' }, 'the others are not signed out');
+  assert.deepEqual(await local.ask('player:again', {}), { ok: true });
+  assert.ok(lastState(local).players.every((p) => p.life > 0));
+});
+
 test('host: a remote connection never becomes admin, whatever it sends', async () => {
   const h = await startHost();
   const remote = connect(h, 'remote');
@@ -501,7 +515,7 @@ test('host: a saved game comes back after a restart, and only the same players m
   connect(h2, 'tv').send('display:hello'); // sends a new state to everybody
   await tick();
   assert.ok(local2.received.length > seen, 'there was a broadcast');
-  await wait(700);
+  await wait(200);
   await h2.app.flush();
   assert.equal(h2.storage.writes.length, baseline, 'nothing is saved while the decision is open');
   assert.deepEqual(await local2.ask('admin:auth', { pin: PIN }), { ok: true });
@@ -592,7 +606,7 @@ test('saving: 20 changes in a row make one write, and it has the last change', a
   const baseline = storage.writes.length;
   clock.now += 1000; // one second for the 20 events of this connection
   for (let i = 1; i <= 20; i++) a.send('player:update', { name: `Name ${i}` });
-  await wait(700);
+  await wait(200);
   assert.equal(storage.writes.length - baseline, 1);
   assert.equal(JSON.parse(storage.writes.at(-1).text).state.players[0].name, 'Name 20');
   await h.app.flush();
@@ -600,16 +614,16 @@ test('saving: 20 changes in a row make one write, and it has the last change', a
 });
 
 test('saving: a write slower than the next change does not overlap, the newest state follows', async () => {
-  const storage = memoryStorage(null, { delay: 300 });
+  const storage = memoryStorage(null, { delay: 200 });
   const h = await startHost({ storage });
   const a = connect(h, 'a');
   await joinPlayer(h, a, 0);
   await h.app.flush();
   const baseline = storage.writes.length;
   a.send('player:update', { name: 'X1' });
-  await wait(600); // the first write is on its way
+  await wait(150); // the first write is on its way
   a.send('player:update', { name: 'X2' });
-  await wait(1800);
+  await wait(700);
   assert.equal(storage.maxInFlight, 1);
   assert.equal(storage.writes.length - baseline, 2);
   assert.equal(JSON.parse(storage.writes.at(-1).text).state.players[0].name, 'X2');
@@ -620,24 +634,24 @@ test('saving: a failed write does not stop the game and is tried again with the 
   const h = await startHost({ storage });
   const a = connect(h, 'a');
   await joinPlayer(h, a, 0);
-  await wait(700);
+  await wait(200);
   assert.equal(storage.attempts, 1);
   assert.equal(storage.writes.length, 0);
   assert.deepEqual(await a.ask('player:update', { name: 'Y' }), { ok: true });
-  await wait(700);
+  await wait(200);
   assert.equal(storage.attempts, 2);
   assert.equal(JSON.parse(storage.writes.at(-1).text).state.players[0].name, 'Y');
 });
 
 test('saving: a change during a write that fails is written without waiting for another change', async () => {
-  const storage = memoryStorage(null, { fail: 1, delay: 300 });
+  const storage = memoryStorage(null, { fail: 1, delay: 200 });
   const h = await startHost({ storage });
   const a = connect(h, 'a');
   await joinPlayer(h, a, 0);
-  await wait(600); // the first write is on its way and will fail
+  await wait(150); // the first write is on its way and will fail
   assert.equal(storage.inFlight, 1);
   a.send('player:update', { name: 'Z' });
-  await wait(1300);
+  await wait(700);
   assert.equal(storage.attempts, 2);
   assert.equal(JSON.parse(storage.writes.at(-1).text).state.players[0].name, 'Z');
 });

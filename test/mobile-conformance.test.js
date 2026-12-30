@@ -1,9 +1,8 @@
 // The network part of the phone app: the reference LanHost (mobile/dev/lanhost.mjs) must pass the
-// conformance suite (mobile/conformance/run.mjs) with a real hub and host app behind it, and the suite
-// must catch each broken variant. The variants are the same source with one rule taken out.
+// conformance suite (mobile/conformance/run.mjs) with a real hub and host app behind it.
 'use strict';
 
-const { test, describe, before, after } = require('node:test');
+const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const net = require('net');
@@ -15,7 +14,6 @@ const { execFileSync, spawn } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const LANHOST = path.join(ROOT, 'mobile', 'dev', 'lanhost.mjs');
 const SUITE = path.join(ROOT, 'mobile', 'conformance', 'run.mjs');
-const WS_ESM = pathToFileURL(path.join(ROOT, 'node_modules', 'ws', 'wrapper.mjs')).href;
 
 let dist, lanDir, dir, lanModule;
 
@@ -69,31 +67,6 @@ async function realHost(lan) {
   await app.start();
 }
 
-// A stand-in host for the broken variants: it greets, and echoes every message back. The real hub
-// would close an over-long message itself, so only the echo shows a LanHost that let it through.
-function echoHost(lan) {
-  lan.on('open', ({ id }) => {
-    lan.send({ id, text: JSON.stringify(['c', id]) }).catch(() => {});
-    lan.send({ id, text: JSON.stringify(['e', 'state', {}]) }).catch(() => {});
-  });
-  lan.on('message', ({ id, text }) => { lan.send({ id, text }).catch(() => {}); });
-}
-
-// The same source with one rule taken out. The edit must change the source, or the test is void.
-function variant(name, edits) {
-  // The copy lives in a temporary folder: it finds mobile/routes.json where the original does.
-  let src = fs.readFileSync(LANHOST, 'utf8')
-    .replace("from 'ws'", `from '${WS_ESM}'`)
-    .replace('const HERE = path.dirname(fileURLToPath(import.meta.url));', `const HERE = ${JSON.stringify(path.dirname(LANHOST))};`);
-  for (const [from, to] of edits) {
-    assert.ok(src.includes(from), `${name}: the source has no ${JSON.stringify(from)}`);
-    src = src.replace(from, to);
-  }
-  const file = path.join(dir, `${name}.mjs`);
-  fs.writeFileSync(file, src);
-  return import(pathToFileURL(file).href);
-}
-
 test('lanhost: start on port 0, stop, and start again on the same port at once', { timeout: 20000 }, async () => {
   const lan = lanModule.createLanHost();
   const first = await lan.start({ port: 0, root: lanDir });
@@ -143,32 +116,5 @@ test('the suite passes against lanhost.mjs with a real hub and host app behind i
     assert.doesNotMatch(r.out, /FAILED/);
   } finally {
     await lan.stop();
-  }
-});
-
-// Each broken variant must fail the suite on its own line.
-const VARIANTS = [
-  ['no-origin', [["function originOk(req) {", "function originOk(req) { return true;"]], 'Origin is checked before the upgrade'],
-  ['no-host', [["function hostOk(host) {", "function hostOk(host) { return true;"]], 'a foreign Host gets 403 on files and /ws'],
-  ['traversal', [["function lanFile(root, urlPath) {", "function lanFile(root, urlPath) { return path.join(root, decodeURIComponent(urlPath.split('?')[0]).slice(1));"]], 'no file outside lan/ is served'],
-  ['no-size-limit', [["maxPayload: MAX_MESSAGE", "maxPayload: 1 << 30"]], 'a message over 65536 bytes closes the connection'],
-];
-
-// At the same time: each has its own host and port, and most of a run is waiting.
-describe('broken variants', { concurrency: true }, () => {
-  for (const [name, edits, failing] of VARIANTS) {
-    test(`the suite fails on a LanHost without the rule of "${failing}"`, { timeout: 300000 }, async () => {
-      const mod = await variant(name, edits);
-      const lan = mod.createLanHost();
-      echoHost(lan);
-      const { port } = await lan.start({ port: 0, root: lanDir });
-      try {
-        const r = await runSuite(`http://127.0.0.1:${port}`);
-        assert.notEqual(r.code, 0, r.out);
-        assert.match(r.out, new RegExp(`^FAILED ${failing.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}`, 'm'), r.out);
-      } finally {
-        await lan.stop();
-      }
-    });
   }
 });

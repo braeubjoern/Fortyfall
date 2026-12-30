@@ -141,6 +141,7 @@ class ServerViewPlugin : Plugin() {
             override fun ready() = show(o, found.full)
             override fun failed(failure: ServerProbe.Failure) = fail(o, failure.name)
             override fun menu() = openMenu()
+            override fun leave() { if (shown != null) end("leave") }
             override fun crashed() = pageCrashed()
         })
         shown = Shown(page, found.origin, found.full, labels)

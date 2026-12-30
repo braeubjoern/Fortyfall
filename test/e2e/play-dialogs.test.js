@@ -4,7 +4,7 @@
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, admin, call, joinPlayers, nextState } = require('../helpers');
+const { startServer, admin, call, joinPlayers, nextState, launch } = require('../helpers');
 
 let chromium;
 try {
@@ -16,7 +16,7 @@ const skip = !chromium && 'playwright is not installed (npm install, npx playwri
 
 let browser;
 before(async () => {
-  if (!skip) browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  if (!skip) browser = await launch(chromium);
 });
 after(async () => { if (browser) await browser.close(); });
 

@@ -20,7 +20,9 @@
   if (SEAT) VL.appMenu($('seatBar'), { place: 'start' });
   else { VL.appMenu(document.body, { place: 'corner' }); VL.appMenu(document.querySelector('#gameScreen .g-head'), { symbol: true }); }
   let state = null;
-  const rollView = VLRoll.attach({ state: () => state, offset: () => clockOffset, light: true });
+  const rollView = VLRoll.attach({ state: () => state, offset: () => clockOffset, light: true, busy: () => drawView.running });
+  // The draw of the starting player; the question about the seating order waits for it.
+  const drawView = VLDraw.attach({ state: () => state, onStart: () => rollView.stop(), onEnd: () => { rollView.flush(); render(); } });
   let editing = !!SEAT && params.get('edit') === '1';
   let selectedColor = null;
   let selectedAvatar = null;
@@ -82,6 +84,7 @@
 
   // Shared device: add another player here, or remove this seat.
   function syncSeatButtons() {
+    document.querySelectorAll('.lead-link, .lead-btn').forEach((el) => el.classList.toggle('hidden', !state || !!state.app)); // the app has its menu
     document.querySelectorAll('.seat-add').forEach((el) => el.classList.toggle('hidden', !!SEAT || !VLShared.canAdd()));
     // The hint "several players work best as an app" only once a phone has several players.
     document.body.classList.toggle('one-seat', VLShared.count() <= 1);
@@ -124,33 +127,80 @@
 
   // ---------------------------------------------------------------- connection
   socket.on('connect', () => {
-    rollView.forget(); // a roll made while offline is not replayed
+    frozen = false; // the sign-in below goes out; see keepGame
+    rollView.forget(); // a roll or a draw made while offline is not replayed
+    drawView.forget();
     seat.helloDone = false;
     if (claimCode) {
       const code = claimCode;
       claimCode = null;
-      socket.emit('player:claim', { code, device: VLShared.device() }, (r) => {
-        if (r.ok) {
-          seat.loggedIn(r.id, r.token);
-          seat.helloDone = true;
-          buzz(30);
-          render();
-        } else {
-          seat.notice = { title: 'notice.claimFailed', text: r.error, params: r.params };
-          seat.hello();
-        }
+      takeSeat(code, (r) => {
+        seat.notice = { title: 'notice.claimFailed', text: r.error, params: r.params };
+        seat.hello();
       });
     } else {
       seat.hello();
     }
   });
 
-  socket.on('disconnect', () => { quickBusy = false; show('connecting'); });
+  // A lost connection during a running game keeps the game on screen, dimmed and locked, with a note; nothing
+  // is sent or buffered for later. Shown until the state arrives again.
+  let kept = false;
+  let frozen = false;
+  const emitNow = socket.emit;
+  socket.emit = function (...args) {
+    if (!frozen) return emitNow.apply(this, args);
+    const cb = args.find((a) => typeof a === 'function');
+    if (cb) setTimeout(() => cb({ ok: false, error: 'play.offline' }), 0);
+    return this;
+  };
+  function keepGame(on) {
+    kept = on;
+    frozen = on;
+    // The head stays usable: it holds the menu, the way out.
+    [...$('gameScreen').children].forEach((el) => { el.inert = on && !el.classList.contains('g-head'); });
+    $('diceBtn').disabled = on;
+    $('gameScreen').classList.toggle('offline', on);
+    $('offlineNote').classList.toggle('hidden', !on);
+  }
+
+  // Takes over the seat with a claim code (the QR link or the code typed in); failed(r) when it does not work.
+  function takeSeat(code, failed) {
+    socket.emit('player:claim', { code, device: VLShared.device() }, (r) => {
+      if (!r.ok) return failed(r);
+      seat.loggedIn(r.id, r.token);
+      seat.helloDone = true;
+      buzz(30);
+      render();
+    });
+  }
+  $('claimForm').onsubmit = (e) => {
+    e.preventDefault();
+    const code = $('claimInput').value.trim();
+    if (!code) return;
+    $('claimErr').textContent = '';
+    takeSeat(code, (r) => { $('claimErr').textContent = I18N.err(r); });
+  };
+
+  socket.on('disconnect', () => {
+    quickBusy = false;
+    if (state && state.phase === 'running' && me() && !$('gameScreen').classList.contains('hidden')) {
+      VLEnd.lost();
+      closeDialogs();
+      if (Array.isArray(socket.sendBuffer)) socket.sendBuffer.length = 0; // nothing waits for later
+      keepGame(true);
+      return;
+    }
+    $('lostText').classList.toggle('hidden', !state);
+    show('connecting');
+  });
   socket.on('state', (s) => {
     if (VL.checkVersion(s)) return; // server updated: reloading with fresh files
     seat.seen(s);
+    if (kept) keepGame(false);
     state = s;
     clockOffset = s.serverNow - Date.now();
+    drawView.seen(s);
     if (s.phase === 'running') rollView.seen(s.roll); else rollView.hide();
     I18N.setLang(s.settings.language);
     VLThemes.set(s.settings.theme); // saved; applyLook then shows the player's own
@@ -170,9 +220,14 @@
   }
 
   function render() {
+    if (kept) return; // the game stays on screen until the state arrives again
     if (!state || !seat.helloDone || !socket.connected) return show('connecting');
     applyLook();
     syncSeatButtons();
+    VLEnd.sync(state.phase === 'running' && !state.restore && !seat.notice && !SEAT && me() ? state : null, {
+      all: false,
+      send: (data, cb) => socket.emit('player:again', data, cb),
+    });
     if (seat.notice) {
       $('noticeTitle').textContent = t(seat.notice.title);
       $('noticeText').textContent = t(seat.notice.text, seat.notice.params);
@@ -224,7 +279,7 @@
     }
     $('quickMode').value = quickMode;
     const counts = VL.quickCounts(formats.find((f) => f.id === quickMode), VLShared.maxSeats(innerWidth, innerHeight));
-    if (!counts.includes(quickCount)) quickCount = 4;
+    if (!counts.includes(quickCount)) quickCount = counts.includes(4) ? 4 : counts[0];
     $('quickCount').innerHTML = counts.map((n) => `<button type="button" class="btn" data-n="${n}" aria-pressed="${n === quickCount}">${n}</button>`).join('');
     $('quickGo').disabled = quickBusy;
   }
@@ -451,17 +506,29 @@
     const hosting = !!(shell && shell.hosting && shell.hosting()); // this phone hosts the game for others
     $('toStart').classList.toggle('hidden', !hosting);
     $('waitGm').classList.toggle('hidden', hosting);
+    const gm = VL.leadsHere(state) ? 'wait.here' : 'wait.wait';
+    if ($('waitGm').dataset.i18n !== gm) { $('waitGm').dataset.i18n = gm; $('waitGm').textContent = t(gm); }
     const hex = VL.hexOf(state, p);
     setPlayerColor(hex);
     $('meCard').innerHTML = `<div class="me-av">${VL.avatarSvg(state, p)}</div><div class="me-name">${VL.esc(p.name)}</div><div class="me-sub">${t('wait.me')}</div>`;
     $('waitCount').textContent = t('wait.count', { n: state.players.length, max: state.maxPlayers });
   }
+  // Out of a running game for good. The app has its menu for it.
+  $('gameLeave').classList.toggle('hidden', !!VL.shell() || VL.inServerView);
+  $('gameLeave').onclick = async () => {
+    if (!(await vlConfirm(t('game.leaveQ'), { ok: t('game.leave') }))) return;
+    socket.emit('player:leave', {}, (r) => { if (r.ok) { seat.forget(); toTable(); } });
+  };
+  let helpOpen = false;
+  $('gHelp').onclick = (e) => { if (e.target.closest('[data-act="help"]')) { helpOpen = !helpOpen; render(); } };
   $('editBtn').onclick = () => { editing = true; render(); };
   $('leaveBtn').onclick = async () => {
     if (!(await vlConfirm(t('wait.leaveQ'), { ok: t('wait.leave') }))) return;
     // Back to a fresh /play: the sign-up form, as on a newly scanned phone.
     socket.emit('player:leave', {}, (r) => { if (r.ok) { seat.forget(); toTable(); } });
   };
+
+  $('gWin').onclick = () => VLEnd.open();
 
   // ---------- dialogs of the game
   // From the lowest to the topmost, as in play.html. A question of the page (vlConfirm) lies above all of them.
@@ -537,7 +604,8 @@
     const iWon = !!win && win.players.some((o) => o.id === p.id);
     $('gWin').classList.toggle('hidden', !win);
     $('gWin').classList.toggle('me', iWon);
-    if (win) $('gWin').textContent = iWon ? t(win.team ? 'game.winTeam' : 'game.winYou') : t('game.winOther', { name: VL.sideName(win) });
+    const winHtml = win ? VLEnd.lineHtml(iWon ? t(win.team ? 'game.winTeam' : 'game.winYou') : t('game.winOther', { name: VL.sideName(win) })) : '';
+    if ($('gWin').dataset.html !== winHtml) { $('gWin').dataset.html = winHtml; $('gWin').innerHTML = winHtml; }
     if (win) $('gDead').classList.add('hidden');
 
     renderTurn(p, win);
@@ -555,7 +623,7 @@
       const oh = VL.hexOf(state, o);
       const cls = ['ov-chip', o.id === p.id ? 'me' : '', VL.isDead(o, state) ? 'dead' : '', o.id === state.startPlayerId ? 'start' : '', active && active.id === o.id ? 'active' : ''].join(' ');
       return `<div class="${cls}" style="--oc:${oh};--ot:${VL.textOn(oh)}">
-        <span class="ov-name">${teams && o.team ? `<b class="ov-team">T${o.team}</b>` : ''}${o.id === state.startPlayerId ? `<span title="${t('tile.start')}">★</span> ` : ''}${VL.esc(o.name)}</span>
+        <span class="ov-name">${teams && o.team ? `<b class="ov-team">T${o.team}</b>` : ''}${o.id === state.startPlayerId ? `<span role="img" aria-label="${t('tile.start')}" title="${t('tile.start')}">★</span> ` : ''}${VL.esc(o.name)}</span>
         <span class="ov-life">${o.life}</span>
       </div>`;
     }).join('');
@@ -579,6 +647,8 @@
     const mkHtml = VL.markersHtml(state, p);
     if ($('gMk').dataset.html !== mkHtml) { $('gMk').dataset.html = mkHtml; $('gMk').innerHTML = mkHtml; }
     $('gMk').classList.toggle('hidden', !mkHtml);
+    const help = VL.partsHelpHtml(state, helpOpen);
+    if ($('gHelp').dataset.html !== help) { $('gHelp').dataset.html = help; VL.replaceKeepFocus($('gHelp'), help); }
     const shHtml = VL.sharedHtml(state);
     if ($('gShared').dataset.html !== shHtml) { $('gShared').dataset.html = shHtml; VL.replaceKeepFocus($('gShared'), shHtml); }
     $('gShared').classList.toggle('hidden', !shHtml);
@@ -609,6 +679,7 @@
     const e = seat.undoEntry(p);
     $('undoBtn').classList.toggle('off', !e);
     $('undoBtn').disabled = !e;
+    VL.undoLeft($('undoBtn'), e, Date.now() + clockOffset);
     // The block dialog covers the button: it carries its own Undo while one is possible.
     if (!!e !== seat.blkUndo && $('blkBox').open) { seat.sync(p); syncAttack(p); }
   }
@@ -742,7 +813,7 @@
       if (k === tn.confirmed) {
         $('confirmText').innerHTML = k === 0 ? t('pturn.first') : t('pturn.after', { name: name(tn.order[k - 1]) });
         $('confirmOrder').innerHTML = tn.order.map((id) => `<li class="${id === p.id ? 'me' : ''}">${name(id)}</li>`).join('');
-        if (setDialog($('confirmBox'), true)) $('confirmBox').querySelector('.confirm-card').focus(); // no answer by a stray Enter
+        if (!drawView.running && setDialog($('confirmBox'), true)) $('confirmBox').querySelector('.confirm-card').focus(); // no answer by a stray Enter
         panel.innerHTML = `<div class="t-msg">${t('pturn.pleaseConfirm')}</div>`;
       } else {
         panel.innerHTML = `<div class="t-msg">${k >= 0 && k < tn.confirmed ? t('pturn.confirmed') : ''}${t('pturn.waitFor', { name: name(tn.order[tn.confirmed]), i: tn.confirmed + 1, n: tn.order.length })}</div>`;

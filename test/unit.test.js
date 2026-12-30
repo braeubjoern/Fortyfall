@@ -225,6 +225,13 @@ test('translations: English and German have the same keys and placeholders', () 
   assert.deepEqual(I18N.ids, ['en', 'de']);
 });
 
+test('translations: a key with a .one form is used for 1 only', () => {
+  assert.equal(I18N.t('act.start', { n: 1 }), 'Start game (1 player)');
+  assert.equal(I18N.t('act.start', { n: 2 }), 'Start game (2 players)');
+  assert.equal(I18N.t('con.running', { n: 1 }), 'Game in progress · 1 player');
+  assert.equal(I18N.t('con.running', { n: 3 }), 'Game in progress · 3 players');
+});
+
 test('every translation key used in the pages exists', () => {
   const pub = path.join(__dirname, '../public');
   const used = new Set();
@@ -447,4 +454,40 @@ test('displayVersion: the build number is added only when the package has one', 
   assert.equal(displayVersion('0.5.0'), '0.5.0');
   assert.equal(displayVersion('0.5.0', undefined), '0.5.0');
   assert.equal(displayVersion('0.5.0', 72), '0.5.0pr72');
+});
+
+test('attack steppers: ±1 and the larger steps, outer ones first; a tap stays in range', () => {
+  global.I18N = I18N;
+  const html = VL.attackStepHtml('Damage', 'atk', 'dmg', 3, 1, 99, '', [1, 5]);
+  const d = [...html.matchAll(/data-d="(-?\d+)"/g)].map((m) => m[1]);
+  assert.deepEqual(d, ['-5', '-1', '1', '5']);
+  assert.equal(VL.stepTo(3, { d: -5, min: 1, max: 99 }), 1);
+  assert.equal(VL.stepTo(97, { d: 5, min: 1, max: 99 }), 99);
+  assert.equal(VL.stepTo(2, { d: 1, min: 0, max: 0 }), 0, 'upper bound wins over a plus step');
+  assert.equal([...VL.attackStepHtml('Commander', 'atk', 'cmd', 0, 0, 3, '', [1, 5]).matchAll(/data-d="(-?\d+)"/g)].length, 4, 'a step larger than the range still has its button');
+});
+
+test('attack out row: waits for the defender by name, the attacker sends "Send attack"', () => {
+  global.I18N = I18N;
+  const state = { players: [player('anna', 40), player('ben', 40)], attacks: [{ id: 'x', from: 'anna', to: 'ben', dmg: 3, cmd: 0, cancel: false }] };
+  const html = VL.attackOutHtml(state, state.players[0]);
+  assert.match(html, /ben: 3</);
+  assert.match(html, /Waiting for ben to confirm\./);
+  assert.equal(I18N.t('atk.send'), 'Send attack');
+});
+
+test('tickTimers: overtime keeps the number and says "Time is up" beside it', () => {
+  global.I18N = I18N;
+  const el = { textContent: '', classList: { toggle() {} } };
+  global.document = { querySelectorAll: (sel) => (sel === '[data-turn-timer]' ? [el] : []) };
+  try {
+    const state = { phase: 'running', settings: { turnTimer: 60 }, turn: { status: 'running', startedAt: Date.now() - 69500 }, players: [] };
+    VL.tickTimers(state, 0);
+    assert.match(el.textContent, /^\+0:10 Time is up$/);
+    state.turn.startedAt = Date.now() - 10500;
+    VL.tickTimers(state, 0);
+    assert.equal(el.textContent, '0:50');
+  } finally {
+    delete global.document;
+  }
 });

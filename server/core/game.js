@@ -49,6 +49,11 @@ function setCombat(on) {
   }
 }
 
+const isActive = (id) => {
+  const t = store.state.turn;
+  return t.status === 'running' && t.order[t.active] === id;
+};
+
 function startTurns() {
   const t = store.state.turn;
   t.status = 'running';
@@ -273,9 +278,16 @@ function revert(e) {
   else if (e.kind === 'cmd') applyCmd(p, e.from, -e.delta, e.slot, e.life, e.lost);
   else changeCount(p, e.kind, -e.delta, { slot: e.slot, ctrId: e.ctrId });
   // The attacker took markers with this attack: back to the defender, unless they have moved on since.
-  let changed = values() !== before;
-  for (const [kind, to] of Object.entries(e.markers || {})) {
-    if (store.state.markers[kind] === to) { setMarker(kind, p.id); changed = true; }
+  const changed = values() !== before;
+  return returnMarkers(e) || changed;
+}
+
+// Gives back the markers that moved with a change, unless they have moved on since. Returns whether one did.
+function returnMarkers(e) {
+  let changed = false;
+  for (const [kind, m] of Object.entries(e.markers || {})) {
+    const [to, from] = typeof m === 'string' ? [m, e.pid] : [m.to, m.from]; // a string: entries from before
+    if (store.state.markers[kind] === to) { setMarker(kind, from); changed = true; }
   }
   return changed;
 }
@@ -340,6 +352,31 @@ function passOn(p) {
   for (const kind of MARKERS) if (out.includes(state.markers[kind])) setMarker(kind, next && !VL.isDead(next, state) ? next.id : null);
 }
 
+// Markers of players who are out now (by life, poison or commander damage, once confirmed) go to the player on
+// turn, or to nobody without turn tracking. The turn stays where it is. The newest change of that player or team
+// records the move, so undo gives the marker back (revert). Runs after every change (see settled below).
+function settleMarkers() {
+  const state = store.state;
+  if (VL.winner(state)) return;
+  const next = VL.activePlayer(state);
+  for (const kind of MARKERS) {
+    const holder = findPlayer(state.markers[kind]);
+    if (!holder || !VL.isDead(holder, state)) continue;
+    const to = next && !VL.isDead(next, state) ? next.id : null;
+    setMarker(kind, to);
+    const team = (VL.teamOf(holder, state) || [holder]).map((q) => q.id); // a shared life total may have been changed at a team mate
+    const e = state.recent.filter((x) => team.includes(x.pid)).pop();
+    if (e) (e.markers ||= {})[kind] = { to, from: holder.id };
+  }
+}
+// The exported version of a change also settles the markers. Inside this module the plain functions are used,
+// so one change settles once (an attack moves the markers itself, to the attacker, in answerAttack).
+const settled = (fn) => (...args) => {
+  const result = fn(...args);
+  settleMarkers();
+  return result;
+};
+
 // Confirms (or takes back) that p is out, for the confirmOut option: they would lose, and are out only once they say so.
 // Returns an error key or null. In Two-Headed Giant the whole team is out with the one who confirms.
 function setOut(p, on) {
@@ -394,6 +431,7 @@ function attack(from, to, dmg, cmd, slot) {
   if (slot !== 1 && !(slot === 2 && a.partner)) return 'err.notPossible';
   if (state.attacks.some((x) => x.from === from && x.to === to)) return 'err.attackOpen';
   state.attacks.push({ id: random.hex(4), from, to, dmg, cmd, slot, at: Date.now(), cancel: false });
+  if (isActive(from) && VL.canPause(state)) setCombat(true); // the clock waits until it is settled
   return null;
 }
 
@@ -424,7 +462,7 @@ function answerAttack(id, block, blockCmd, by) {
     for (const kind of MARKERS) {
       if (state.markers[kind] !== d.id) continue;
       setMarker(kind, at.from);
-      if (e) (e.markers ||= {})[kind] = at.from;
+      if (e) (e.markers ||= {})[kind] = { to: at.from, from: d.id };
     }
   }
   return null;
@@ -446,8 +484,17 @@ function keepAttack(id, by) {
   return null;
 }
 
+// Once the last attack of the active player is settled, the combat phase ends and the clock goes on.
+function keepAttacks(keep) {
+  const state = store.state;
+  const own = (list) => list.some((x) => isActive(x.from));
+  const before = own(state.attacks);
+  state.attacks = state.attacks.filter(keep);
+  if (before && !own(state.attacks)) setCombat(false);
+}
+
 function withdrawAttack(id) {
-  store.state.attacks = store.state.attacks.filter((x) => x.id !== id);
+  keepAttacks((x) => x.id !== id);
 }
 
 function clearAttacks() {
@@ -460,7 +507,7 @@ function pruneAttacks() {
   const state = store.state;
   if (!state.attacks || !state.attacks.length) return;
   const on = attacksOn();
-  state.attacks = state.attacks.filter((x) => {
+  keepAttacks((x) => {
     const a = findPlayer(x.from);
     const d = findPlayer(x.to);
     return on && state.phase === 'running' && a && d && !teamMates(a, d) && (x.slot !== 2 || a.partner)
@@ -568,14 +615,34 @@ function startGame() {
   return null;
 }
 
+// Back to the lobby with the same players.
+function toLobby() {
+  const { state } = store;
+  keepWin(); // the game that is over counts for its match, while it is still running
+  state.phase = 'lobby';
+  state.startPlayerId = null;
+  state.turn = freshTurn();
+  state.clock = { endsAt: null, extra: null };
+  resetScores();
+  clearMarkers();
+}
+
 // Starts at once with the defaults of a mode (Quickplay, and the table view's own start). Language, look and the
 // server's own settings stay as they are.
 function startWith(format) {
   const { settings, players } = store.state;
   applyFormat(settings, format); // life, shared life, goal, steps and parts
   Object.assign(settings, { cmdAffectsLife: true, autoStart: true, turnTimer: null });
-  if (format.shared) players.forEach((p, i) => { p.team = Math.floor(i / 2) + 1; });
+  if (format.shared) players.forEach((p) => { p.team = null; });
+  pairTeams();
   return startGame();
+}
+
+// Teams of two in the order they joined, for a game without a game master. Teams somebody set stay.
+function pairTeams() {
+  const { settings, players } = store.state;
+  if (!settings.sharedLife || players.length % 2 || players.some((p) => p.team)) return;
+  players.forEach((p, i) => { p.team = Math.floor(i / 2) + 1; });
 }
 
 // Removes a player from the game: commander damage, seat and place in the turn order go with them.
@@ -610,10 +677,12 @@ function removePlayer(id) {
 
 module.exports = {
   startWith,
-  addLife, setLife, liftLife, syncSharedLife, resetScores, changeCmd, setPartner,
+  pairTeams,
+  returnMarkers,
+  addLife: settled(addLife), setLife: settled(setLife), liftLife, syncSharedLife, resetScores, changeCmd: settled(changeCmd), setPartner,
   initTurns, beginConfirm, restartClock, setCombat, startTurns, stepTurn, confirmFrom, seatingChanged, resumeTurn, setClockLimit,
-  attack, attackLocked, attacksOn, answerAttack, askCancelAttack, keepAttack, withdrawAttack, pruneAttacks,
-  drain, concede, setOut, resetOut,
-  changeCount, changeValue, changeTax, addCounter, changeCounter, removeCounter, revert,
-  partOff, setBlessing, setShared, drawStartPlayer, roll, startGame, keepWin, removePlayer, MARKERS, setMarker, clearMarkers,
+  attack, attackLocked, attacksOn, answerAttack: settled(answerAttack), askCancelAttack, keepAttack, withdrawAttack, pruneAttacks,
+  drain: settled(drain), concede, setOut, resetOut,
+  changeCount: settled(changeCount), changeValue, changeTax, addCounter, changeCounter, removeCounter, revert,
+  partOff, setBlessing, setShared, drawStartPlayer, roll, startGame, toLobby, keepWin, removePlayer, MARKERS, setMarker, clearMarkers,
 };

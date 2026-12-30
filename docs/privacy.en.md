@@ -37,7 +37,7 @@ of the browser is cleared.
 
 ## Permissions
 
-- **Local network:** to host a game to connect to a server or to search for games. Android asks from version 17. iOS asks when you connect or search for the first time.
+- **Local network:** to host a game, to connect to a server or to search for games. Android asks from version 17. iOS asks when you connect or search for the first time.
 - **Camera:** only to scan a QR code. It is on while the scanner is open. The app reads the code and stores no picture.
 - **Internet and vibration (Android):** for the connections described above and for short signals. Android does not ask for these.
 

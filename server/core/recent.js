@@ -42,7 +42,8 @@ recent.record = (change) => {
     else last.lost = lost;
     last.at = now;
     recap.note(last);
-    if (last.delta) list.push(last); // moved to the end: the list stays in time order; 0 (−1 then +1) drops it
+    if (last.delta) list.push(last); // moved to the end: the list stays in time order
+    else require('./game').returnMarkers(last); // −1 then +1: as if nothing had happened
     return;
   }
   const e = { id: random.hex(4), pid: change.pid, kind: change.kind, delta: change.delta, by: change.by, at: now };

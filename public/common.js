@@ -82,7 +82,7 @@ const VL = {
     const left = state ? VL.turnLeft(state, Date.now() + clockOffset) : null;
     const paused = VL.inCombat(state);
     document.querySelectorAll('[data-turn-timer]').forEach((el) => {
-      el.textContent = left === null ? '' : (paused ? '⏸ ' : '') + VL.fmtTime(left);
+      el.textContent = left === null ? '' : (paused ? '⏸ ' : '') + VL.fmtTime(left) + (left < 0 ? ' ' + I18N.t('turn.timeUp') : '');
       el.classList.toggle('paused', paused);
       el.classList.toggle('low', left !== null && left >= 0 && left <= 15000);
       el.classList.toggle('over', left !== null && left < 0);
@@ -102,7 +102,8 @@ const VL = {
   },
   // Display name of a format, colour or avatar in the current language (pages only, needs i18n.js).
   formatName(f) {
-    return f.id === 'custom' ? I18N.t('fmt.customName') : f.name;
+    const key = { custom: 'fmt.customName', brawl: 'fmt.brawl', brawlmulti: 'fmt.brawlmulti' }[f.id];
+    return key ? I18N.t(key) : f.name;
   },
   colorName(c) {
     return I18N.t('color.' + c.id);
@@ -122,7 +123,7 @@ const VL = {
   // The page runs in one of two ways in the app: in the frame of the app's shell (VL.shell()), or as the page of a
   // server in a view of its own (VL.inServerView). In a browser neither is the case.
 
-  // The shell's interface { hosting(), openMenu(rect), haptic(kind, window), share({ url, title, rect }) }, or null outside the app.
+  // The shell's interface { hosting(), openMenu(rect), haptic(kind, window), openLink(click, window), share({ url, title, rect }) }, or null outside the app.
   shell() {
     try {
       return (window.parent !== window && window.parent.FortyfallShell) || null;
@@ -253,7 +254,7 @@ const VL = {
       return true;
     }
     const shown = (sel) => [...document.querySelectorAll(sel)].find((el) => el.getClientRects().length > 0);
-    if (shown('#infoBox')) {
+    if (shown('.info-panel')) { // the last explanation opened closes first (console.js)
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       return true;
     }
@@ -267,18 +268,19 @@ const VL = {
   // Commander damage counters of player p, one row per opponent ('' without opponents). An opponent
   // with two commanders gets two compact counters in the same row. btn: extra button attributes.
   cmdRowsHtml(state, p, btn = '') {
-    const b = (o, d, slot) => `<button type="button" class="cbtn" ${btn} data-from="${o.id}"${slot ? ` data-slot="${slot}"` : ''} data-d="${d}">${d < 0 ? '−' : '+'}</button>`;
+    const b = (o, d, slot, label) => `<button type="button" class="cbtn" ${btn} data-from="${o.id}"${slot ? ` data-slot="${slot}"` : ''} data-d="${d}" aria-label="${VL.esc(label)}: ${d < 0 ? '−' : '+'}${Math.abs(d)}">${d < 0 ? '−' : '+'}</button>`;
     return state.players.filter((o) => o.id !== p.id).map((o) => {
       const oh = VL.hexOf(state, o);
       const who = `<span class="cmd-who" style="--oc:${oh}"><i class="cmd-dot"></i>${VL.esc(o.name)}</span>`;
       if (!o.partner) {
         const v = VL.cmdValue(p, o.id);
-        return `<div class="cmd-row ${VL.cmdLethal(state, v) ? 'lethal' : ''}">${who}${b(o, -1)}<span class="cmd-val">${v}</span>${b(o, 1)}</div>`;
+        const from = I18N.t('tile.cmdFrom', { name: o.name });
+        return `<div class="cmd-row ${VL.cmdLethal(state, v) ? 'lethal' : ''}">${who}${b(o, -1, 0, from)}<span class="cmd-val">${v}</span>${b(o, 1, 0, from)}</div>`;
       }
       const step = (n) => {
         const v = VL.cmdValue(p, o.id, n);
         return `<div class="cstep ${VL.cmdLethal(state, v) ? 'lethal' : ''}" role="group" aria-label="${VL.esc(I18N.t('game.cmdN', { n, name: o.name }))}">
-          ${b(o, -1, n)}<span class="cmd-val"><small>${n}</small>${v}</span>${b(o, 1, n)}</div>`;
+          ${b(o, -1, n, I18N.t('game.cmdN', { n, name: o.name }))}<span class="cmd-val"><small>${n}</small>${v}</span>${b(o, 1, n, I18N.t('game.cmdN', { n, name: o.name }))}</div>`;
       };
       return `<div class="cmd-row partner">${who}${step(1)}${step(2)}</div>`;
     }).join('');
@@ -287,7 +289,7 @@ const VL = {
   // Buttons: class cbtn, data-k = poison | tax | ctr, data-d = step; remove: class ctr-del.
   countersHtml(state, p, btn = '') {
     const t = I18N.t;
-    const b = (k, d, extra = '') => `<button type="button" class="cbtn" ${btn} data-k="${k}"${extra} data-d="${d}">${d < 0 ? '−' : '+'}</button>`;
+    const b = (k, d, extra, label) => `<button type="button" class="cbtn" ${btn} data-k="${k}"${extra} data-d="${d}" aria-label="${VL.esc(label)}: ${d < 0 ? '−' : '+'}${Math.abs(d)}">${d < 0 ? '−' : '+'}</button>`;
     // Two-Headed Giant: the team's total against 15 next to the label.
     const team = VL.teamOf(p, state)
       ? ` <small class="ctr-team">${VL.esc(t('ctr.team', { n: VL.poisonOf(p, state), max: VL.poisonMax(p, state) }))}</small>` : '';
@@ -298,7 +300,8 @@ const VL = {
         ? `${VL.esc(r.name)}<button type="button" class="ctr-del" ${btn} data-id="${id}" aria-label="${VL.esc(t('ctr.removeQ', { name: r.name }))}">×</button>`
         : `${VL.icon(r.kind)}<span class="ctr-word">${VL.esc(VL.counterName(r))}</span>${r.of > 1 ? `<span class="ctr-num" aria-hidden="true">${r.key}</span>` : ''}`;
       const extra = r.kind === 'ctr' ? ` data-id="${id}"` : r.kind === 'tax' ? ` data-slot="${r.key}"` : '';
-      return `<div class="ctr-row ${r.lethal ? 'lethal' : ''}"><span class="ctr-name">${label}${r.kind === 'poison' ? team : ''}</span>${b(r.kind, -r.step, extra)}<span class="cmd-val">${r.value}</span>${b(r.kind, r.step, extra)}</div>`;
+      const named = VL.counterName(r);
+      return `<div class="ctr-row ${r.lethal ? 'lethal' : ''}"><span class="ctr-name">${label}${r.kind === 'poison' ? team : ''}</span>${b(r.kind, -r.step, extra, named)}<span class="cmd-val">${r.value}</span>${b(r.kind, r.step, extra, named)}</div>`;
     }).join('');
   },
   // The name of a row of counterRows, not escaped: "Poison", "Commander tax", "Commander tax 2", an own name.
@@ -355,6 +358,22 @@ const VL = {
       if (VL.canUndo(e, pid)) return now - e.at <= VL.UNDO_BTN_MS && e.at > after ? e : null;
     }
     return null;
+  },
+  // The time left for undo, as the bar on its button (--left, styles/play.css).
+  undoLeft(btn, e, now) {
+    btn.style.setProperty('--left', e ? Math.max(0, 1 - (now - e.at) / VL.UNDO_BTN_MS).toFixed(2) : 0);
+  },
+  // This device leads the game itself: the phone app in a game without other phones.
+  leadsHere(state) {
+    const shell = VL.shell();
+    return !!(state && state.app && shell && !(shell.hosting && shell.hosting()));
+  },
+  // What the parts of the running game mean: a button and, when open, the explanations of the console.
+  partsHelpHtml(state, open) {
+    const parts = ['cmd', 'tax', 'monarch', 'initiative', 'blessing', 'poison', 'energy', 'experience', 'dayNight', 'storm'].filter((k) => VL.partOn(state, k));
+    if (!parts.length) return '';
+    const list = parts.map((k) => `<dt>${VL.esc(I18N.t('part.' + k))}</dt><dd>${VL.esc(I18N.t(`part.${k}Info`))}</dd>`).join('');
+    return `<div class="parts-help"><button type="button" class="link-btn" data-act="help" aria-expanded="${!!open}">${VL.esc(I18N.t('game.help'))}</button>${open ? `<dl>${list}</dl>` : ''}</div>`;
   },
   // The markers a player holds as small symbols (beside the avatar): Monarch, Initiative, City's blessing.
   // Empty without any. Each has its own symbol per look and its name as title and label.
@@ -445,10 +464,10 @@ const VL = {
     const list = VL.stepsOf(settings).map((n, i) => `<button type="button" class="lbtn ${side}" ${btn} data-s="${i + 1}" data-d="${sign * n}">${sign < 0 ? '−' : '+'}${n}</button>`);
     return (sign < 0 ? list.reverse() : list).join('');
   },
-  // Life total as HTML, with the goal beside it ("7 / 20") when the game has one.
+  // Life total as HTML, with the goal beside it ("7 Goal 20") when the game has one.
   lifeHtml(state, p) {
     const goal = VL.goalOf(state);
-    return `${p.life}${goal ? `<small class="goal"> / ${goal}</small>` : ''}`;
+    return `${p.life}${goal ? `<small class="goal"> ${I18N.t('life.goal', { goal })}</small>` : ''}`;
   },
   // Dice buttons (d6, d20, coin); `attr` is put on every button, data-roll holds the kind.
   diceHtml(attr = '') {
@@ -643,10 +662,15 @@ const VL = {
     const cmd = attack.cmd ? ' ' + VL.esc(I18N.t(attack.slot === 2 ? 'atk.lineCmd2' : 'atk.lineCmd', { n: attack.cmd })) : '';
     return `${show === 'to' ? VL.icon('attack') : ''}${who}: ${attack.dmg}${cmd}`;
   },
-  // A − / value / + row; key goes into data-<attr>, the value into data-<attr>-val.
-  attackStepHtml(label, attr, key, value, min, max, btn = '') {
-    const b = (d) => `<button type="button" class="cbtn" ${btn} data-${attr}="${key}" data-d="${d}"${(d < 0 ? value <= min : value >= max) ? ' disabled' : ''} aria-label="${VL.esc(label)} ${d < 0 ? '−' : '+'}1">${d < 0 ? '−' : '+'}</button>`;
-    return `<div class="ctr-row atk-row"><span class="ctr-name">${VL.esc(label)}</span>${b(-1)}<span class="cmd-val" data-${attr}-val="${key}">${value}</span>${b(1)}</div>`;
+  // The value after a step button d (data-d, data-min, data-max), kept inside its range.
+  stepTo: (v, d) => Math.min(Number(d.max), Math.max(Number(d.min), v + Number(d.d))),
+  // A − / value / + row; key goes into data-<attr>, the value into data-<attr>-val. steps: those of the life
+  // buttons; the smallest above 1 gets the outer buttons (more do not fit on a phone). data-min/max keep a tap inside the range.
+  attackStepHtml(label, attr, key, value, min, max, btn = '', steps = []) {
+    const more = steps.filter((n) => n > 1);
+    const deltas = more.length ? [1, Math.min(...more)] : [1];
+    const b = (d) => `<button type="button" class="cbtn" ${btn} data-${attr}="${key}" data-d="${d}" data-min="${min}" data-max="${max}"${(d < 0 ? value <= min : value >= max) ? ' disabled' : ''} aria-label="${VL.esc(label)} ${d < 0 ? '−' : '+'}${Math.abs(d)}">${d < 0 ? '−' : '+'}${Math.abs(d)}</button>`;
+    return `<div class="ctr-row atk-row${more.length ? ' atk-steps' : ''}"><span class="ctr-name">${VL.esc(label)}</span>${deltas.map((x) => b(-x)).reverse().join('')}<span class="cmd-val" data-${attr}-val="${key}">${value}</span>${deltas.map((x) => b(x)).join('')}</div>`;
   },
   // The attack sheet of player p for a form (see attackForm).
   attackSheetHtml(state, p, form, btn = '') {
@@ -662,7 +686,7 @@ const VL = {
     return `<h2 class="atk-title">${VL.esc(t('atk.open'))}</h2>
       <p class="sheet-sub">${VL.esc(t('atk.opp'))}</p>
       <div class="atk-chips">${opps}</div>
-      ${VL.attackStepHtml(t('atk.dmg'), 'atk', 'dmg', f.dmg, 1, VL.ATTACK_MAX, btn)}
+      ${VL.attackStepHtml(t('atk.dmg'), 'atk', 'dmg', f.dmg, 1, VL.ATTACK_MAX, btn, VL.stepsOf(state.settings))}
       ${VL.partOn(state, 'cmd') ? VL.attackStepHtml(t('atk.cmd'), 'atk', 'cmd', f.cmd, 0, f.dmg, btn) : ''}
       ${slots}
       <p class="error atk-err" role="alert">${VL.esc(f.err)}</p>
@@ -677,7 +701,10 @@ const VL = {
     const t = I18N.t;
     const b = (act, id, label) => `<button type="button" class="atk-btn atk-withdraw" ${btn} data-atk-act="${act}" data-id="${VL.esc(id)}">${VL.esc(label)}</button>`;
     return VL.attacksBy(state, p.id).map((a) => {
-      if (!a.cancel) return `<div class="atk-out-row"><span class="atk-line">${VL.attackLine(state, a, 'to')} – ${VL.esc(t('atk.waiting'))}</span>${b('withdraw', a.id, t('atk.withdraw'))}</div>`;
+      if (!a.cancel) {
+        const d = state.players.find((x) => x.id === a.to);
+        return `<div class="atk-out-row"><div class="atk-main"><span class="atk-line">${VL.attackLine(state, a, 'to')}</span><span class="atk-wait">${VL.esc(t('atk.waitingFor', { name: d ? d.name : '?' }))}</span></div>${b('withdraw', a.id, t('atk.withdraw'))}</div>`;
+      }
       return `<div class="atk-out-row atk-asked"><span class="atk-line">${VL.attackLine(state, a, 'to')}</span><span class="atk-ask">${VL.esc(t('atk.wantsCancel'))}</span>
         <span class="atk-out-acts">${b('keep', a.id, t('atk.keep'))}${b('withdraw', a.id, t('atk.cancelAccept'))}</span></div>`;
     }).join('');
@@ -699,7 +726,7 @@ const VL = {
     else if (loss.cmd > 0) label = t('atk.confirmCmdOnly', { cmd: loss.cmd });
     return `<h2 class="atk-title">${VL.esc(t('atk.open'))}</h2>
       <p class="blk-text">${text}</p>
-      ${normal > 0 ? VL.attackStepHtml(t('atk.block'), 'blk', 'block', f.block, 0, normal, btn) : ''}
+      ${normal > 0 ? VL.attackStepHtml(t('atk.block'), 'blk', 'block', f.block, 0, normal, btn, VL.stepsOf(state.settings)) : ''}
       ${attack.cmd > 0 ? VL.attackStepHtml(t('atk.blockCmd'), 'blk', 'blockCmd', f.blockCmd, 0, attack.cmd, btn) : ''}
       <p class="error blk-err" role="alert">${VL.esc(f.err)}</p>
       ${attack.cancel ? `<p class="blk-asked">${VL.esc(t('atk.cancelWait', { name: from ? from.name : '?' }))}</p>` : ''}
@@ -710,10 +737,29 @@ const VL = {
         ${opts.undo ? `<button type="button" class="atk-btn blk-undo" ${btn} data-blk-act="undo">${VL.esc(t('undo'))}</button>` : ''}
       </div>`;
   },
+  // "20 life", or "0 points · goal 20" for a mode that counts points: { life, goal } of a mode or of the settings.
+  lifeGoalText(life, goal) {
+    return I18N.t(goal && life === 0 ? 'fmt.points' : 'fmt.life', { life }) + (goal ? ' · ' + I18N.t('fmt.goal', { goal }) : '');
+  },
   formatLabel(state) {
     const f = state.formats.find((x) => x.id === state.settings.format);
-    return f && f.life != null ? f.name : I18N.t('fmt.custom', { life: state.settings.startingLife });
+    if (f && f.life != null) return VL.formatName(f);
+    return I18N.t(VL.countsPoints(state) ? 'fmt.customPoints' : 'fmt.custom', { life: state.settings.startingLife });
+  },
+  // The select of the game modes, with life and goal of each: the rules tab and the lobby of the console.
+  formatSelectHtml(s, id) {
+    const option = (f) => {
+      const on = f.id === s.settings.format ? ' selected' : '';
+      const rules = f.life != null && f.id !== 'custom' ? ` – ${VL.lifeGoalText(f.life, f.goal)}` : '';
+      return `<option value="${f.id}"${on}>${VL.esc(VL.formatName(f))}${rules}</option>`;
+    };
+    return `<select id="${id}">${s.formats.map(option).join('')}</select>`;
   },
 };
-if (typeof window !== 'undefined') window.VL = VL;
+if (typeof window !== 'undefined') {
+  window.VL = VL;
+  // The app's shell opens the links of its pages. On the window, so the page's own handlers come first.
+  const shell = VL.shell();
+  if (shell && shell.openLink) window.addEventListener('click', (e) => shell.openLink(e, window));
+}
 if (typeof module !== 'undefined') module.exports = VL;

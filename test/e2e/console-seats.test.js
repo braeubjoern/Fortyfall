@@ -3,14 +3,14 @@
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, admin, call, joinPlayers, waitFor, PIN } = require('../helpers');
+const { startServer, admin, call, joinPlayers, waitFor, PIN, launch } = require('../helpers');
 
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* not installed: the tests are skipped */ }
 const skip = !chromium && 'playwright is not installed (npm install, npx playwright install chromium)';
 
 let browser;
-before(async () => { if (!skip) browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}); });
+before(async () => { if (!skip) browser = await launch(chromium); });
 after(async () => { if (browser) await browser.close(); });
 
 // fn({ srv, on, open }): on = a second console as a socket, open(options) = a page with /admin.
@@ -155,6 +155,25 @@ test('console seats: seats are big enough and do not cover each other, the first
       assert.ok(m.first, `${shape} ${width}x${height}: the free players show without scrolling`);
     }
   }
+}));
+
+test('console seats: with shared life the team is named on the seat and in the free list', { skip }, () => run(async ({ srv, on, open }) => {
+  const [a, b, c] = await joinPlayers(srv, 3);
+  await call(on, 'admin:team', { id: a.id, team: 1 });
+  await call(on, 'admin:team', { id: b.id, team: 1 });
+  await call(on, 'admin:settings', { sharedLife: true });
+  const p = await login(await open());
+  await tab(p, 'seats');
+  await p.waitForSelector(`[data-free="${a.id}"] small`);
+  assert.equal(await p.textContent(`[data-free="${a.id}"] small`), 'Team 1');
+  assert.equal(await p.$(`[data-free="${c.id}"] small`), null, 'no team, no mark');
+  await p.focus(`[data-free="${a.id}"]`);
+  await p.keyboard.press('Enter');
+  await p.focus('[data-seat="0"]');
+  await p.keyboard.press('Enter');
+  await waitFor(() => seatOf(on, a.id) === 0);
+  await p.waitForSelector('[data-seat="0"] .seat-team');
+  assert.equal(await p.textContent('[data-seat="0"] .seat-team'), 'Team 1');
 }));
 
 test('console seats: "free" is readable in both looks', { skip }, () => run(async ({ srv, on, open }) => {

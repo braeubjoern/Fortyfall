@@ -14,13 +14,15 @@ window.VLConsoleTabs.players = (ctx) => {
   const signed = (d) => (d < 0 ? '−' + -d : '+' + d);
 
   // ---------------------------------------------------------------- the short row
-  const lifeBtn = (p, d, cls = '') => `<button type="button" class="mini ${cls}" data-life="${p.id}|${d}" aria-label="${VL.esc(t('con.lifeStep', { name: p.name, d: signed(d) }))}">${signed(d)}</button>`;
+  // An eliminated player's minus is locked; plus stays.
+  const lifeBtn = (p, d, cls = '', off = '') => `<button type="button" class="mini ${cls}" data-life="${p.id}|${d}"${off} aria-label="${VL.esc(t('con.lifeStep', { name: p.name, d: signed(d) }))}">${signed(d)}</button>`;
 
   // Under the name. Icons first: the words after them are cut off when the space is short.
   // The life buttons for the steps of the game: the larger one outside (class ap-five, hidden on narrow rows).
   function lifeBtns(s, p, side, outer = 'ap-five') {
     const steps = VL.stepsOf(s.settings);
-    const list = steps.map((n, i) => lifeBtn(p, side * n, steps.length > 1 && i === steps.length - 1 ? outer : ''));
+    const off = side < 0 && VL.isDead(p, s) ? ' disabled' : '';
+    const list = steps.map((n, i) => lifeBtn(p, side * n, steps.length > 1 && i === steps.length - 1 ? outer : '', off));
     return (side < 0 ? list.reverse() : list).join('');
   }
   function signs(s, p, away) {
@@ -40,7 +42,7 @@ window.VLConsoleTabs.players = (ctx) => {
   function shortRow(s, p, more = '') {
     // On one device all seats count as gone while another page is shown: that is no news.
     const here = p.connected || (s.app && document.body.classList.contains('no-join'));
-    return `<div class="ap-row">
+    return `<div class="ap-row${VL.isDead(p, s) ? ' ap-dead' : ''}">
         <button type="button" class="ap-open" data-open="${p.id}" ${more}>
           <span class="ap-pic" aria-hidden="true">${avatar({ ...p, connected: here }, 'ap-av')}</span>
           <span class="ap-who"><b class="ap-name">${VL.esc(p.name)}</b> ${signs(s, p, !here)}</span>${VL.icon('chevron')}
@@ -309,6 +311,7 @@ window.VLConsoleTabs.players = (ctx) => {
     $('claimName').textContent = p.name;
     $('claimQr').innerHTML = r.svg;
     $('claimUrl').textContent = r.url;
+    $('claimCode').textContent = `${r.code.slice(0, 4)}-${r.code.slice(4)}`;
     $('claimHint').textContent = t('claim.hint', { min: r.minutes });
     if (!claimModal.open) claimModal.showModal();
   }

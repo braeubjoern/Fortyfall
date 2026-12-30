@@ -99,13 +99,15 @@ test('hosting: the phone that hosts joins below the large QR code, and gets back
     await f.locator('#nameInput').fill('Host');
     await f.locator('#joinBtn').click();
     assert.equal(await f.locator('#waitGm').isVisible(), false, 'nobody to wait for');
+    assert.equal(await f.locator('#toStart').textContent(), 'To the console: QR code and start');
     await f.locator('#toStart').click();
     await at(p, '/admin');
     await f.locator('#hostJoin').filter({ hasText: 'My seat' }).waitFor();
     await f.locator('[data-do="start"]').click();
-    await f.locator('#consoleHead:not([open])').waitFor();
-    await go(p, 'players');
+    await at(p, '/play'); // the game goes on at the own seat
     await f.locator('#gameScreen:visible').waitFor();
+    await go(p, 'settings');
+    await f.locator('#consoleHead:not([open])').waitFor();
   });
 });
 
@@ -221,19 +223,14 @@ test('after "stopped", starting again on another port shows the new address', { 
   });
 });
 
-test('hosting: one line says the app must stay open, for a moment after each start by the player', { skip }, async () => {
+test('hosting: the console says that the app must stay open, in the page and not over it', { skip }, async () => {
   await run(async () => {
     const p = await phone('hint', { native: FAKE_LAN });
     await lanGame(p);
-    assert.equal(await p.locator('#hint').innerText(), 'Keep this app open: other phones can join only while it is open.');
-    await go(p, 'leave');
-    await p.locator('#dlgYes').click();
-    await p.locator('#start').waitFor({ state: 'visible' });
-    assert.equal(await p.locator('#hint').isVisible(), false, 'the line goes with the game');
-    await p.click('#lan');
-    await p.locator('#hint').waitFor({ state: 'visible' });
-    await p.locator('#hint').waitFor({ state: 'hidden', timeout: 12000 });
-    assert.equal(await p.locator('#game').isVisible(), true, 'the line goes by itself, the game stays');
+    await go(p, 'settings');
+    const line = frame(p).locator('#keepOpen');
+    await line.waitFor();
+    assert.equal(await line.innerText(), 'Keep this app open: other phones can join only while it is open.');
   });
 });
 
@@ -508,8 +505,8 @@ test('network: after the shell reloads, Continue puts both phones back in the ga
       await shell.click('#continue');
       await frame(shell).locator('#adminView').waitFor({ state: 'visible' });
 
-      await anna.waitForFunction(() => document.querySelector('#gLife').textContent === '39', null, { timeout: 20000 });
-      await ben.waitForSelector('#gameScreen:not(.hidden)', { timeout: 20000 });
+      await anna.waitForFunction(() => document.querySelector('#gLife').textContent === '39');
+      await ben.waitForSelector('#gameScreen:not(.hidden)');
       assert.equal(await anna.evaluate(() => window.__mark), 'kept', 'Anna did not reload');
       assert.equal(await ben.evaluate(() => window.__mark), 'kept', 'Ben did not reload');
       assert.equal(await anna.textContent('#gLife'), '39', 'the life is kept');

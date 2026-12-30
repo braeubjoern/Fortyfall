@@ -189,6 +189,17 @@ function cleanName(name) {
   return Array.from(n).slice(0, MAX_NAME).join('');
 }
 
+// The name, or it with " 2", " 3" … appended when another player has it (case ignored); the base is cut so the length holds.
+function uniqueName(name, exceptId) {
+  const taken = (n) => store.state.players.some((p) => p.id !== exceptId && p.name.toLowerCase() === n.toLowerCase());
+  let n = name;
+  for (let k = 2; taken(n); k++) {
+    const suffix = ` ${k}`;
+    n = Array.from(name).slice(0, MAX_NAME - suffix.length).join('').trimEnd() + suffix;
+  }
+  return n;
+}
+
 function colorTaken(color, exceptId) {
   return store.state.players.some((p) => p.color === color && p.id !== exceptId);
 }
@@ -205,5 +216,5 @@ function clampInt(n, min, max) {
 
 module.exports = {
   store, freshState, freshTurn, newPlayer, newSession, syncSeats, completeState, initialState, sameSchema, SCHEMA,
-  findPlayer, cleanName, colorTaken, avatarTaken, clampInt,
+  findPlayer, cleanName, uniqueName, colorTaken, avatarTaken, clampInt,
 };

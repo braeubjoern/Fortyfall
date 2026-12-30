@@ -26,7 +26,9 @@
   root.dataset.n = String(ids.length);
 
   let state = null;
-  const rollView = VLRoll.attach({ state: () => state, offset: () => clockOffset, light: true });
+  const rollView = VLRoll.attach({ state: () => state, offset: () => clockOffset, light: true, busy: () => drawView.running });
+  // The draw of the starting player; the questions of a seat wait for it (renderOverlay).
+  const drawView = VLDraw.attach({ state: () => state, onStart: () => rollView.stop(), onEnd: () => { rollView.flush(); renderAll(); } });
   let clockOffset = 0; // server time − local time
   const buzz = VL.buzz;
   VLKeepAwake.startSaved();
@@ -143,11 +145,14 @@
   placeCut();
 
   const me = (s) => s.me();
+  // All players of the game sit on this device: only then it may end the game (player:again with stop).
+  const allHere = () => !!state && seats.every(me) && state.players.length === seats.length;
 
   function wire(s) {
     const so = s.socket;
     so.on('connect', () => {
-      rollView.forget(); // a roll made while offline is not replayed
+      rollView.forget(); // a roll or a draw made while offline is not replayed
+      drawView.forget();
       s.helloDone = false;
       s.fresh = true; // maybe another server, with a count of its own
       s.hello();
@@ -161,6 +166,7 @@
       s.fresh = false;
       state = st;
       clockOffset = st.serverNow - Date.now();
+      drawView.seen(st);
       if (st.phase === 'running') rollView.seen(st.roll); else rollView.hide();
       I18N.setLang(st.settings.language);
       VLThemes.set(st.settings.theme);
@@ -199,7 +205,7 @@
 
   // The panel's frame is rebuilt only when its mode or the language changes; buttons stay put between updates.
   const skeleton = {
-    connecting: () => `<div class="seat-center"><div class="spinner"></div><p>${t('play.connecting')}</p></div>`,
+    connecting: () => `<div class="seat-center"><div class="spinner"></div><p>${t('play.connecting')}</p>${state ? `<p class="muted">${t('play.lost')}</p>` : ''}</div>`,
     restore: () => `<div class="seat-center"><div class="spinner"></div><h2>${t('rs.title')}</h2><p class="muted">${t('rs.text')}</p></div>`,
     notice: () => `<div class="seat-center"><h2 data-f="title"></h2><p class="muted" data-f="text"></p>
       <button type="button" class="btn primary" data-act="notice-ok">OK</button>${removeBtn()}</div>`,
@@ -209,7 +215,7 @@
     wait: () => `<div class="seat-center">
         <div class="seat-av" data-f="av"></div>
         <div class="seat-name" data-f="name"></div>
-        <p class="muted">${t('wait.wait')}</p>
+        <p class="muted">${t(VL.leadsHere(state) ? 'wait.here' : 'wait.wait')}</p>
         <div class="seat-row">
           <button type="button" class="btn" data-act="edit">${t('wait.edit')}</button>
           <button type="button" class="btn danger" data-act="leave">${t('wait.leave')}</button>
@@ -282,7 +288,13 @@
   function renderGame(s, p, f) {
     f('av').innerHTML = VL.avatarSvg(state, p);
     f('name').textContent = p.name;
-    f('star').textContent = p.id === state.startPlayerId ? '★' : '';
+    const star = p.id === state.startPlayerId;
+    f('star').textContent = star ? '★' : '';
+    // The star is a picture for the eye: a screen reader and a tooltip get the word.
+    const starEl = f('star');
+    if (star) starEl.setAttribute('role', 'img'); else starEl.removeAttribute('role');
+    if (star) starEl.setAttribute('aria-label', t('tile.start')); else starEl.removeAttribute('aria-label');
+    starEl.title = star ? t('tile.start') : '';
     const marks = VL.markIconsHtml(state, p);
     if (f('marks').dataset.html !== marks) { f('marks').dataset.html = marks; f('marks').innerHTML = marks; }
     const lifeEl = f('life');
@@ -310,7 +322,8 @@
     if (win) {
       const iWon = win.players.some((o) => o.id === p.id);
       st.className = `s-status g-win${iWon ? ' me' : ''}`;
-      st.textContent = iWon ? t(win.team ? 'game.winTeam' : 'game.winYou') : t('game.winOther', { name: VL.sideName(win) });
+      const text = iWon ? t(win.team ? 'game.winTeam' : 'game.winYou') : t('game.winOther', { name: VL.sideName(win) });
+      if (!st.querySelector('.win-more') || st.textContent !== text) st.innerHTML = VLEnd.lineHtml(text);
     } else if (VL.outOpen(p, state)) {
       st.className = 's-status g-dead';
       st.innerHTML = `${esc(t('out.q'))} <button type="button" class="atk-btn s-back" data-act="out" data-on="1">${esc(t('out.confirm'))}</button>`;
@@ -355,6 +368,7 @@
     const e = s.undoEntry(p);
     btn.classList.toggle('off', !e); // dimmed, not hidden
     btn.disabled = !e;
+    VL.undoLeft(btn, e, Date.now() + clockOffset);
     // The block dialog covers the button: it carries its own Undo while one is possible.
     if (s.blkAttack && !!e !== s.blkUndo) render(s);
     const d = s.body.querySelector('[data-f="dice"]');
@@ -414,7 +428,7 @@
         <button type="button" class="btn danger" data-act="ask-yes">${esc(s.ask.ok)}</button></div></div>`;
     } else if (mode === 'game' && s.blkAttack) {
       html = blockDialog(s);
-    } else if (mode === 'game' && tn && tn.status === 'confirm' && tn.order.indexOf(p.id) === tn.confirmed && !VL.winner(state)) {
+    } else if (mode === 'game' && tn && tn.status === 'confirm' && tn.order.indexOf(p.id) === tn.confirmed && !VL.winner(state) && !drawView.running) {
       const k = tn.confirmed;
       const name = (id) => { const o = state.players.find((x) => x.id === id); return o ? esc(o.name) : '?'; };
       html = `<div class="seat-card order-card"><h2>${t('confirm.title')}</h2>
@@ -427,7 +441,7 @@
     } else if (mode === 'game' && s.drnForm) {
       html = drainSheet(s, p);
     } else if (mode === 'game' && s.cmdOpen) {
-      html = cmdSheet(p);
+      html = cmdSheet(s, p);
     }
     s.ov.classList.toggle('hidden', !html);
     if (s.ovHtml !== html) {
@@ -455,7 +469,7 @@
     s.blkFresh = false;
   }
 
-  function cmdSheet(p) {
+  function cmdSheet(s, p) {
     const rows = VL.cmdRowsHtml(state, p, 'data-act="cbtn"');
     const concede = VL.concedeLabel(p, state);
     const marks = VL.markersHtml(state, p, 'data-act="mk"');
@@ -473,7 +487,10 @@
       ${ctr ? `<h2 class="sheet-sub">${t('ctr.title')}</h2>
       <div class="cmd-list">${ctr}</div>` : ''}
       ${ctrOn ? VL.counterFormHtml(p) : ''}
+      ${VL.partsHelpHtml(state, s.helpOpen)}
       ${concede ? `<button type="button" class="atk-btn concede-btn" data-act="concede">${concede}</button>` : ''}
+      ${VL.shell() || VL.inServerView || !allHere() ? '' : `<button type="button" class="atk-btn concede-btn" data-act="stop">${esc(t('game.stop'))}</button>`}
+      ${VL.shell() || VL.inServerView ? '' : `<button type="button" class="atk-btn concede-btn" data-act="leave">${esc(t('game.leave'))}</button>`}
       <button type="button" class="dice-btn dice-cancel" data-act="cmd">${esc(t('dlg.cancel'))}</button>
     </div>`;
   }
@@ -530,18 +547,24 @@
   const startBtn = bar.querySelector('.bar-start');
   const startBox = $('startSheet');
   document.body.appendChild(startBox);
+  document.body.appendChild($('endSheet')); // the end of the game: end.js
   const startModes = () => {
     if (!state || state.phase !== 'lobby' || state.restore || !state.settings.quickplay) return [];
     if (!seats.every(me) || state.players.length !== seats.length) return [];
     return state.formats.filter((f) => f.life != null && VL.quickCounts(f, state.maxPlayers).includes(seats.length));
   };
+  const tokens = () => seats.map((x) => { try { return localStorage.getItem(x.tokenKey); } catch { return null; } });
   function renderStart() {
     const modes = startModes();
     startBtn.classList.toggle('hidden', !modes.length);
     root.classList.toggle('can-start', modes.length > 0); // nobody waits for the game master then
     if (!modes.length && startBox.open) startBox.close();
     if (!startBox.open) return;
-    const html = modes.map((f) => `<button type="button" class="btn start-mode" data-mode-id="${esc(f.id)}"><b>${esc(VL.formatName(f))}</b> <span>${esc(t('fmt.life', { life: f.life }))}${f.goal ? esc(' · ' + t('fmt.goal', { goal: f.goal })) : ''}</span></button>`).join('');
+    // With the starting player drawn by hand only the console can start the game as it is set there.
+    // The settings' own mode is offered first; the same mode is not listed twice.
+    const own = state.settings.autoStart ? `<button type="button" class="btn primary start-mode" data-mode-id="current"><b>${esc(t('table.startSet', { mode: VL.formatLabel(state) }))}</b> <span>${esc(VL.lifeGoalText(state.settings.startingLife, state.settings.goal))}</span></button>` : '';
+    const rest = own ? modes.filter((f) => f.id !== state.settings.format) : modes;
+    const html = own + rest.map((f) => `<button type="button" class="btn start-mode" data-mode-id="${esc(f.id)}"><b>${esc(VL.formatName(f))}</b> <span>${esc(VL.lifeGoalText(f.life, f.goal))}</span></button>`).join('');
     if ($('startModes').dataset.html !== html) { $('startModes').dataset.html = html; $('startModes').innerHTML = html; }
   }
   startBtn.onclick = () => { $('startError').textContent = ''; startBox.showModal(); renderStart(); };
@@ -551,8 +574,7 @@
     const s = b && seats.find((x) => me(x) && x.socket.connected);
     if (!s) return;
     buzz();
-    const tokens = seats.map((x) => { try { return localStorage.getItem(x.tokenKey); } catch { return null; } });
-    s.socket.emit('player:startTable', { format: b.dataset.modeId, tokens }, (r) => {
+    s.socket.emit('player:startTable', { format: b.dataset.modeId, tokens: tokens() }, (r) => {
       if (r && r.ok) startBox.close(); else $('startError').textContent = I18N.err(r || {});
     });
   });
@@ -564,6 +586,16 @@
     const play = !!state && state.phase === 'running' && !state.restore && seats.some(me);
     const rolls = play && VL.partOn(state, 'dice');
     dice.classList.toggle('hidden', !rolls);
+    if (state && seats.every((s) => s.helloDone)) {
+      VLEnd.sync(play ? state : null, {
+        all: seats.every(me) && state.players.length === seats.length,
+        send: (data, cb) => {
+          const s = seats.find((x) => me(x) && x.socket.connected);
+          if (s) s.socket.emit('player:again', { ...data, tokens: tokens() }, cb); else cb({ error: 'err.notPossible' });
+        },
+        quit: () => { VLShared.setAll([]); location.replace('/play'); },
+      });
+    }
     if (!rolls && diceBox.open) diceBox.close();
     root.classList.toggle('has-two', rolls && !!menu);
     const lobby = !!state && state.phase === 'lobby' && [...bar.querySelectorAll('.bar-btn')].some((b) => !b.classList.contains('hidden'));
@@ -602,18 +634,25 @@
       case 'edit': location.href = `/play?seat=${enc(s.id)}&edit=1`; break;
       case 'remove': VLShared.remove(s.id); location.replace('/play'); break;
       case 'leave':
-        if (!(await ask(s, t('seat.removeQ'), t('seat.removeOk')))) return;
+        if (!(await ask(s, t(state.phase === 'running' ? 'game.leaveQ' : 'seat.removeQ'), t(state.phase === 'running' ? 'game.leave' : 'seat.removeOk')))) return;
         so.emit('player:leave', {}, () => { s.forget(); VLShared.remove(s.id); location.replace('/play'); });
         break;
       case 'notice-ok': s.notice = null; render(s); break;
       case 'life': s.lifeTap(b); break;
       case 'undo': s.undo(); break;
-      case 'cmd': s.cmdOpen = !s.cmdOpen; render(s); break;
+      case 'cmd': s.cmdOpen = !s.cmdOpen; s.helpOpen = false; render(s); break;
+      case 'help': s.helpOpen = !s.helpOpen; render(s); break;
       case 'atk-open': s.cmdOpen = false; s.openAttack(); break;
       case 'atk': s.attackTap(b); break;
       case 'drn-open': s.cmdOpen = false; s.openDrain(); break;
       case 'drn': s.drainTap(b); break;
       case 'concede': s.concede(); break;
+      case 'stop': { // the running game ends, the seats stay in the lobby
+        if (!(await ask(s, t('game.stopQ'), t('game.stop')))) return;
+        so.emit('player:again', { stop: true, tokens: tokens() }, (r) => { if (r && !r.ok) s.say(I18N.err(r || {})); });
+        break;
+      }
+      case 'recap': VLEnd.open(); break;
       case 'out': so.emit('player:out', { on: b.dataset.on === '1' }, () => {}); break;
       case 'blk': s.blockTap(b); break;
       case 'ctr': s.counterTap(b); break;

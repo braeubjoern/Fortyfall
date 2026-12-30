@@ -37,4 +37,7 @@
     <string name="server_running">Fortyfall server is running</string>
     <string name="server_running_text">Phones in the network can join. Open Fortyfall to stop it.</string>
     <string name="server_hint">Runs Fortyfall on this TV: phones join via its QR code. The game master logs in on a phone at /admin.</string>
+    <string name="server_stop_q">Stop the server on this TV? The game is saved, and the phones are disconnected.</string>
+    <string name="server_stop_yes">Stop server</string>
+    <string name="server_stopping">The server is stopping …</string>
 </resources>

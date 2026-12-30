@@ -49,6 +49,7 @@ enum ServerNavigation: Equatable {
     case load
     case browser
     case menu(ServerAnchor?)
+    case leave
     case drop
 }
 
@@ -111,7 +112,9 @@ enum ServerRules {
     static func navigation(_ url: String, in origin: ServerOrigin, target: Target, fromPage: Bool, tapped: Bool) -> ServerNavigation {
         let lower = url.lowercased()
         if lower.hasPrefix("fortyfall-app:") {
-            guard target == .page, fromPage, lower == "fortyfall-app://menu" || lower.hasPrefix("fortyfall-app://menu?") else { return .drop }
+            guard target == .page, fromPage else { return .drop }
+            if lower == "fortyfall-app://leave" { return .leave } // the main menu at the end of a game
+            guard lower == "fortyfall-app://menu" || lower.hasPrefix("fortyfall-app://menu?") else { return .drop }
             return .menu(anchor(url))
         }
         if target == .frame && (lower == "about:blank" || lower == "about:srcdoc") { return .load }

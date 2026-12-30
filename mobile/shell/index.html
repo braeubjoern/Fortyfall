@@ -65,22 +65,32 @@
     </div>
     <button id="prefsOpen" type="button" class="btn way">
       <i class="ico ico-system" aria-hidden="true"></i>
-      <span class="way-text"><span class="way-title" data-i18n="app.console">Settings</span> <span class="way-line" data-i18n="con.look">Look and language</span></span>
+      <span class="way-text"><span class="way-title" data-i18n="app.console">Settings</span> <span class="way-line" data-i18n="app.prefsLine">Look, language and ruleset</span></span>
     </button>
   </div>
 </section>
 <!-- The settings of the app without a game: the same ones as in the console's tab System (prefs in shell.js) -->
-<section id="prefs" class="start" aria-labelledby="prefsTitle" hidden>
-  <div class="conn">
-    <div class="conn-head">
-      <button id="prefsBack" type="button" class="btn conn-back"><i class="ico ico-chevron" aria-hidden="true"></i><span data-i18n="app.backBtn">Back</span></button>
-      <h1 id="prefsTitle" tabindex="-1" data-i18n="app.console">Settings</h1>
+<section id="prefs" class="start prefs" aria-labelledby="prefsTitle" hidden>
+  <div class="conn-head">
+    <button id="prefsBack" type="button" class="btn conn-back"><i class="ico ico-chevron" aria-hidden="true"></i><span data-i18n="app.backBtn">Back</span></button>
+    <h1 id="prefsTitle" tabindex="-1" data-i18n="app.console">Settings</h1>
+  </div>
+  <div id="prefSystem" class="pref-panel" role="tabpanel" aria-labelledby="prefTabSystem">
+    <div class="conn">
+      <label class="mode"><span data-i18n="set.language">Language</span><select id="prefLang"></select></label>
+      <label class="mode"><span data-i18n="set.theme">Look</span><select id="prefTheme"></select></label>
+      <label class="pref-switch"><span data-i18n="set.anim">Animations enabled</span><input id="prefAnim" type="checkbox" role="switch" switch></label>
+      <label id="prefBarRow" class="pref-switch" hidden><span data-i18n="app.hideBar">Hide the status bar in a game</span><input id="prefBar" type="checkbox" role="switch" switch></label>
+      <label class="pref-switch"><span data-i18n="awake">Keep screen on</span><input id="prefAwake" type="checkbox" role="switch" switch></label>
+      <label class="pref-switch"><span data-i18n="app.vibrate">Vibration</span><input id="prefVibrate" type="checkbox" role="switch" switch></label>
+      <button id="prefReset" type="button" class="btn" data-i18n="reset.btn">Reset everything</button>
     </div>
-    <label class="mode"><span data-i18n="set.language">Language</span><select id="prefLang"></select></label>
-    <label class="mode"><span data-i18n="set.theme">Look</span><select id="prefTheme"></select></label>
-    <label class="pref-switch"><span data-i18n="set.anim">Animations enabled</span><input id="prefAnim" type="checkbox" role="switch" switch></label>
-    <label id="prefBarRow" class="pref-switch" hidden><span data-i18n="app.hideBar">Hide the status bar in a game</span><input id="prefBar" type="checkbox" role="switch" switch></label>
-    <label class="pref-switch"><span data-i18n="awake">Keep screen on</span><input id="prefAwake" type="checkbox" role="switch" switch></label>
+  </div>
+  <!-- The ruleset: the tab of the console in a frame (/admin?rules), loaded when it is opened -->
+  <div id="prefRules" class="pref-panel" role="tabpanel" aria-labelledby="prefTabRules" hidden></div>
+  <div class="pref-tabs" role="tablist" data-i18n-aria="app.console" aria-label="Settings">
+    <button id="prefTabSystem" type="button" role="tab" aria-controls="prefSystem"><i class="ico ico-system" aria-hidden="true"></i><span data-i18n="con.system">System</span></button>
+    <button id="prefTabRules" type="button" role="tab" aria-controls="prefRules"><i class="ico ico-rules" aria-hidden="true"></i><span data-i18n="con.rules">Ruleset</span></button>
   </div>
 </section>
 <!-- Joining a game on a server (connect.js): one of the three views at a time -->
@@ -134,9 +144,8 @@
 </section>
 <div id="game" class="game" hidden>
   <div id="stage" class="stage">
-    <!-- Over the top edge of the page: the line after a start, and the one after an interruption -->
+    <!-- Over the top edge of the page: the line after an interruption -->
     <div class="lines">
-      <p id="hint" class="hint" data-i18n="app.keepOpen" hidden>Keep this app open: other phones can join only while it is open.</p>
       <p id="status" class="status" role="status" hidden></p>
     </div>
   </div>

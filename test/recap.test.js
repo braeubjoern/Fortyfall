@@ -134,3 +134,26 @@ test('recap: sent to the pages after the win and gone with the next game', async
   await call(gm, 'admin:restart');
   await nextState(gm, (s) => s.phase === 'running' && s.recap === null);
 });
+
+test('recap of a points game: points instead of life, in English and German', () => {
+  const VLRecap = require('../public/recap.js');
+  const I18N = require('../public/i18n.js');
+  const g = recapGame(['A', 'B'], { startingLife: 0, goal: 20 });
+  try {
+    const [a, b] = g.players;
+    g.step(60000, () => g.game.addLife(a, 5, a.id));
+    g.step(60000, () => g.game.concede(b, true));
+    g.store.state.recap = g.recap.summary();
+    g.store.state.palette = require('../public/themes.js').palette(g.store.state.settings.theme); // as the view sends it
+    const en = VLRecap.html(g.store.state);
+    assert.match(en, /Points over the game/);
+    assert.match(en, /<small>5 points<\/small>/);
+    assert.doesNotMatch(en, /Life over the game|life left/);
+    I18N.setLang('de');
+    try {
+      const de = VLRecap.html(g.store.state);
+      assert.match(de, /Punkteverlauf/);
+      assert.equal(I18N.t('rec.points', { n: 1 }), '1 Punkt');
+    } finally { I18N.setLang('en'); }
+  } finally { g.restore(); }
+});

@@ -4,7 +4,7 @@
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, admin, call, joinPlayers, nextState, waitFor } = require('../helpers');
+const { startServer, admin, call, joinPlayers, nextState, waitFor, launch } = require('../helpers');
 
 let chromium;
 try {
@@ -16,12 +16,13 @@ const skip = !chromium && 'playwright is not installed (npm install, npx playwri
 
 let browser;
 before(async () => {
-  if (!skip) browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  if (!skip) browser = await launch(chromium);
 });
 after(async () => { if (browser) await browser.close(); });
 
-const PHONES = [[390, 844], [844, 390], [667, 375], [360, 640]];
-const LARGE = [[820, 1180], [1440, 900], [1024, 768], [600, 960]];
+// The smallest window of each shape. What fits here fits in a larger one.
+const PHONES = [[360, 640], [667, 331], [844, 390]];
+const LARGE = [[600, 960], [1024, 768]];
 const LONG = 'Tapir mit sehr langem Namen'; // up to 28 characters
 
 const SHELL = (path) => `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;overflow:hidden">
@@ -149,31 +150,27 @@ async function startTurns(gm, players) {
   for (const id of turn.order) await call(players.find((x) => x.id === id).socket, 'player:confirmOrder', { ok: true });
 }
 
-for (const n of [2, 3, 4, 5, 6, 7, 8]) {
-  test(`table in the app: ${n} seats, nothing covers anything, upright and turned`, { skip }, () => run(async ({ srv, gm, open }) => {
+for (const n of [2, 3, 4, 7, 8]) {
+  test(`table in the app: ${n} seats, nothing covers anything`, { skip }, () => run(async ({ srv, gm, open }) => {
     await call(gm, 'admin:settings', { parts: { attack: true }, turnTimer: 120, language: 'de' });
     const players = await joinPlayers(srv, n);
     const st = await nextState(gm, (x) => x.players.length === n);
     for (const [i, x] of players.entries()) await call(x.socket, 'player:update', { name: `${LONG} ${i}`, color: st.players[i].color, avatar: st.players[i].avatar });
     const { p, f } = await open(players);
     const bad = [];
-    const sizes = n > 4 ? LARGE : [...PHONES, [667, 331], ...LARGE];
-    const turns = [Array(n).fill(false), Array(n).fill(true), Array.from({ length: n }, (_, i) => i < n / 2)];
-    const check = async (what, theme = 'woodcut') => {
-      for (const [k, turned] of turns.entries()) {
-        await rotate(f, turned);
-        for (const size of sizes) {
-          await resize(p, size);
-          await f.evaluate(() => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); }));
-          bad.push(...(await problems(f)).map((x) => `${what}, ${theme}, turned ${k}, ${size.join('x')}: ${x}`));
-        }
+    const all = n > 4 ? LARGE : [...PHONES, ...LARGE];
+    const check = async (what, theme = 'woodcut', sizes = all) => {
+      for (const size of sizes) {
+        await resize(p, size);
+        await f.evaluate(() => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); }));
+        bad.push(...(await problems(f)).map((x) => `${what}, ${theme}, ${size.join('x')}: ${x}`));
       }
     };
     await f.waitForSelector(`.seat:nth-child(${n})[data-mode="wait"]`);
+    await rotate(f, Array.from({ length: n }, (_, i) => i < n / 2)); // the first half turned, the others upright
     await check('lobby');
     await call(gm, 'admin:start');
     await f.waitForSelector(`.seat:nth-child(${n})[data-mode="game"]`);
-    await check('start');
     await startTurns(gm, players);
     await f.waitForSelector('.seat .s-end');
     await call(gm, 'admin:life', { id: players[n - 1].id, delta: 88 }); // three digits
@@ -186,7 +183,7 @@ for (const n of [2, 3, 4, 5, 6, 7, 8]) {
       await f.waitForSelector('.seat:nth-child(1) .undo-btn:not(.off)');
       await f.waitForSelector('.s-dice:not(:empty)');
       await f.evaluate(() => { VL.UNDO_BTN_MS = VL.ROLL_LINE_MS = 1e9; }); // both stay
-      await check('turn, undo and roll', theme);
+      await check('turn, undo and roll', theme, theme === 'woodcut' ? all : all.slice(0, 2));
     }
     if (n > 2) { // no attack button with more than two players on the device
       assert.equal(await f.locator('.s-atk:visible').count(), 0);
@@ -195,7 +192,7 @@ for (const n of [2, 3, 4, 5, 6, 7, 8]) {
     await call(players[0].socket, 'player:attack', { to: players[1].id, dmg: 12, cmd: 0, slot: 1 });
     await f.waitForSelector('.seat:nth-child(1) .atk-withdraw');
     await f.waitForSelector('.seat:nth-child(2) .blk-card');
-    await check('attack', 'collective');
+    await check('attack', 'collective', PHONES);
     await call(gm, 'admin:settings', { theme: 'woodcut' });
     await call(players[1].socket, 'player:attackCancel', { id: gm.last.attacks[0].id });
     await f.waitForSelector('.seat:nth-child(1) .atk-asked');
@@ -209,16 +206,16 @@ test('table: Undo and a roll move no button, in a browser and in the app', { ski
   await call(gm, 'admin:settings', { parts: { attack: true }, animations: false });
   const players = await joinPlayers(srv, 4);
   await call(gm, 'admin:start');
-  for (const app of [false, true]) {
+  for (const [app, sizes] of [[false, [[390, 844]]], [true, [[360, 640]]]]) {
     const { p, f } = await open(players, { app });
-    await f.waitForSelector('.seat:nth-child(4)[data-mode="game"]');
+    await f.waitForFunction(() => document.querySelectorAll('.seat[data-mode="game"]').length === 4); // every seat has its own connection
     assert.equal(await f.locator('.table-bar').isVisible(), true, 'the dice, and in the app the menu');
-    for (const size of [...PHONES, [820, 1180], [1440, 900]]) {
+    for (const size of sizes) {
       await resize(p, size);
-      await f.waitForFunction(() => !document.querySelector('.undo-btn:not(.off)') && !document.querySelector('.s-dice:not(:empty)'), null, { timeout: 12000 });
+      await f.waitForFunction(() => !document.querySelector('.undo-btn:not(.off)') && !document.querySelector('.s-dice:not(:empty)'), null);
       const boxes = () => f.$$eval('.lbtn, .g-life, .s-cmd, .s-atk', (els) => els.map((e) => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].join()));
       const was = await boxes();
-      await f.evaluate(() => { VL.UNDO_BTN_MS = VL.ROLL_LINE_MS = 2500; });
+      await f.evaluate(() => { VL.UNDO_BTN_MS = VL.ROLL_LINE_MS = 1500; });
       await waitFor(async () => (await call(players[1].socket, 'player:roll', { kind: 'd20' })).ok, 9000); // the server limits rolls
       await call(players[0].socket, 'player:life', { delta: 1 });
       await f.waitForSelector('.seat:nth-child(1) .undo-btn:not(.off)');

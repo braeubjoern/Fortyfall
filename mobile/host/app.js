@@ -15,7 +15,7 @@ const I18N = require('../../public/i18n.js');
 // Changes are saved at most this often; the write always takes the newest state.
 const SAVE_DELAY_MS = 500;
 
-function createHostApp({ hub, storage, version, shownVersion = version, modes, joinUrl, qrSvg, language }) {
+function createHostApp({ hub, storage, version, shownVersion = version, modes, joinUrl, qrSvg, language, saveDelay = SAVE_DELAY_MS }) {
   const { io } = hub;
   const { store } = core;
 
@@ -79,7 +79,7 @@ function createHostApp({ hub, storage, version, shownVersion = version, modes, j
     timer = setTimeout(() => {
       timer = null;
       if (!writing && dirty && !store.pendingRestore) startWrite();
-    }, SAVE_DELAY_MS);
+    }, saveDelay);
   }
 
   async function flush() {

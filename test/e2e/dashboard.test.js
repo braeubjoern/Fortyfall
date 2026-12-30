@@ -127,7 +127,7 @@ test('dashboard with 8 players: names stay, pills fit, markers go icon-only, the
   await call(gm, 'admin:start', {});
   await dash.goto(srv.url + '/dash');
   const startBadge = '.tile:has(.badge:not(.tile-mk):not(.turn)) ';
-  await dash.waitForSelector(startBadge + '.tile-name', { timeout: 15000 });
+  await dash.waitForSelector(startBadge + '.tile-name');
   const sid = await dash.$eval(startBadge.trim(), (t) => t.dataset.id);
   await call(gm, 'admin:marker', { kind: 'monarch', id: sid });
   await call(gm, 'admin:marker', { kind: 'initiative', id: sid });
@@ -160,6 +160,26 @@ test('dashboard with 8 players: names stay, pills fit, markers go icon-only, the
   assert.deepEqual(r.problems, []);
   assert.equal(r.mk.length, 2, 'both markers on the starting player');
   assert.ok(r.mk.every((m) => m.label && !m.shown), 'icon-only in a narrow tile, the label stays accessible');
+
+  // An eliminated player: the band sits at the bottom, life number and change badge stay free.
+  const out = players.find((p) => p.id !== sid && p.id !== other).id;
+  await call(gm, 'admin:life', { id: out, delta: -60 });
+  await dash.waitForSelector(`.tile[data-id="${out}"] .dead-label`);
+  const band = await dash.evaluate((id) => {
+    const tile = document.querySelector(`.tile[data-id="${id}"]`);
+    const rect = (el) => el.getBoundingClientRect();
+    const text = (el) => { const g = document.createRange(); g.selectNodeContents(el); return rect(g); };
+    const hit = (a, b) => !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+    const band = rect(tile.querySelector('.dead-label'));
+    const chip = tile.querySelector('.tile-chg');
+    return {
+      atBottom: Math.abs(band.bottom - rect(tile).bottom) < 2,
+      hitsLife: hit(band, text(tile.querySelector('.life'))),
+      hitsChip: !!chip && hit(band, rect(chip)),
+      text: tile.querySelector('.dead-label').textContent.trim(),
+    };
+  }, out);
+  assert.deepEqual(band, { atBottom: true, hitsLife: false, hitsChip: false, text: 'Eliminated' });
 }));
 
 test('dashboard on /: the console opens in a new tab, the dashboard stays', { skip }, () => run(async () => {
@@ -273,17 +293,14 @@ test('recap: the dashboard shows the course of the game under the winner', { ski
     await call(to.socket, 'player:block', { id: st.attacks[0].id, block: 0, blockCmd: 0 });
   };
   await attack(a, b, 12, 0);
-  await dash.waitForTimeout(3200); // a new point in the chart
   await attack(a, c, 21, 21);
   await call(d.socket, 'player:concede', { on: true });
-  await dash.waitForTimeout(3200);
   assert.equal(await dash.isVisible('#winRecap'), false);
   await attack(b, a, 40, 0);
   await dash.waitForSelector('#winRecap .rec-plot');
   assert.equal(await dash.locator('#winRecap .rec-line').count(), 4);
   assert.equal(await dash.locator('#winRecap .rec-ranks li').count(), 4);
   assert.match(await dash.textContent('#winRecap .rec-hit'), /−40/);
-  await dash.waitForTimeout(2500);
   if (process.env.SHOTS) await dash.screenshot({ path: `${process.env.SHOTS}/recap-dash.png` });
   for (const [width, height] of [[1920, 1080], [1024, 600], [600, 1000]]) {
     await dash.setViewportSize({ width, height });

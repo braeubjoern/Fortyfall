@@ -36,4 +36,7 @@
     <string name="server_running">Fortyfall-Server läuft</string>
     <string name="server_running_text">Handys im Netzwerk können beitreten. Zum Beenden Fortyfall öffnen.</string>
     <string name="server_hint">Startet Fortyfall auf diesem Fernseher: Handys treten über den QR-Code bei. Die Spielleitung meldet sich am Handy unter /admin an.</string>
+    <string name="server_stop_q">Den Server auf diesem Fernseher beenden? Die Partie wird gespeichert, die Handys werden getrennt.</string>
+    <string name="server_stop_yes">Server beenden</string>
+    <string name="server_stopping">Der Server wird beendet …</string>
 </resources>

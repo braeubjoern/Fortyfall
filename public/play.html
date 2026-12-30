@@ -27,6 +27,7 @@
 <div id="connecting" class="screen center">
   <div class="spinner"></div>
   <p data-i18n="play.connecting">Connecting …</p>
+  <p id="lostText" class="muted hidden" data-i18n="play.lost"></p>
 </div>
 
 <!-- Join / edit -->
@@ -78,6 +79,14 @@
 <div id="closedScreen" class="screen center hidden">
   <h1></h1>
   <p data-i18n="closed.text"></p>
+  <form id="claimForm" class="claim-form" autocomplete="off">
+    <label class="field">
+      <span data-i18n="claim.codeLabel">Code from the game master</span>
+      <input id="claimInput" type="text" maxlength="12" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH" enterkeyhint="done">
+    </label>
+    <p id="claimErr" class="error" role="alert"></p>
+    <button id="claimBtn" class="btn primary big-btn" type="submit" data-i18n="claim.take">Take over the seat</button>
+  </form>
   <p class="muted" data-i18n-html="closed.hint"></p>
   <button class="link-btn seat-remove seat-only" type="button" data-i18n="seat.remove">Remove this seat from the device</button>
 </div>
@@ -104,9 +113,10 @@
   <a id="toStart" class="btn primary big-btn hidden" href="/admin" data-i18n="app.toStart">QR code and start</a>
   <p id="waitGm" class="muted" data-i18n="wait.wait">Waiting for the game master …</p>
   <p id="waitCount" class="muted"></p>
+  <p class="lead-link"><span data-i18n="wait.lead">Whoever leads the round starts it here:</span><a class="about-link" href="/admin" target="_blank" rel="noopener" data-i18n="play.consoleLink">Console</a></p>
   <div class="row">
     <button id="editBtn" class="btn" data-i18n="wait.edit">Edit</button>
-    <button id="leaveBtn" class="btn danger" data-i18n="wait.leave">Leave</button>
+    <button id="leaveBtn" class="btn danger" data-i18n="wait.leave">Give up my seat</button>
   </div>
   <button class="link-btn seat-add" type="button" data-i18n="seat.add">+ Add another player on this device</button>
   <label class="awake-opt"><input type="checkbox" class="partner-toggle"> <span data-i18n="partner">I play two commanders</span></label>
@@ -119,6 +129,7 @@
 </div>
 
 <!-- Game -->
+<p id="offlineNote" class="offline-note hidden" role="status" data-i18n="play.offline"></p>
 <div id="gameScreen" class="screen game tinted hidden">
   <div id="gOverview" class="overview" data-i18n-aria="game.overview"></div>
   <div class="g-head">
@@ -160,7 +171,10 @@
     <p id="ctrError" class="error"></p>
   </div>
   <label class="awake-opt awake-row"><input type="checkbox" class="awake-toggle"> <span data-i18n="awake">Keep screen on</span></label>
+  <div id="gHelp"></div>
   <button id="concedeBtn" type="button" class="atk-btn concede-btn hidden"></button>
+  <a class="atk-btn concede-btn lead-btn" href="/admin" target="_blank" rel="noopener" data-i18n="game.toConsole">To the console</a>
+  <button id="gameLeave" type="button" class="atk-btn concede-btn" data-i18n="game.leave">Leave the game</button>
   <!-- The dialogs. Their order here is the order they lie in, the last one on top (setDialog in play.js, VL.closeLayer).
        Seating order: asked of one player after the other. This and the block question must be answered. -->
   <dialog id="confirmBox" class="confirm-box" closedby="none" aria-labelledby="confirmTitle">
@@ -194,6 +208,21 @@
       <div class="confirm-acts"><button type="button" id="startCancel" class="dice-btn dice-cancel" data-i18n="dlg.cancel">Cancel</button></div>
     </div>
   </dialog>
+  <!-- The end of the game (end.js), also on the table -->
+  <dialog id="endSheet" class="dice-sheet" aria-labelledby="endTitle">
+    <div class="dice-card end-card">
+      <h2 id="endTitle" class="end-title" data-i18n="win.label">Victory</h2>
+      <div class="end-scroll"><div id="endBody"></div></div>
+      <p id="endError" class="error" role="alert"></p>
+      <!-- The buttons stay in view: only the statistics scroll -->
+      <div class="confirm-acts end-acts">
+        <button type="button" id="endAgain" class="btn primary" data-i18n="tv.again">Play again</button>
+        <button type="button" id="endQuit" class="dice-btn" data-i18n="end.quit">End and sign out</button>
+        <button type="button" id="endMenu" class="dice-btn" data-i18n="end.menu">Main menu</button>
+        <button type="button" id="endBack" class="dice-btn" data-i18n="end.back">Back to the game</button>
+      </div>
+    </div>
+  </dialog>
   <!-- An attack on the player -->
   <dialog id="blkBox" class="confirm-box blk-box" role="alertdialog" closedby="none" data-i18n-aria="atk.open"><div id="blkCard" class="confirm-card blk-card"></div></dialog>
 </div>
@@ -211,7 +240,10 @@
 <script src="/keepawake.js"></script>
 <script src="/pwa.js"></script>
 <script src="/roll-view.js"></script>
+<script src="/draw-view.js"></script>
 <script src="/shared.js"></script>
+<script src="/recap.js"></script>
+<script src="/end.js"></script>
 <script src="/seat.js"></script>
 <script src="/play.js"></script>
 <script src="/table.js"></script>

@@ -63,9 +63,6 @@
   const views = { play: null, other: null };
   let shown = null; // one of the two
   // The line that says the app must stay open: shown for a moment after each start by the player.
-  let hintOn = false;
-  let hintTimer = null;
-  const HINT_MS = 8000;
   let backTimer = null; // the line after an automatic restart
   const BACK_MS = 6000;
   let lanErr = null; // the error of the last start of the lan that failed
@@ -199,8 +196,7 @@
       for (const id of [...remotes]) dropRemote(id);
       lanInfo = null;
       restart = null;
-      hideHint();
-      hideBack();
+        hideBack();
       if (last) lanTurn += 1; // a restart that is still running is over too
       // The system stopped the lan: it starts again when the page is visible again.
       if (reason === 'system' && last) {
@@ -271,16 +267,6 @@
   function hideBack() {
     clearTimeout(backTimer);
     $('status').hidden = true;
-  }
-
-  function renderHint() {
-    $('hint').hidden = !(hintOn && mode === 'lan');
-  }
-
-  function hideHint() {
-    clearTimeout(hintTimer);
-    hintOn = false;
-    renderHint();
   }
 
   let started = null;
@@ -459,6 +445,11 @@
   function awake() {
     try { return localStorage.getItem(AWAKE_KEY) !== '0'; } catch (e) { return true; }
   }
+  // The same kind of choice for the vibration of the app's own controls and the pages (Settings → System).
+  const VIBRATE_KEY = 'vl-vibrate';
+  function vibrate() {
+    try { return localStorage.getItem(VIBRATE_KEY) !== '0'; } catch (e) { return true; }
+  }
   // The system keeps the screen on, so the pages need no video: always while other phones are connected through this
   // one, else during a game if the setting is on.
   let awakeSent = false;
@@ -480,6 +471,8 @@
     $('prefBarRow').hidden = !native.statusBar;
     $('prefBar').checked = hideBar;
     $('prefAwake').checked = awake();
+    $('prefVibrate').checked = vibrate();
+    $('prefReset').disabled = !(stale || savedGame()); // nothing to reset without a saved game
     window.I18N.apply();
   }
 
@@ -493,13 +486,41 @@
 
   function showPrefs() {
     renderPrefs();
+    $('prefTabRules').disabled = !gm; // with a game of another version the host waits for the answer first
+    openPrefTab('System');
     $('start').hidden = true;
     $('prefs').hidden = false;
     $('prefsTitle').focus();
   }
 
+  // The tabs: System is the shell's own, Ruleset is the one of the console.
+  const PREF_TABS = ['System', 'Rules'];
+  async function openPrefTab(name) {
+    if (name === 'Rules' && !$('prefRules').firstChild) {
+      // A saved game that waits is loaded for it, as Continue does: its rules are shown.
+      if (gm.restore) await master.ask('admin:restore', { restore: true });
+      if ($('prefs').hidden) return; // left meanwhile
+      const frame = document.createElement('iframe');
+      frame.title = t('con.rules');
+      frame.src = '/admin?rules';
+      $('prefRules').replaceChildren(frame);
+    }
+    for (const x of PREF_TABS) {
+      $('pref' + x).hidden = x !== name;
+      $('prefTab' + x).setAttribute('aria-selected', String(x === name));
+      $('prefTab' + x).tabIndex = x === name ? 0 : -1;
+    }
+  }
+
   function closePrefs() {
     if ($('prefs').hidden) return false;
+    const frame = $('prefRules').firstChild;
+    if (frame) {
+      const page = frame.contentWindow;
+      if (page.VL && page.VL.closeLayer()) return true; // a question of the page
+      if (page.document.activeElement) page.document.activeElement.blur(); // a number that is still being typed counts
+      frame.remove();
+    }
     $('prefs').hidden = true;
     showStart($('prefsOpen'));
     return true;
@@ -509,6 +530,13 @@
 
   let quickCount = 4;
   let quickMode = 'commander';
+  // Chosen on this screen: sent to the host before the next new game. Until then the list follows the settings.
+  let quickChosen = false;
+  let quickRules = ''; // the ruleset at that moment: a later change there counts more than the choice
+  const rulesKey = () => {
+    const s = gm && gm.settings;
+    return s ? JSON.stringify([s.format, s.startingLife, s.goal, s.steps, s.sharedLife, s.cmdLethal, s.parts, s.opts]) : '';
+  };
 
   const quickFormat = () => App.formats.find((f) => f.id === quickMode);
 
@@ -517,6 +545,9 @@
 
   function renderQuick() {
     const formats = App.formats.filter((f) => f.life != null && f.id !== 'custom');
+    const set = gm && gm.settings && gm.settings.format;
+    if (!busy && quickRules && rulesKey() && quickRules !== rulesKey()) quickChosen = false;
+    if (!quickChosen && formats.some((f) => f.id === set)) quickMode = set;
     if (!formats.some((f) => f.id === quickMode)) quickMode = formats[0].id;
     const select = $('quickMode');
     const key = formats.map((f) => f.id).join(' ');
@@ -529,7 +560,7 @@
     select.disabled = busy;
     $('quickGo').disabled = busy || !(stale || gm);
     const counts = quickCounts();
-    if (!counts.includes(quickCount)) quickCount = 4;
+    if (!counts.includes(quickCount)) quickCount = counts.includes(4) ? 4 : counts[0];
     const box = $('quickCount');
     if (box.dataset.key !== counts.join(' ')) {
       box.dataset.key = counts.join(' ');
@@ -558,6 +589,13 @@
     window.VLShared.setAll(r.tokens);
   }
 
+  // The mode chosen here goes to the host before a new game; after that the list follows the settings again.
+  async function sendChosenMode() {
+    if (!quickChosen) return;
+    quickChosen = false;
+    await master.ask('admin:settings', { format: quickMode });
+  }
+
   async function quickplay() {
     if (busy || !(stale || gm)) return;
     if ((stale || savedGame()) && !(await askDialog(t(stale ? 'app.staleQ' : 'app.newQ'), t('app.newOk'), true))) return;
@@ -578,6 +616,7 @@
       setMessage(t('app.errOpen'), null);
       return;
     }
+    quickChosen = false; // quickSetup sent the mode
     rememberMode('device');
     goDevice();
   }
@@ -602,10 +641,6 @@
     if (!r.info) return lanError(r.err);
     lanInfo = r.info;
     syncAwake();
-    clearTimeout(hintTimer);
-    hintTimer = setTimeout(hideHint, HINT_MS);
-    hintOn = true;
-    renderHint();
     return '';
   }
 
@@ -647,6 +682,16 @@
     stale = false;
   }
 
+  // Settings → System: the saved game and the logins of this device go, the settings stay. Asked first.
+  async function resetAll() {
+    if (busy || !(stale || savedGame()) || !(await askDialog(t('reset.q'), t('reset.btn'), true))) return;
+    busy = true;
+    renderPrefs();
+    try { await freshGame(); } catch (e) { /* the saved game stays, the button is still there */ }
+    busy = false;
+    renderPrefs();
+  }
+
   async function chooseNew(kind) {
     if (!stale && !gm) return;
     const game = stale || savedGame();
@@ -683,6 +728,7 @@
       }
       busy = false;
     }
+    await sendChosenMode();
     if (kind === 'lan') {
       goLan();
     } else {
@@ -756,6 +802,7 @@
     frame.title = t('app.frame');
     frame.addEventListener('load', () => {
       if (views[name] !== v) return;
+      // For pages without common.js; the others pass their clicks on themselves (openLink), also before they are loaded.
       try { frame.contentDocument.addEventListener('click', (e) => onPageClick(e, v)); } catch (e) { /* not reachable */ }
       // The page before it can still finish loading after a switch: it is not the current one any more.
       try {
@@ -845,9 +892,16 @@
     openMenu,
     // The Cancel of the join form: back to the lobby while other phones can join, else to the start screen.
     leave: () => (mode === 'lan' ? showGame('/admin') : leaveGame()),
+    // A click inside a page: see onPageClick.
+    openLink(e, from) {
+      const v = [views.play, views.other].find((x) => x && x.frame.contentWindow === from);
+      if (v) onPageClick(e, v);
+    },
+    // From the end of a game to the start screen. It only asks when other phones would lose the game.
+    home: () => leaveGame(mode === 'lan' && remotes.size > 0),
     ...(lan && { syncAwake }), // the setting has changed (keepawake.js)
     haptic(kind, from) {
-      if (!from || !shown || from === shown.frame.contentWindow) ui.haptic(kind);
+      if (vibrate() && (!from || !shown || from === shown.frame.contentWindow)) ui.haptic(kind);
     },
     share: ({ url, title, rect }) => ui.share({ url, title, anchor: rect }),
   };
@@ -872,7 +926,6 @@
     $('notice').hidden = true;
     inGame(true, true);
     switchTo(route);
-    renderHint();
   }
 
   // from: the button that led away from here, when the player comes back from it.
@@ -891,7 +944,6 @@
     lanInfo = null;
     restart = null;
     lanTurn += 1;
-    hideHint();
     hideBack();
     for (const id of [...remotes]) dropRemote(id);
     if (!lan) return;
@@ -905,10 +957,10 @@
 
   // Saves the game, stops the other phones and shows the start screen. The game stays in memory and saved,
   // so Continue gets it back.
-  async function leaveGame() {
+  async function leaveGame(ask = true) {
     if (leaving) return;
     const text = lanInfo ? t('app.leaveQ') + '\n' + t('app.leaveLan') : t('app.leaveQ');
-    if (!(await askDialog(text, t('app.leave'), false))) return;
+    if (ask && !(await askDialog(text, t('app.leave'), false))) return;
     leaving = true;
     try { await app.flush(); } catch (e) { /* the next change saves again */ }
     leaving = false;
@@ -975,6 +1027,12 @@
   $('startSettings').onclick = () => native.openSettings();
   $('prefsOpen').onclick = showPrefs;
   $('prefsBack').onclick = closePrefs;
+  for (const x of PREF_TABS) $('prefTab' + x).onclick = () => openPrefTab(x);
+  document.querySelector('.pref-tabs').onkeydown = (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const to = $(document.activeElement.id === 'prefTabRules' ? 'prefTabSystem' : 'prefTabRules');
+    if (!to.disabled) to.focus();
+  };
   $('prefLang').onchange = (e) => setPref({ language: e.target.value });
   $('prefTheme').onchange = (e) => setPref({ theme: e.target.value });
   $('prefAnim').onchange = (e) => setPref({ animations: e.target.checked });
@@ -986,7 +1044,11 @@
     try { localStorage.setItem(AWAKE_KEY, e.target.checked ? '1' : '0'); } catch (err) { /* storage blocked */ }
     syncAwake();
   };
-  $('quickMode').onchange = (e) => { quickMode = e.target.value; renderQuick(); };
+  $('prefVibrate').onchange = (e) => {
+    try { localStorage.setItem(VIBRATE_KEY, e.target.checked ? '1' : '0'); } catch (err) { /* storage blocked */ }
+  };
+  $('prefReset').onclick = resetAll;
+  $('quickMode').onchange = (e) => { quickMode = e.target.value; quickChosen = true; quickRules = rulesKey(); renderQuick(); };
   $('quickGo').onclick = quickplay;
   // A window that gets larger or smaller changes how many can play here.
   window.addEventListener('resize', () => { if (!mode) renderQuick(); });

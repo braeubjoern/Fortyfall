@@ -5,7 +5,7 @@ const VL = require('../../public/rules.js');
 const random = require('./random');
 const { MAX_PLAYERS, MAX_NAME, COLORS } = require('./limits');
 const { formatById } = require('./gamemodes');
-const { store, newPlayer, syncSeats } = require('./state');
+const { store, newPlayer, syncSeats, uniqueName } = require('./state');
 const game = require('./game');
 
 // data: { format, count }. Returns { ok, tokens } with the logins of the players, or { error }. Only into an empty lobby.
@@ -21,7 +21,7 @@ function quickGame(data) {
   for (let i = 0; i < data.count; i++) {
     const pick = VL.randomPick(state.settings.language, state.players.map((p) => p.name), state.players.map((p) => p.avatar), MAX_NAME, state.settings.theme);
     const [color] = colors.splice(random.int(colors.length), 1);
-    state.players.push(newPlayer({ ...pick, color, life: format.life }));
+    state.players.push(newPlayer({ ...pick, name: uniqueName(pick.name), color, life: format.life }));
   }
   syncSeats();
   game.startWith(format);

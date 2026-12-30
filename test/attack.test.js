@@ -376,3 +376,172 @@ test('attack button: off while three players share a device, the setting comes b
   for (const x of [a, b, c]) await at(x, { no: 'text' });
   assert.equal((await nextState(gm, () => true)).attackLocked, false);
 });
+
+test('attack: on the own turn it pauses the turn timer until every attack is settled', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const ps = await joinPlayers(srv, 3);
+  await call(gm, 'admin:settings', { turnTimer: 120, parts: { attack: true } });
+  await call(gm, 'admin:start');
+  await call(gm, 'admin:table', { action: 'autofill' });
+  await call(gm, 'admin:turn', { action: 'fixOrder' });
+  await call(gm, 'admin:turn', { action: 'skipConfirm' });
+  let st = await nextState(gm, (st) => st.turn.status === 'running');
+  const [a, b, c] = st.turn.order.map((id) => ps.find((p) => p.id === id));
+  const hit = (from, to) => call(from.socket, 'player:attack', { to: to.id, dmg: 2, cmd: 0, slot: 1 });
+  const answer = (id) => call(gm, 'admin:attackConfirm', { id });
+
+  await hit(b, a);
+  st = await nextState(gm, (st) => st.attacks.length === 1);
+  assert.equal(st.turn.combatAt, 0, 'not the turn of the attacker');
+  await hit(a, b);
+  await hit(a, c);
+  st = await nextState(gm, (st) => st.attacks.length === 3);
+  assert.ok(st.turn.combatAt > 0, 'paused');
+  const started = st.turn.startedAt;
+  const own = st.attacks.filter((x) => x.from === a.id);
+  await new Promise((r) => setTimeout(r, 60));
+  await answer(own[0].id);
+  st = await nextState(gm, (st) => st.attacks.length === 2);
+  assert.ok(st.turn.combatAt > 0, 'one attack is still open');
+  await call(a.socket, 'player:attackWithdraw', { id: own[1].id });
+  st = await nextState(gm, (st) => st.attacks.length === 1);
+  assert.equal(st.turn.combatAt, 0, 'all own attacks are settled');
+  assert.ok(st.turn.startedAt - started >= 50, 'the paused time is added back');
+
+  await call(gm, 'admin:settings', { combatPause: false });
+  await hit(a, c);
+  st = await nextState(gm, (st) => st.attacks.length === 2);
+  assert.equal(st.turn.combatAt, 0, 'Pause on attack is off');
+  await call(gm, 'admin:settings', { combatPause: true });
+});
+
+// Turn order fixed and confirmed: the first turn runs.
+async function runTurns(gm) {
+  await call(gm, 'admin:table', { action: 'autofill' });
+  await call(gm, 'admin:turn', { action: 'fixOrder' });
+  await call(gm, 'admin:turn', { action: 'skipConfirm' });
+  return nextState(gm, (s) => s.turn && s.turn.status === 'running');
+}
+
+// Monarch and initiative when their holder is out by life, poison or commander damage: they pass on at once.
+async function markerGame(gm, n = 4, settings = {}) {
+  await reset(gm);
+  const ps = await joinPlayers(srv, n);
+  await call(gm, 'admin:settings', { turnTimer: 120, parts: { attack: true, poison: true, cmd: true }, ...settings });
+  await call(gm, 'admin:start');
+  const st = await runTurns(gm);
+  const on = st.turn.order[st.turn.active];
+  const victim = ps.find((p) => p.id !== on);
+  await call(gm, 'admin:marker', { kind: 'monarch', id: victim.id });
+  await call(gm, 'admin:marker', { kind: 'initiative', id: victim.id });
+  return { ps, on, victim, turn: st.turn.active };
+}
+
+test('markers: out by life, the holder hands monarch and initiative to the player on turn; undo gives them back', async () => {
+  const gm = await admin(srv);
+  const { victim, on, turn } = await markerGame(gm);
+  for (let i = 0; i < 8; i++) await call(victim.socket, 'player:life', { delta: -5 });
+  let st = await nextState(gm, (s) => playerIn(s, victim.id).life === 0);
+  assert.deepEqual([st.markers.monarch, st.markers.initiative], [on, on]);
+  assert.equal(st.turn.active, turn, 'the turn stays');
+  assert.deepEqual(await call(victim.socket, 'player:undo'), { ok: true });
+  st = await nextState(gm, (s) => playerIn(s, victim.id).life === 40);
+  assert.deepEqual([st.markers.monarch, st.markers.initiative], [victim.id, victim.id]);
+});
+
+test('markers: a mistaken tap that is taken back at once leaves them where they were', async () => {
+  const gm = await admin(srv);
+  const { victim, on } = await markerGame(gm);
+  await call(gm, 'admin:life', { id: victim.id, value: 1 });
+  await call(victim.socket, 'player:life', { delta: -1 });
+  assert.equal((await nextState(gm, (s) => playerIn(s, victim.id).life === 0)).markers.monarch, on);
+  await call(victim.socket, 'player:life', { delta: 1 });
+  const st = await nextState(gm, (s) => playerIn(s, victim.id).life === 1);
+  assert.deepEqual([st.markers.monarch, st.markers.initiative], [victim.id, victim.id]);
+});
+
+test('markers: out by poison and by commander damage pass on too', async () => {
+  const gm = await admin(srv);
+  const { ps, victim, on } = await markerGame(gm);
+  for (let i = 0; i < 10; i++) await call(victim.socket, 'player:poison', { delta: 1 });
+  let st = await nextState(gm, (s) => playerIn(s, victim.id).poison === 10);
+  assert.equal(st.markers.monarch, on, 'poison');
+  // Commander damage of 21 from one commander.
+  const other = ps.find((p) => p.id !== victim.id && p.id !== on);
+  await call(gm, 'admin:marker', { kind: 'monarch', id: other.id });
+  await call(gm, 'admin:cmd', { id: other.id, fromId: victim.id, delta: 21, slot: 1 });
+  st = await nextState(gm, (s) => VL.isDead(playerIn(s, other.id), s));
+  assert.equal(st.markers.monarch, on, 'commander damage');
+});
+
+test('markers: an attack that takes the holder out gives the marker to the attacker, not to the player on turn', async () => {
+  const gm = await admin(srv);
+  const { ps, victim, on } = await markerGame(gm);
+  const attacker = ps.find((p) => p.id !== victim.id && p.id !== on);
+  await call(gm, 'admin:life', { id: victim.id, value: 3 });
+  await call(attacker.socket, 'player:attack', { to: victim.id, dmg: 5, cmd: 0, slot: 1 });
+  const at = await nextState(gm, (s) => s.attacks.length === 1);
+  await call(victim.socket, 'player:block', { id: at.attacks[0].id, block: 0, blockCmd: 0 });
+  const st = await nextState(gm, (s) => s.attacks.length === 0 && VL.isDead(playerIn(s, victim.id), s));
+  assert.equal(st.markers.monarch, attacker.id);
+  assert.equal(st.markers.initiative, attacker.id);
+});
+
+test('markers: confirmOut waits for the confirmation; a finished game moves nothing', async () => {
+  const gm = await admin(srv);
+  const { victim, on } = await markerGame(gm, 4, { opts: { confirmOut: true } });
+  await call(gm, 'admin:life', { id: victim.id, value: 0 });
+  let st = await nextState(gm, (s) => playerIn(s, victim.id).life === 0);
+  assert.equal(st.markers.monarch, victim.id, 'not out before the confirmation');
+  assert.deepEqual(await call(victim.socket, 'player:out', { on: true }), { ok: true });
+  st = await nextState(gm, (s) => playerIn(s, victim.id).out);
+  assert.equal(st.markers.monarch, on);
+});
+
+test('markers: without turn tracking they become free', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const ps = await joinPlayers(srv, 3);
+  await call(gm, 'admin:settings', { turnTimer: null, parts: { attack: true } });
+  await call(gm, 'admin:start');
+  await call(gm, 'admin:marker', { kind: 'monarch', id: ps[0].id });
+  await call(gm, 'admin:life', { id: ps[0].id, value: 0 });
+  const st = await nextState(gm, (s) => playerIn(s, ps[0].id).life === 0);
+  assert.equal(st.markers.monarch, null);
+});
+
+test('markers: a finished game moves nothing', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const [, b] = await joinPlayers(srv, 2);
+  await call(gm, 'admin:settings', { turnTimer: 120, parts: { attack: true } });
+  await call(gm, 'admin:start');
+  await runTurns(gm);
+  await call(gm, 'admin:marker', { kind: 'monarch', id: b.id });
+  await call(gm, 'admin:life', { id: b.id, value: 0 });
+  const st = await nextState(gm, (s) => playerIn(s, b.id).life === 0);
+  assert.ok(VL.winner(st), 'a winner');
+  assert.equal(st.markers.monarch, b.id, 'the crown stays where it is');
+});
+
+test('markers: Two-Headed Giant: a team out with the holder, the others still play, so the marker passes on', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const ps = await joinPlayers(srv, 6);
+  const [a, b, c, d, e, f] = ps;
+  for (const [p, team] of [[a, 1], [b, 1], [c, 2], [d, 2], [e, 3], [f, 3]]) await call(gm, 'admin:team', { id: p.id, team });
+  await call(gm, 'admin:settings', { format: 'thg', turnTimer: 120, parts: { attack: true } });
+  await call(gm, 'admin:start');
+  const st0 = await runTurns(gm);
+  const on = st0.turn.order[st0.turn.active];
+  await call(gm, 'admin:marker', { kind: 'monarch', id: d.id });
+  await call(gm, 'admin:life', { id: c.id, value: 5 });
+  await call(c.socket, 'player:life', { delta: -5 }); // shared life: team 2 is out
+  let st = await nextState(gm, (s) => VL.isDead(playerIn(s, d.id), s));
+  assert.equal(VL.winner(st), null, 'the game goes on');
+  assert.equal(st.markers.monarch, [c.id, d.id].includes(on) ? null : on);
+  await call(c.socket, 'player:undo'); // made by the team mate, gives the marker back to its holder all the same
+  st = await nextState(gm, (s) => playerIn(s, d.id).life === 5);
+  assert.equal(st.markers.monarch, d.id);
+});

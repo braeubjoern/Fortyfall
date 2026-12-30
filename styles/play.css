@@ -6,11 +6,17 @@
 @import "./themes/underwater.css";
 @import "./icons.css";
 @import "./roll.css";
+@import "./recap.css";
+@import "./draw.css";
 @source "../public/play.html";
 @source "../public/play.js";
 @source "../public/dialog.js";
 @source "../public/shared.js";
 @source "../public/table.js";
+@source "../public/recap.js";
+@source "../public/end.js";
+@source "../public/draw-view.js";
+@source "../public/common.js";
 
 @layer base {
   :root { --c: var(--color-player-none); }
@@ -89,9 +95,10 @@
   /* the button for the app's menu at the top left, where no game is shown */
   body.in-game > .app-menu { @apply hidden; }
   body:has(> .app-menu) .form { padding-top: calc(3.5rem + var(--inset-top)); }
+  .lead-link { @apply m-0 text-center text-[0.9rem] text-ink-300; }
   .app-foot { @apply m-0 text-center text-[0.8rem] text-ink-500; }
   .app-foot .app-ver { @apply opacity-70; }
-  .app-foot .about-link { @apply text-ink-500 underline decoration-accent-700 underline-offset-4; }
+  :is(.app-foot, .lead-link) .about-link { @apply text-ink-500 underline decoration-accent-700 underline-offset-4; }
 
   /* ================================================================ waiting */
   .me-card { @apply p-6; }
@@ -131,6 +138,7 @@
   .g-life {
     @apply text-center font-heading font-bold tabular-nums text-ink-50;
     grid-area: life; font-size: min(32vw, 28dvh); line-height: 1.08;
+    display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: 0.12em; /* the goal drops below a long life total */
     text-shadow: 0 0.02em 0 var(--color-accent-700), 0 0.05em 0.1em rgb(0 0 0 / 0.9), 0 0 0.35em color-mix(in oklab, var(--c) 85%, transparent);
   }
   .g-life.down { animation: down 0.45s ease-out; }
@@ -154,6 +162,30 @@
     padding: max(0.75rem, var(--inset-top)) max(0.75rem, var(--inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, var(--inset-left));
   }
   #diceSheet { @apply items-center; } /* the roll dialog opens in the middle of the screen */
+  /* The end of a game: the winner and the recap in one column. */
+  #endSheet { @apply items-center; }
+  .end-card { @apply max-w-[36rem]; }
+  .end-title { @apply m-0 text-center font-display text-[1.7rem] font-black leading-none gilded; }
+  .end-card .win-name { @apply gap-2 text-center; }
+  .end-card .win-chip { @apply max-w-full text-[1.35rem]; filter: none; }
+  .end-card .win-members .win-chip { @apply text-[1.05rem]; }
+  .end-card .win-team { @apply text-[1.3rem]; }
+  .end-card .recap { @apply mt-3 flex flex-col gap-2.5 text-left text-ink-100 text-[0.95rem]; }
+  .end-card .rec-course { @apply h-60 flex-none; }
+  .end-card .rec-side { @apply w-full gap-2.5; }
+  .end-card .rec-stats { @apply gap-2.5; }
+  .end-card .rec-ranks li { @apply py-2; }
+  /* the statistics scroll, title and buttons stay in view (landscape phones: 331 px high) */
+  #endSheet .end-card { @apply overflow-hidden; }
+  #endSheet .end-scroll { @apply flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain; }
+  #endSheet .end-scroll > * { @apply shrink-0; }
+  #endSheet .end-acts { @apply mt-0 grid-cols-2 gap-2; }
+  #endSheet .end-acts > button { min-height: 3.25rem; }
+  @media (orientation: landscape) and (max-height: 32rem) {
+    #endSheet .end-card { width: 94vw; max-width: none; }
+    #endSheet .end-acts { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+    #endSheet .end-acts > button { @apply px-2; min-height: 2.75rem; }
+  }
   /* What does not fit scrolls inside the card, and its buttons stay in view: all of them, the way out as well. */
   :is(.dice-card, .confirm-card) { @apply max-h-full overflow-y-auto overscroll-contain; }
   :is(.dice-card, .confirm-card) > * { @apply shrink-0; }
@@ -186,6 +218,16 @@
   .undo-btn.off { opacity: 0.4; filter: grayscale(0.6); cursor: default; }
   .undo-btn { @apply rounded-pill border border-accent-400 px-5 py-3 font-heading text-[1.1rem] font-bold text-accent-50 select-none; background: --alpha(var(--color-accent-800) / 85%); }
   .undo-btn:active { filter: brightness(1.25); }
+  /* how long undo is possible (VL.undoLeft) */
+  .undo-btn { position: relative; overflow: hidden; }
+  .undo-btn:not(.off)::after { content: ''; position: absolute; left: 0; bottom: 0; height: 4px; width: calc(var(--left, 0) * 100%); background: var(--color-accent-300); transition: width 0.25s linear; }
+  .parts-help { @apply mt-3 text-center; }
+  .parts-help dl { @apply m-0 mt-1 text-left text-[0.9rem] leading-snug; }
+  .parts-help dt { @apply mt-2 font-bold text-ink-100; }
+  .parts-help dd { @apply m-0 text-ink-300; }
+  .concede-btn + .concede-btn { @apply mt-2; }
+  .lead-link .about-link { @apply text-ink-100; margin-left: 0.4em; }
+  .start-mode.primary span { color: inherit; }
   .undo-err { @apply text-[0.9rem] text-harm-300; }
 
   /* direct attack: Attack/Cancel, Withdraw and Confirm share one look, so no exit is quieter than its neighbour */
@@ -196,6 +238,8 @@
   .atk-out:empty { display: none; }
   .atk-out-row { @apply plate flex items-center gap-3 px-3 py-2; }
   .atk-line { @apply min-w-0 flex-1 font-heading text-[0.95rem] font-bold text-ink-100; overflow-wrap: anywhere; }
+  .atk-main { @apply flex min-w-0 flex-1 flex-col; }
+  .atk-wait { @apply text-[0.85rem] text-ink-300; overflow-wrap: anywhere; }
   .atk-withdraw { @apply shrink-0 px-4 py-2.5 text-[0.95rem]; }
   .s-back { @apply ml-2 px-3 py-1 text-[0.9rem]; }
   .drn-who { @apply m-0 text-[0.95rem] text-ink-300; overflow-wrap: anywhere; }
@@ -253,6 +297,7 @@
 
   .g-win { @apply plate p-3 text-center font-heading text-[1.1rem] font-black text-accent-200; }
   .g-win.me { @apply border-accent-200 text-[1.35rem] text-surface-950; background: var(--bg-active); animation: up 0.6s ease-out; }
+  .win-more { @apply inline-flex min-h-(--tap) w-full items-center justify-center gap-2 border-0 bg-transparent p-0 text-inherit; font: inherit; }
   .g-dead { @apply rounded-rune border border-harm-500 p-2.5 text-center font-heading font-black uppercase tracking-[0.18em] text-harm-300; background: --alpha(var(--color-harm-900) / 85%); }
 
   .cmd-panel { @apply plate p-3.5; }
@@ -314,6 +359,13 @@
   .confirm-order li { @apply py-0.5 text-ink-500; }
   .confirm-order li.me { @apply font-bold text-accent-100; }
 }
+
+/* a seat taken over with the code of the game master */
+.claim-form { @apply grid gap-3; }
+
+/* the connection is gone during a game: the game stays, dimmed and read-only, with a note above it */
+.offline-note { @apply m-0 px-4 py-2 text-center font-bold text-accent-100; position: sticky; top: 0; z-index: 20; background: var(--color-surface-950); }
+#gameScreen.offline > :not(.g-head) { @apply opacity-60; }
 
 /* a phone held sideways: wide cards, numbers and buttons side by side */
 @media (orientation: landscape) and (max-height: 499px) {
@@ -448,6 +500,7 @@ body.one-seat .pwa-hint { display: none !important; }
 
 .s-status { @apply shrink-0 py-1 text-[0.95rem]; }
 .s-status.g-win.me { @apply text-[1.05rem]; }
+.s-status .win-more { @apply min-h-0; }
 
 /* Commands, Undo, Attack. Undo keeps its place while it is hidden. */
 .s-acts { @apply flex shrink-0 flex-wrap items-stretch gap-1.5; }
@@ -508,8 +561,9 @@ body.one-seat .pwa-hint { display: none !important; }
   /* an open attack takes the place of the Commands button until it is answered or withdrawn */
   .seat .s-acts:has(.atk-out-row) .s-cmd { @apply hidden; }
   .seat .s-acts .s-atk-out { @apply min-w-0 flex-1; max-height: 3.2rem; }
-  .seat .s-atk-out .atk-out-row { @apply gap-1 px-1.5 py-0.5; }
+  .seat .s-atk-out .atk-out-row { @apply gap-1 px-1.5 py-0; }
   .seat .s-atk-out .atk-line { @apply line-clamp-3 font-sans text-[0.75rem] leading-none; }
+  .seat .s-atk-out .atk-wait { @apply line-clamp-1 text-[0.65rem] leading-none; }
   /* the defender asks to cancel: both answers are in view, Attack makes room for them */
   .seat .s-acts:has(.atk-asked) .s-atk { @apply hidden; }
   .seat .s-acts:has(.atk-asked) .s-atk-out { max-height: 6.5rem; }
@@ -665,9 +719,11 @@ body.one-seat .pwa-hint { display: none !important; }
 .seat-card .confirm-order { @apply text-left; }
 .seat-sheet { @apply flex flex-col gap-2; }
 .sheet-head { @apply flex items-center gap-2; }
+/* the way out stays in view while the sheet scrolls */
+.seat-sheet > .sheet-head { @apply sticky z-10; top: -0.5rem; background: var(--color-surface-950); box-shadow: 0 0 0 0.375rem var(--color-surface-950); }
 .sheet-head h2 { @apply m-0 flex-1 font-heading text-[0.75rem] font-bold uppercase tracking-[0.06em] text-accent-300; }
 .seat-sheet .cmd-row, .seat-sheet .ctr-row { grid-template-columns: minmax(0, 1fr) 2.6rem 2.2rem 2.6rem; }
-.seat-sheet .ctr-row > .cbtn + .cbtn { grid-column: 4; } /* storm: the reset sits under + */
+.seat-sheet .ctr-row:not(.atk-row) > .cbtn + .cbtn { grid-column: 4; } /* storm: the reset sits under + */
 .sheet-sub { @apply m-0 mt-2 font-heading text-[0.75rem] font-bold uppercase tracking-[0.06em] text-accent-300; }
 .seat-sheet .cmd-row.partner { grid-template-columns: minmax(0, 1fr) auto auto; }
 /* too little room for the words: the symbols say it, and an own counter keeps its name */
@@ -781,3 +837,7 @@ body.one-seat .pwa-hint { display: none !important; }
 .table-bar > :is(.bar-btn, .app-menu, .bar-dice):active { background: var(--color-surface-600); }
 .cmd-max { @apply whitespace-nowrap text-ink-300; }
 .cmd-max.lethal { @apply text-harm-300; }
+
+/* −5 −1 value +1 +5: five things in a row, so the label goes above them (last: it wins over the rows of the table view) */
+.atk-row.atk-steps, .seat .seat-sheet .atk-row.atk-steps { grid-template-columns: 1fr 1fr 2.4rem 1fr 1fr; }
+.atk-steps > .ctr-name, .seat .seat-sheet .atk-steps > .ctr-name { grid-column: 1 / -1; }

@@ -4,7 +4,7 @@
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, admin, call, joinPlayers, nextState, waitFor } = require('../helpers');
+const { startServer, admin, call, joinPlayers, nextState, waitFor, launch } = require('../helpers');
 
 let chromium;
 try {
@@ -16,7 +16,7 @@ const skip = !chromium && 'playwright is not installed (npm install, npx playwri
 
 let browser;
 before(async () => {
-  if (!skip) browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  if (!skip) browser = await launch(chromium);
 });
 after(async () => { if (browser) await browser.close(); });
 
@@ -58,24 +58,24 @@ const texts = (p, sel) => p.evaluate((s) => [...document.querySelectorAll(s)].fi
 test('Lorcana on the player page: goal, one step, no Magic parts', { skip }, () => run(2, { format: 'lorcana' }, async ({ players, open }) => {
   const p = await open('/play', [players[0].token]);
   await p.waitForSelector('#gLife');
-  assert.equal((await p.textContent('#gLife')).replace(/\s+/g, ' ').trim(), '0 / 20');
+  assert.equal((await p.textContent('#gLife')).replace(/\s+/g, ' ').trim(), '0 Goal 20');
   assert.deepEqual(await texts(p, '.lbtn'), ['−1', '+1']);
   assert.equal(await shown(p, '#cmdPanel, #gMk, #gDead, #atkBtn'), 0);
   assert.equal(await shown(p, '#diceBtn'), 1); // dice stay on in this mode
   await p.click('.lbtn.plus');
   await p.waitForFunction(() => document.getElementById('gLife').textContent.trim().startsWith('1'));
-  assert.equal((await p.textContent('#gLife')).replace(/\s+/g, ' ').trim(), '1 / 20');
+  assert.equal((await p.textContent('#gLife')).replace(/\s+/g, ' ').trim(), '1 Goal 20');
 }));
 
 test('Lorcana on the table and the dashboard', { skip }, () => run(2, { format: 'lorcana' }, async ({ players, open }) => {
   const t = await open('/play', players.map((x) => x.token));
-  await t.waitForSelector('.s-life .g-life');
+  await t.waitForFunction(() => document.querySelectorAll('.s-life .g-life').length === 2); // both seats have joined
   assert.equal(await shown(t, '.s-life .lbtn'), 4); // two seats, one pair each
-  assert.deepEqual(await texts(t, '.s-life .g-life').then((l) => l.map((x) => x.replace(/\s+/g, ' '))), ['0 / 20', '0 / 20']);
+  assert.deepEqual(await texts(t, '.s-life .g-life').then((l) => l.map((x) => x.replace(/\s+/g, ' '))), ['0 Goal 20', '0 Goal 20']);
   assert.equal(await shown(t, '.s-status.g-dead'), 0);
   const d = await open('/dash', []);
   await d.waitForSelector('.tile .life');
-  assert.deepEqual(await texts(d, '.tile .life').then((l) => l.map((x) => x.replace(/\s+/g, ' '))), ['0 / 20', '0 / 20']);
+  assert.deepEqual(await texts(d, '.tile .life').then((l) => l.map((x) => x.replace(/\s+/g, ' '))), ['0 Goal 20', '0 Goal 20']);
   assert.equal(await shown(d, '.tile .cmds .cmd:not(.ctr), .tile .tile-tax, .tile .tile-mk'), 0);
   assert.equal(await shown(d, '.tile.dead'), 0);
 }));

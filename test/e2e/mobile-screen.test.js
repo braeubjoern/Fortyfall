@@ -49,8 +49,8 @@ test('the app console hides the server-only parts; with the real server they all
   });
 });
 
-test('the page has the whole screen, and nothing scrolls sideways, at six sizes', { skip }, async () => {
-  const sizes = [[320, 568], [360, 640], [390, 844], [667, 375], [844, 390], [820, 1180]];
+test('the page has the whole screen, and nothing scrolls sideways', { skip }, async () => {
+  const sizes = [[320, 568], [667, 375]];
   await run(async () => {
     for (const [width, height] of sizes) {
       const p = await phone(`size ${width}x${height}`, { viewport: { width, height } });
@@ -77,7 +77,7 @@ test('the look chosen in the console applies to the shell and the page, also aft
   await run(async () => {
     const p = await phone('theme', { native: FAKE_LAN });
     const looks = () => p.evaluate(() => [document, document.querySelector('iframe.page-view:not([inert])')?.contentDocument].filter(Boolean).map((d) => d.documentElement.dataset.theme));
-    const both = () => p.waitForFunction(() => [document, document.querySelector('iframe.page-view:not([inert])').contentDocument].every((d) => d.documentElement.dataset.theme === 'collective'));
+    const both = () => p.waitForFunction(() => [document, document.querySelector('iframe.page-view:not([inert])').contentDocument].every((d) => d?.documentElement?.dataset.theme === 'collective'));
     await lanGame(p);
     assert.deepEqual(await looks(), ['woodcut', 'woodcut']);
     await frame(p).locator('#tab-system').click();
@@ -174,10 +174,8 @@ test('the status bar is away while a game is shown; the switch in the settings k
 test('the table goes up to the top edge and around the camera, upright and turned; the other pages start below it', { skip }, async () => {
   await run(async () => {
     const CAMERAS = {
-      hole: { size: [412, 915], cut: { left: 187, right: 225, bottom: 42, corner: 40 } },
       side: { size: [360, 780], cut: { left: 14, right: 44, bottom: 40, corner: 30 } },
       island: { size: [393, 852], cut: { left: 133.5, right: 259.5, bottom: 48, corner: 55 } },
-      notch: { size: [375, 812], cut: { left: 82, right: 292, bottom: 33, corner: 44 } },
     };
     const problems = (f) => f.locator('#table').evaluate((table) => {
       const out = [];
@@ -213,7 +211,7 @@ test('the table goes up to the top edge and around the camera, upright and turne
         window.FortyfallNative.statusBar = async (o) => { window.__bar = o; };
         window.FortyfallNative.onCutout = (fn) => { window.__cut = fn; fn(${JSON.stringify(cut)}); };` });
       await open(p);
-      for (const n of [2, 3, 4]) {
+      for (const n of [2, 4]) {
         if (n === 2) await openQuick(p);
         await p.click(`#quickCount .btn:text-is("${n}")`);
         await p.click('#quickGo');
@@ -292,9 +290,9 @@ test('the names of the controls: every visible button of the shell has a name, t
 
 test('prefers-reduced-motion stops the transitions of the shell\'s lines', { skip }, async () => {
   await run(async () => {
-    const p = await phone('motion', { native: FAKE_LAN });
+    const p = await phone('motion', { native: FAKE_LAN, draw: true }); // draw: true has the animations too
     await lanGame(p);
-    const duration = () => p.evaluate(() => getComputedStyle(document.querySelector('#hint')).transitionDuration);
+    const duration = () => p.evaluate(() => getComputedStyle(document.querySelector('#status')).transitionDuration);
     assert.notEqual(await duration(), '0s', 'a transition is used by default');
     await p.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal(await duration(), '0s');

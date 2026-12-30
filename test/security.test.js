@@ -357,12 +357,11 @@ test('broken and hostile payloads are answered with errors, the server keeps run
       'format', 'startingLife', 'turnTimer', 'language', 'token', 'code', 'on', 'ok'].map((k) => [k, poison]))];
   const events = ['player:hello', 'player:leave', 'player:endTurn', 'admin:seat', 'admin:seatPos', 'admin:kick', 'admin:cmd', 'admin:partner', 'player:claim', 'player:join', 'player:update', 'player:life', 'player:cmd', 'player:partner',
     'player:confirmOrder', 'admin:auth', 'admin:edit', 'admin:team', 'admin:life', 'admin:table', 'admin:turn', 'admin:settings'];
-  for (const ev of events) {
-    for (const j of junk) {
-      const r = await call(gm, ev, j); // every message gets an answer
-      assert.equal(typeof r, 'object', ev);
-    }
-  }
+  // One console per kind of junk: a page may send only 20 messages per second.
+  await Promise.all(junk.map(async (j) => {
+    const s = await admin(srv);
+    for (const ev of events) assert.equal(typeof await call(s, ev, j), 'object', ev); // every message gets an answer
+  }));
   for (const ev of events) gm.emit(ev); // without data and without callback
   assert.equal((await fetch(srv.url + '/play')).status, 200);
   assert.equal(gm.last.phase, 'running');

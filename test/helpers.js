@@ -86,11 +86,10 @@ async function startOnce({ env = {}, dir } = {}) {
       await waitFor(() => s.last);
       return s;
     },
-    // Stops the server; waits until the state was written (SIGTERM may not flush, so give it time).
+    // Stops the server. It writes the state on SIGTERM (server.js).
     async stop() {
       for (const s of clients) s.close();
       if (child.exitCode !== null) return;
-      await new Promise((r) => setTimeout(r, 400)); // pending save (300 ms debounce)
       child.kill('SIGTERM');
       await new Promise((r) => child.once('exit', r));
     },
@@ -116,8 +115,8 @@ async function fakeGithub(answer) {
 // 20 events per second and connection (more would be dropped without an answer).
 async function call(socket, event, data) {
   if (socket.local) return socket.emitWithAck(event, data); // core-host.js: no server, no limit
-  const t = (socket._sent = (socket._sent || []).filter((x) => Date.now() - x < 1100));
-  if (t.length >= 15) await new Promise((r) => setTimeout(r, 1100 - (Date.now() - t[0])));
+  const t = (socket._sent = (socket._sent || []).filter((x) => Date.now() - x < 1050));
+  if (t.length >= 19) await new Promise((r) => setTimeout(r, 1050 - (Date.now() - t[0])));
   socket._sent.push(Date.now());
   return socket.timeout(3000).emitWithAck(event, data);
 }
@@ -158,4 +157,27 @@ async function joinPlayers(srv, n, avatars = AVATARS.ids) {
   return out;
 }
 
-module.exports = { startServer, fakeGithub, call, waitFor, nextState, admin, joinPlayers, PIN, COLORS, AVATARS };
+// A browser for the tests, or null without Playwright. Its pages go without what only costs time: animations are off
+// (reducedMotion) and the draw of the starting player is tapped away. newContext({ draw: true }) keeps both.
+// Nothing here takes 8 seconds, so a page that waits longer is a failure.
+async function launch(chromium) {
+  if (!chromium) return null;
+  const browser = await chromium.launch({
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    // A page that a test answers itself has no address: Chromium would refuse it the WebSocket to this computer.
+    args: ['--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets,BlockInsecurePrivateNetworkRequests'],
+  });
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async ({ draw = false, ...options } = {}) => {
+    const ctx = await newContext(draw ? options : { reducedMotion: 'reduce', ...options });
+    ctx.setDefaultTimeout(8000);
+    if (!draw) await ctx.addInitScript(() => setInterval(() => {
+      const ov = document.getElementById('draw');
+      for (let i = 0; ov && !ov.classList.contains('hidden') && i < 2; i++) ov.click(); // the result, then away
+    }, 20));
+    return ctx;
+  };
+  return browser;
+}
+
+module.exports = { startServer, fakeGithub, call, waitFor, nextState, admin, joinPlayers, PIN, COLORS, AVATARS, launch };

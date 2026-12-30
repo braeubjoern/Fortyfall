@@ -177,8 +177,8 @@
 
   /* ================================================================ panels */
   & .plate { border-color: transparent; }
-  & :is(.plate, .g-turn, .cmd-panel, .stat-tile, .rec-card, .atk-out-row, .s-turn, .g-win, .info-box) { border-color: transparent; border-radius: 0; }
-  & .info-box { background: var(--color-surface-600); }
+  & :is(.plate, .g-turn, .cmd-panel, .stat-tile, .rec-card, .atk-out-row, .s-turn, .g-win, .info-panel) { border-color: transparent; border-radius: 0; }
+  & .info-panel { background: var(--color-surface-600); }
   /* whose turn: the panel is brass */
   & :is(.g-turn, .s-turn).mine { background: var(--color-accent-800); }
   & .sheet { border: 0; border-top: 6px solid var(--color-accent-300); border-radius: 0; box-shadow: none; }

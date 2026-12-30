@@ -17,10 +17,10 @@ function uuid() {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-// 16 characters of the base64url alphabet, one per random byte.
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-function code() {
-  return Array.from(rnd(16), (b) => ALPHABET[b & 63]).join('');
+// 8 characters for reading out loud: no 0, O, 1, I or L (31 symbols), each drawn without bias.
+const CLAIM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function claimCode() {
+  return Array.from({ length: 8 }, () => CLAIM_ALPHABET[int(CLAIM_ALPHABET.length)]).join('');
 }
 
 // Whole number n with min <= n < max; int(max) means int(0, max). Draws again on a biased value.
@@ -40,4 +40,4 @@ function int(min, max) {
   }
 }
 
-module.exports = { hex, uuid, code, int };
+module.exports = { hex, uuid, claimCode, int };

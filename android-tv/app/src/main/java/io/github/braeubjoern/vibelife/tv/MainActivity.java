@@ -44,8 +44,8 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity {
     // keeps the old name: the saved TV settings of installed apps live in these preferences
-    private static final String PREFS = "vibelife";
-    private static final String LAST = "last";
+    static final String PREFS = "vibelife";
+    static final String LAST = "last";
     private static final long NONE_FOUND_AFTER_MS = 6000;
     private static final int LOCAL_WAIT_S = 120; // first start unpacks the server and starts Node.js
 

@@ -8,11 +8,12 @@ const { VERSION } = require('../config');
 const { findPlayer } = require('../state');
 const { sockets } = require('../core/clients');
 const { connect } = require('../core/connect');
-const { hostAllowed, refuseHost, sameOrigin } = require('../network');
+const { hostAllowed, refuseHost, sameOrigin, clientAddress } = require('../network');
 const { writeLog, logEvent, clientIp, who, logData, logResult, logAction } = require('../log');
 const { attach, publicState, broadcast } = require('../broadcast');
 const adminHandler = require('./admin');
 const quickHandler = require('./quick');
+const tvHandler = require('./tv');
 const { EVENTS_PER_SECOND, MAX_MESSAGE_BYTES } = require('../core/limits');
 
 function createIo(httpServer) {
@@ -30,6 +31,7 @@ function createIo(httpServer) {
 
   io.on('connection', (socket) => {
     const on = logged(socket);
+    socket.data.address = clientAddress(socket.handshake);
     rateLimit(socket);
     // The page reports the version of the files it loaded, so old cached pages show up in the log.
     const auth = socket.handshake.auth || {};
@@ -39,7 +41,7 @@ function createIo(httpServer) {
     writeLog(`${new Date().toISOString()} ${clientIp(socket)} connected (${client}, server v${VERSION}; ${String(socket.handshake.headers['user-agent'] || '').slice(0, 100)})`);
 
     socket.emit('state', publicState());
-    connect({ io, socket, on, broadcast, logEvent, hostSettings: adminHandler.hostSettings, handlers: [adminHandler, quickHandler] });
+    connect({ io, socket, on, broadcast, logEvent, hostSettings: adminHandler.hostSettings, handlers: [adminHandler, quickHandler, tvHandler] });
   });
   return io;
 }

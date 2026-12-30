@@ -9,6 +9,10 @@
   .mdns-input span { @apply font-mono text-[0.85rem] text-ink-500; }
   .con-fold .con-fields { @apply pt-1 pb-2; }
   .con-fold .con-fields .btn { @apply self-start; min-height: var(--tap); }
+  .format-pick { @apply flex min-w-0 flex-wrap items-center gap-2; }
+  .format-pick #formatBox { @apply min-w-0 flex-1; }
+  .link-btn { @apply border-0 bg-transparent p-2 text-base text-ink-500 underline decoration-accent-700 underline-offset-4; min-height: var(--tap); }
+  #modeSaved:empty { display: none; }
 
   /* The parts in groups, side by side where there is room. */
   .part-list { @apply grid items-start gap-x-8 gap-y-5; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); }

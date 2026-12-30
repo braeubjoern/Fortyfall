@@ -2,17 +2,21 @@ package io.github.braeubjoern.vibelife.tv;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -30,11 +34,13 @@ import android.widget.Toast;
 public class DashActivity extends Activity {
     static final String EXTRA_URL = "url";
     private static final long RETRY_MS = 3000;
+    private static final long STOP_MS = 5000;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView web;
     private TextView notice;
     private String base;
+    private boolean stopping;
 
     @SuppressLint("SetJavaScriptEnabled") // the dashboard is a JavaScript page of the chosen server
     @Override
@@ -80,12 +86,14 @@ public class DashActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError err) {
-                if (!request.isForMainFrame()) return;
+                if (!request.isForMainFrame() || stopping) return;
                 notice.setVisibility(View.VISIBLE);
                 main.removeCallbacksAndMessages(null);
                 main.postDelayed(DashActivity.this::load, RETRY_MS);
             }
         });
+        // Only for the server on this TV: the dashboard then offers to stop it (display.js).
+        if (ServerService.LOCAL_URL.equals(base)) web.addJavascriptInterface(new Bridge(), "FortyfallTv");
         root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         notice = new TextView(this);
@@ -101,6 +109,38 @@ public class DashActivity extends Activity {
         fullScreen();
         load();
         Toast.makeText(this, R.string.back_hint, Toast.LENGTH_LONG).show();
+    }
+
+    /** What the dashboard of this TV's own server can ask of the app. Called on a thread of the web view. */
+    private final class Bridge {
+        @JavascriptInterface
+        public void stopServer() {
+            main.post(DashActivity.this::askStop);
+        }
+    }
+
+    private void askStop() {
+        if (stopping || isFinishing()) return;
+        new AlertDialog.Builder(this)
+                .setMessage(R.string.server_stop_q)
+                .setPositiveButton(R.string.server_stop_yes, (d, w) -> stopServer())
+                .setNegativeButton(R.string.pin_cancel, null)
+                .show();
+    }
+
+    /** Stops the server and goes back to the server choice once it no longer answers, so that it is not listed as running. */
+    private void stopServer() {
+        stopping = true;
+        notice.setText(R.string.server_stopping);
+        notice.setVisibility(View.VISIBLE);
+        ServerService.stop(this);
+        SharedPreferences prefs = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE);
+        if (base.equals(prefs.getString(MainActivity.LAST, null))) prefs.edit().remove(MainActivity.LAST).apply();
+        new Thread(() -> {
+            long end = SystemClock.elapsedRealtime() + STOP_MS;
+            while (SystemClock.elapsedRealtime() < end && Discovery.probe(ServerService.LOCAL_URL, 500) != null) SystemClock.sleep(200);
+            runOnUiThread(this::finish);
+        }).start();
     }
 
     private void load() {

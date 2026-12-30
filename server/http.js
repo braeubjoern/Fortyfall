@@ -62,10 +62,11 @@ function createApp() {
   app.get('/api/join-info', async (req, res) => {
     const url = joinUrl(req.headers.host);
     const svg = await qrSvg(url);
+    const adminUrl = baseUrl(req.headers.host) + '/admin'; // for whoever leads the round; the PIN is asked there
     // The local name (http://fortyfall.local:3000/play) as a second way in, typed instead of scanned.
     const host = mdns.status().host;
     const localUrl = host && !ownAddress() ? `http://${host}${PORT === 80 ? '' : ':' + PORT}/play` : null;
-    res.json({ url, svg, dashUrl: baseUrl(req.headers.host) + '/dash', localUrl: localUrl !== url ? localUrl : null, container: IN_CONTAINER });
+    res.json({ url, svg, dashUrl: baseUrl(req.headers.host) + '/dash', adminUrl, adminSvg: await qrSvg(adminUrl), localUrl: localUrl !== url ? localUrl : null, container: IN_CONTAINER });
   });
 
   return app;

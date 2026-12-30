@@ -13,8 +13,6 @@
   setTitle();
   const socket = io({ auth: { v: VL.clientVersion() } });
   let state = null;
-  let lastRound = null;
-  let drawing = false;
   let clockOffset = 0; // server time − local time, for the turn timer
 
   // ---------------------------------------------------------------- QR
@@ -52,6 +50,9 @@
       }
       $('dashUrl').classList.toggle('hidden', !info.dashUrl);
       link($('dashUrl'), info.dashUrl);
+      $('leadQr').parentElement.classList.toggle('hidden', !info.adminUrl);
+      $('leadQr').innerHTML = info.adminSvg || '';
+      link($('leadUrl'), info.adminUrl || '');
       // The local name (fortyfall.local) as a second address to type in.
       for (const id of ['localUrl', 'consoleLocalUrl']) {
         $(id).classList.toggle('hidden', !info.localUrl);
@@ -76,18 +77,15 @@
 
   socket.on('state', (s) => {
     if (VL.checkVersion(s)) return; // server updated: reloading with fresh files
-    const prevRound = lastRound;
     state = s;
     $('appVersion').textContent = s.version ? `v${s.version}` : '';
     const adr = `${s.localHost || ''} ${s.ownAddress || ''}`;
     if (adr !== addresses) { addresses = adr; loadQr(); }
     clockOffset = s.serverNow - Date.now();
-    lastRound = s.round;
     VLThemes.set(s.settings.theme);
     if (I18N.setLang(s.settings.language)) { setTitle(); $('board').innerHTML = ''; } // rebuild everything in the new language
     render();
-    if (MODE !== 'admin') rollSeen(s.roll);
-    if (MODE !== 'admin' && prevRound !== null && s.round !== prevRound && s.phase === 'running' && s.startPlayerId) playDraw();
+    if (MODE !== 'admin') { drawView.seen(s); rollSeen(s.roll); }
   });
 
   function render() {
@@ -133,7 +131,8 @@
   // Back in the lobby (reset, "Back to lobby"): nothing of the last game may stay on screen.
   function clearGameOverlays() {
     renderWinner(null);
-    stopDraw();
+    drawView.stop();
+    rollView.drop();
     rollView.hide();
     $('fx').innerHTML = '';
     $('board').innerHTML = ''; // next game starts without "life changed" comparisons
@@ -143,6 +142,12 @@
   function renderLobby() {
     $('lobbyHint').textContent = t(state.restore ? 'lobby.restore' : 'lobby.wait');
     $('lobbyHint').classList.toggle('restore', !!state.restore);
+    // A saved game waits for the game master: no count and no seats, the sentence takes their place (names stay hidden).
+    if (state.restore) {
+      $('lobbyCount').textContent = '';
+      $('lobbyList').innerHTML = '';
+      return;
+    }
     $('lobbyCount').textContent = `${state.players.length} / ${state.maxPlayers}`;
     const items = state.players.map((p) => {
       const hex = VL.hexOf(state, p);
@@ -297,7 +302,7 @@
           ${markerPills(p)}
           ${taxText ? `<span class="tile-tax" title="${t('ctr.tax')}">${VL.icon('tax')}<span class="tax-l">${t('ctr.taxShort', { v: '' }).trim()}</span> ${taxText}</span>` : ''}
           ${isActive ? `<span class="badge turn">${VL.inCombat(state) ? VL.icon('attack') : t('tile.turn')} <span data-turn-timer></span></span>` : ''}
-          ${isStart && !isActive ? `<span class="badge">${t('tile.start')}</span>` : ''}
+          ${isStart && !isActive ? `<span class="badge start-badge">${t('tile.start')}</span>` : ''}
           ${VL.outOpen(p, state) ? `<span class="badge">${t('out.open')}</span>` : ''}
         </div>
         <div class="life">${VL.lifeHtml(state, p)}</div>
@@ -356,19 +361,8 @@
   function renderWinner(win) {
     const ov = $('winner');
     const key = win ? (win.team ? 't' + win.team : 'p' + win.players[0].id) : null;
-    if (!key || MODE === 'admin') { ov.classList.add('hidden'); shownWinner = null; return; }
-    const chip = (p) => {
-      const hex = VL.hexOf(state, p);
-      return `<span class="win-chip" style="--c:${hex}"><span class="win-av">${VL.avatarSvg(state, p)}</span>${VL.esc(p.name)}</span>`;
-    };
-    const mw = VL.matchWinner(state);
-    const wonMatch = !!mw && VL.sideKeyOf(mw) === VL.sideKeyOf(win);
-    const score = VL.matchHtml(state);
-    $('winName').innerHTML = (win.team
-      ? `<div class="win-team">${t('team', { n: win.team })}</div><div class="win-members">${win.players.map(chip).join('')}</div>`
-      : chip(win.players[0]))
-      + (wonMatch ? `<div class="win-match">${t('match.won')}</div>` : '')
-      + (score ? `<div>${score}</div>` : '');
+    if (!key || MODE === 'admin') { ov.classList.add('hidden'); tvActs(false); shownWinner = null; return; }
+    $('winName').innerHTML = VLRecap.winnerHtml(state);
     ov.classList.toggle('has-recap', !!state.recap);
     const recap = VLRecap.html(state);
     if (recap !== shownRecap) { $('winRecap').innerHTML = recap; shownRecap = recap; }
@@ -376,62 +370,39 @@
       ov.classList.remove('hidden', 'pop');
       void ov.offsetWidth;
       ov.classList.add('pop');
+      tvActs(true);
       shownWinner = key;
     }
   }
 
+  // The Android TV app shows the server that runs on this TV (FortyfallTv, DashActivity.java): the remote starts the next
+  // game or stops the server. The focus goes there a moment later, so that OK pressed for something else does nothing.
+  const TV_HOST = MODE === 'dash' && window.FortyfallTv;
+  let tvFocus = null;
+  function tvActs(on) {
+    if (!TV_HOST || $('winActs').classList.contains('hidden') === !on) return;
+    clearTimeout(tvFocus);
+    $('winActs').classList.toggle('hidden', !on);
+    if (on) tvFocus = setTimeout(() => $('winAgain').focus(), 1000);
+    else $('reloadBtn').focus();
+  }
+  if (TV_HOST) {
+    $('winAgain').onclick = () => socket.emit('tv:again', {}, () => {});
+    $('winStop').onclick = () => TV_HOST.stopServer(); // the app asks first
+    // The same stop in the lobby and in the game, next to Reload; and where the remote's Back leads.
+    $('stopBtn').classList.remove('hidden');
+    $('stopBtn').onclick = () => TV_HOST.stopServer();
+    $('backHint').classList.remove('hidden');
+  }
+
   // ---------------------------------------------------------------- start-player draw
-  let drawRun = 0; // bumped to cancel a running draw animation
-  function stopDraw() {
-    drawRun += 1;
-    drawing = false;
-    rollView.drop();
-    $('draw').classList.add('hidden');
-  }
-  function playDraw() {
-    if (drawing) return;
-    drawing = true;
-    rollView.stop();
-    const run = ++drawRun;
-    const ov = $('draw');
-    const nameEl = $('drawName');
-    const players = state.players.slice();
-    const winner = players.find((p) => p.id === state.startPlayerId);
-    if (!winner) { drawing = false; return; }
-    ov.classList.remove('hidden', 'done');
-    ov.querySelector('.draw-label').textContent = t('draw.who');
-    let i = Math.floor(Math.random() * players.length);
-    let delay = 60;
-    const show = (p) => {
-      const hex = VL.hexOf(state, p);
-      nameEl.innerHTML = `<span class="win-av">${VL.avatarSvg(state, p)}</span><span class="draw-text">${VL.esc(p.name)}</span>`;
-      nameEl.style.setProperty('--c', hex);
-    };
-    const step = () => {
-      if (run !== drawRun) return;
-      if (delay > 380 && players[i % players.length].id === winner.id) {
-        show(winner);
-        ov.classList.add('done');
-        ov.querySelector('.draw-label').textContent = t('draw.starts');
-        setTimeout(() => { if (run === drawRun) {
-          ov.classList.add('hidden');
-          drawing = false;
-          rollView.flush();
-        } }, 3200);
-        return;
-      }
-      i++;
-      show(players[i % players.length]);
-      delay = players.length > 1 ? Math.min(450, delay * 1.13) : delay * 3;
-      setTimeout(step, delay);
-    };
-    step();
-  }
+  // public/draw-view.js, not in the console.
+  const drawView = VLDraw.attach({ state: () => state, onStart: () => rollView.stop(), onEnd: () => rollView.flush() });
 
   // ---------------------------------------------------------------- dice and coin
   // The picture of a roll (public/roll-view.js). The start-player draw wins: a roll that arrives while it runs
   // is shown right after it.
-  const rollView = VLRoll.attach({ state: () => state, offset: () => clockOffset, busy: () => drawing });
+  const rollView = VLRoll.attach({ state: () => state, offset: () => clockOffset, busy: () => drawView.running });
   const rollSeen = (roll) => rollView.seen(roll);
 
   // ---------------------------------------------------------------- dashboard extras
