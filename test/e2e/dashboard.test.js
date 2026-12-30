@@ -3,7 +3,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { admin, call, nextState, joinPlayers } = require('../helpers');
+const { admin, call, nextState, joinPlayers, waitFor } = require('../helpers');
 const { srv, skip, run, page, phone, console_, join, tab, start, layoutBoxes } = require('./browser-kit');
 
 test('markers: Monarch and Initiative on phone, dashboard and console', { skip }, () => run(async () => {
@@ -305,13 +305,13 @@ test('recap: the dashboard shows the course of the game under the winner', { ski
   for (const [width, height] of [[1920, 1080], [1024, 600], [600, 1000]]) {
     await dash.setViewportSize({ width, height });
     if (process.env.SHOTS) await dash.screenshot({ path: `${process.env.SHOTS}/recap-${width}.png` });
-    // Waits until the page has settled in the new size; names what sticks out.
+    // The winner comes in with an animation, larger at first: waits until it is over; names what sticks out.
     const outside = () => [...document.querySelectorAll('.win-label, .win-chip, .rec-card, .rec-plot, .rec-mark, .rec-t, .rec-ranks li')]
       .map((e) => [e.className, e.getBoundingClientRect().toJSON()])
       .filter(([, r]) => !(r.top >= -1 && r.left >= -1 && r.bottom <= innerHeight + 1 && r.right <= innerWidth + 1));
-    await dash.waitForFunction(`!(${outside})().length`).catch(async () => {
-      assert.fail(`not on the screen at ${width}×${height}: ${JSON.stringify(await dash.evaluate(outside))}`);
-    });
+    let out;
+    await waitFor(async () => !(out = await dash.evaluate(outside)).length)
+      .catch(() => assert.fail(`not on the screen at ${width}×${height}: ${JSON.stringify(out)}`));
   }
   await call(gm, 'admin:restart');
   await dash.waitForSelector('#winner', { state: 'hidden' });
