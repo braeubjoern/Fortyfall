@@ -1,7 +1,9 @@
 // Settings from the environment (see docs/setup.md) and the fixed limits of the game.
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { MAX_PLAYERS, MAX_TEAMS, MAX_NAME, COLORS, COLOR_IDS, AVATAR_IDS, TABLE_SHAPES } = require('./core/limits');
 
 const ROOT = path.join(__dirname, '..');
@@ -48,6 +50,8 @@ const TRUSTED_PROXIES = String(process.env.TRUSTED_PROXIES || '').split(',').map
 const IN_CONTAINER = /^(1|true|yes)$/i.test(process.env.VIBELIFE_CONTAINER || '');
 const STATE_FILE = process.env.STATE_FILE || path.join(ROOT, 'data', 'state.json');
 const PIN_FILE = process.env.PIN_FILE || path.join(path.dirname(STATE_FILE), 'admin.json');
+// The known players and the games played (see archive.js).
+const ARCHIVE_FILE = path.join(path.dirname(STATE_FILE), 'archive.json');
 // The reverse proxy recognised at a console login (see network.js).
 const PROXY_FILE = path.join(path.dirname(PIN_FILE), 'proxy.json');
 // Action log: every event of every client, printed and written to LOG_DIR (rotated).
@@ -67,6 +71,8 @@ const MDNS_DEFAULT = mdnsName(process.env.MDNS_NAME ?? (IN_CONTAINER ? '' : 'for
 const MDNS_LOCKED = IN_CONTAINER && !MDNS_DEFAULT;
 // Started by the Android TV app (ServerService.java): no own https address.
 const TV_SERVER = process.env.FORTYFALL_TV === '1';
+// What kind of machine runs the server (shown in /healthz and the state): TV app, container, desktop app or plain server.
+const KIND = TV_SERVER ? 'tv' : IN_CONTAINER ? 'docker' : process.env.FORTYFALL_DESKTOP === '1' ? 'desktop' : 'server';
 // Open the console in the default browser on start (OPEN_BROWSER=0 turns it off).
 const OPEN_BROWSER = !/^(0|false|no|off)$/i.test(process.env.OPEN_BROWSER || '');
 // Look for a newer release at the start and once a day (update.js; UPDATE_CHECK=0 turns it off).
@@ -78,16 +84,38 @@ const GAMEMODES_DIR = process.env.GAMEMODES_DIR || path.join(ROOT, 'gamemodes');
 
 // Version of this server (package.json).
 const VERSION = require('../package.json').version;
-// The build number of a pull request ("build" in package.json, set by the lead): shown in the System tab and on
-// /about, and pages reload when it changes. Health checks, tags and image names keep the plain version.
+// The build number of a pull request ("build" in package.json, set by the lead): shown wherever the
+// app shows its version, and pages reload when it changes. Tags, image names and "version" of /healthz stay plain.
 function displayVersion(version, build) {
   return build ? `${version}pr${build}` : version;
 }
 const SHOWN_VERSION = displayVersion(VERSION, require('../package.json').build);
 
+// First 8 hex characters of a sha256 over every relative path and file content of a directory, walked in
+// sorted order. Open pages reload when it changes, so an update with the same version and build still
+// reaches them.
+function filesHash(dir) {
+  const hash = crypto.createHash('sha256');
+  const walk = (d, rel) => {
+    for (const name of fs.readdirSync(d).sort()) {
+      const full = path.join(d, name);
+      const r = rel ? `${rel}/${name}` : name;
+      if (fs.statSync(full).isDirectory()) walk(full, r);
+      else hash.update(r).update(fs.readFileSync(full));
+    }
+  };
+  walk(dir, '');
+  return hash.digest('hex').slice(0, 8);
+}
+// Version, build and a hash of the page files: pages reload also when only the files changed. A public
+// folder that cannot be read leaves the plain SHOWN_VERSION.
+const FILES_VERSION = (() => {
+  try { return `${SHOWN_VERSION}-${filesHash(path.join(ROOT, 'public'))}`; } catch { return SHOWN_VERSION; }
+})();
+
 
 module.exports = {
-  ROOT, PORT, ENV_PIN, MIN_PIN, ownUrl, OWN_URL_DEFAULT, ALLOWED_HOSTS, TRUSTED_PROXIES, localName, IN_CONTAINER, STATE_FILE, PIN_FILE, PROXY_FILE,
-  LOG_DIR, LOG_MAX_BYTES, LOG_FILES, mdnsName, MDNS_DEFAULT, MDNS_LOCKED, TV_SERVER, OPEN_BROWSER, UPDATE_CHECK, UPDATE_URL, RELEASES_URL, GAMEMODES_DIR, VERSION, SHOWN_VERSION, displayVersion,
+  ROOT, PORT, ENV_PIN, MIN_PIN, ownUrl, OWN_URL_DEFAULT, ALLOWED_HOSTS, TRUSTED_PROXIES, localName, IN_CONTAINER, STATE_FILE, ARCHIVE_FILE, PIN_FILE, PROXY_FILE,
+  LOG_DIR, LOG_MAX_BYTES, LOG_FILES, mdnsName, MDNS_DEFAULT, MDNS_LOCKED, TV_SERVER, KIND, OPEN_BROWSER, UPDATE_CHECK, UPDATE_URL, RELEASES_URL, GAMEMODES_DIR, VERSION, SHOWN_VERSION, FILES_VERSION, displayVersion, filesHash,
   MAX_PLAYERS, MAX_TEAMS, MAX_NAME, COLORS, COLOR_IDS, AVATAR_IDS, TABLE_SHAPES,
 };

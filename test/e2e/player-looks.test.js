@@ -97,7 +97,7 @@ test('own looks: chosen when joining, seen on the page at once, on the dashboard
   await p.waitForSelector('#lookRow .btn');
   assert.deepEqual(await p.$$eval('#lookRow .btn', (els) => els.map((b) => [b.textContent, b.getAttribute('aria-pressed')])), [['Woodcut', 'true'], ['Fantasy', 'false'], ['Collective', 'false'], ['Sunken', 'false']]);
   await p.click('#lookRow [data-theme=collective]');
-  assert.equal(await look(), 'collective');
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'collective');
   assert.equal(await p.evaluate(() => document.activeElement.dataset.theme), 'collective', 'the focus stays');
   assert.equal(await p.evaluate(() => localStorage.getItem('vl-theme')), 'woodcut', 'the look of the game stays the saved one');
   await p.locator('#lookRow').scrollIntoViewIfNeeded();
@@ -109,7 +109,7 @@ test('own looks: chosen when joining, seen on the page at once, on the dashboard
 
   await p.click('#editBtn');
   await p.click('#lookRow [data-theme=fantasy]');
-  assert.equal(await look(), 'fantasy');
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'fantasy');
   await p.click('#cancelEdit');
   await p.waitForSelector('#waitScreen:not(.hidden)');
   assert.equal(await look(), 'collective', 'cancelled: the look of before');
@@ -118,6 +118,44 @@ test('own looks: chosen when joining, seen on the page at once, on the dashboard
   await p.waitForFunction(() => document.documentElement.dataset.theme === 'woodcut');
   await p.click('#editBtn');
   assert.equal(await p.isVisible('#lookRow'), false);
+}));
+
+test('join form: nothing moves when the look changes or another known player is picked', { skip }, () => run(async ({ gm, open }) => {
+  await call(gm, 'admin:settings', { theme: 'woodcut', language: 'en' });
+  const p = await open('/play', { width: 820, height: 1180 });
+  await p.waitForSelector('#lookRow .btn');
+  await p.fill('#nameInput', 'Anna');
+  await p.click('#joinBtn');
+  await p.waitForSelector('#waitScreen:not(.hidden)');
+
+  const id = (await nextState(gm, (st) => st.players.length === 1)).players[0].id;
+  await call(gm, 'admin:kick', { id });
+  if (await p.isVisible('#noticeOk')) await p.click('#noticeOk');
+  else await p.reload();
+  await p.waitForSelector('#knownForget:not(.keep-place)', { state: 'visible' });
+
+  const places = () => p.evaluate(() => {
+    const f = document.querySelector('#joinScreen');
+    const top = f.getBoundingClientRect().top;
+    return ['#nameInput', '#avatarGrid', '#palette', '#lookRow', '#codeBox'].map((s) => Math.round(f.querySelector(s).getBoundingClientRect().top - top));
+  });
+  const want = await places();
+  const settled = async () => p.evaluate(() => document.fonts.ready.then(() => {}));
+
+  for (const theme of ['fantasy', 'collective', 'underwater', 'woodcut']) {
+    await p.click(`#lookRow [data-theme=${theme}]`);
+    await p.waitForFunction((t) => document.documentElement.dataset.theme === t, theme);
+    await settled();
+    assert.deepEqual(await places(), want, theme);
+  }
+
+  await p.click('#knownList [data-known=""]');
+  await p.waitForSelector('#knownForget.keep-place', { state: 'attached' });
+  assert.equal(await p.isVisible('#knownForget.keep-place'), false, 'the hidden forget button keeps its place');
+  await p.click('#lookRow [data-theme=woodcut]');
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'woodcut');
+  await settled();
+  assert.deepEqual(await places(), want, 'someone else');
 }));
 
 test('own looks: the draw shows the avatar beside the name', { skip }, () => run(async ({ srv, gm, open }) => {

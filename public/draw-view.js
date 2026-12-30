@@ -57,8 +57,7 @@ const VLDraw = (() => {
       };
       ov.classList.remove('hidden', 'done');
       label.textContent = I18N.t('draw.who');
-      const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (st.settings.animations === false || reduced || players.length < 2) return void result();
+      if (VL.noMotion(st) || players.length < 2) return void result();
       let i = Math.floor(Math.random() * players.length);
       let delay = 60;
       const step = () => {

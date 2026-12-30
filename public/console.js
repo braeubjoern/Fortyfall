@@ -1,10 +1,12 @@
 // Game master console (/admin): the frame. PIN login, status line, notes, open attacks, tabs and what all tabs share.
-// The tabs themselves are in console-game.js, console-players.js, console-seats.js and console-settings.js.
+// The tabs themselves are in console-game.js, console-players.js, console-seats.js,
+// console-history.js and console-settings.js.
 // Actions are 'admin:*' messages, answered only after the PIN login. display.js calls init() once with the page (its
 // socket, mode and the current state) and render() after every state update.
 //
 // A tab is VLConsoleTabs.<name> = (ctx) => ({ render(state), show?(), focus?(id) }), made once.
 //   ctx = { $, t, word, socket, send, avatar, openTab(name, opts), get state(), get clockOffset() }
+//     showClaim(id, profile?)        the code for a new device, of a player or a profile (made by console-players.js)
 //     word(key, params)              like t(), without a sign such as ⚔ at its start or end: the console has icons
 //     send(event, data, question?)   asks first if there is a question, shows an error in the note line, and resolves
 //                                    to the server's answer (undefined after "no" or without a connection)
@@ -17,7 +19,7 @@
 window.VLConsole = {
   init(page) {
     const { $, t, MODE, socket, avatar } = page;
-    const TABS = ['game', 'players', 'seats', 'rules', 'system'];
+    const TABS = ['game', 'players', 'seats', 'rules', 'history', 'system'];
     const NOTE_MS = 8000; // how long an error stays
     const QUIET_MS = 600; // the attacks change their height only this long after a tap,
     const QUIET_MAX_MS = 3000; // but wait no longer than this
@@ -70,9 +72,10 @@ window.VLConsole = {
       render();
     });
     socket.on('disconnect', () => render());
-    // The settings of the phone app without a game show this page with the ruleset only (/admin?rules, shell.js).
-    const RULES_ONLY = !!VL.shell() && new URLSearchParams(location.search).has('rules');
-    document.body.classList.toggle('rules-only', RULES_ONLY);
+    // One tab alone, without bars: the app's start screen shows it in a frame (/admin?only=rules, ?only=history).
+    const only = VL.shell() ? new URLSearchParams(location.search).get('only') : null;
+    const ONLY = ['rules', 'history'].includes(only) ? only : null;
+    document.body.classList.toggle('only-tab', !!ONLY);
     if (MODE === 'admin') $('adminModal').classList.remove('hidden');
 
     function logout() {
@@ -204,8 +207,10 @@ window.VLConsole = {
     const panel = (name) => $(tabButton(name).getAttribute('aria-controls'));
     const scrolled = {}; // tab -> how far it was scrolled
     let tab = 'game';
+    const PEOPLE = ['players', 'seats']; // the two pages of Players
+    const noPeople = () => !!page.state && !page.state.players.length && !(page.state.waiting && page.state.waiting.length);
     try { const last = sessionStorage.getItem('vl-tab'); if (TABS.includes(last)) tab = last; } catch { /* storage blocked */ }
-    if (RULES_ONLY) tab = 'rules';
+    if (ONLY) tab = ONLY;
 
     function markTab() {
       for (const name of TABS) {
@@ -214,10 +219,15 @@ window.VLConsole = {
         tabButton(name).tabIndex = on ? 0 : -1;
         panel(name).hidden = !on;
       }
+      const people = PEOPLE.includes(tab);
+      $('conTabs').classList.toggle('people-open', people);
+      $('tab-people').setAttribute('aria-expanded', String(people));
+      $('tab-people').tabIndex = -1;
     }
 
     function openTab(name, opts = {}) {
-      if (RULES_ONLY) name = 'rules';
+      if (ONLY) name = ONLY;
+      if (PEOPLE.includes(name) && noPeople()) name = 'game';
       const from = panel(tab);
       const changed = name !== tab;
       const hadFocus = from.contains(document.activeElement);
@@ -244,27 +254,29 @@ window.VLConsole = {
     orient();
 
     $('conTabs').addEventListener('click', (e) => {
-      const b = e.target.closest('[role=tab]');
-      if (b) openTab(b.id.slice(4));
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.id === 'tab-people') { if (!PEOPLE.includes(tab)) openTab('players'); } else openTab(b.id.slice(4));
     });
     // Arrow keys move the focus, Enter or Space opens: opening on focus would redraw the panel at every step.
     $('conTabs').addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
-      const at = TABS.findIndex((name) => tabButton(name) === document.activeElement);
+      const all = [...$('conTabs').querySelectorAll('button')].filter((b) => !b.disabled && b.getClientRects().length);
+      const at = all.indexOf(document.activeElement);
       if (at < 0) return;
       let to = null;
       if (e.key === 'Home') to = 0;
-      else if (e.key === 'End') to = TABS.length - 1;
-      else if (e.key === 'ArrowDown' || (e.key === 'ArrowRight' && !rail.matches)) to = (at + 1) % TABS.length;
-      else if (e.key === 'ArrowUp' || (e.key === 'ArrowLeft' && !rail.matches)) to = (at + TABS.length - 1) % TABS.length;
+      else if (e.key === 'End') to = all.length - 1;
+      else if (e.key === 'ArrowDown' || (e.key === 'ArrowRight' && !rail.matches)) to = (at + 1) % all.length;
+      else if (e.key === 'ArrowUp' || (e.key === 'ArrowLeft' && !rail.matches)) to = (at + all.length - 1) % all.length;
       else if (e.key === 'ArrowRight') { // from the rail into the panel
         const first = [...panel(tab).querySelectorAll('a[href], button, input, select, summary')].find((el) => !el.disabled && el.getClientRects().length);
         (first || panel(tab)).focus();
       } else return;
       e.preventDefault();
       if (to === null) return;
-      TABS.forEach((name, i) => { tabButton(name).tabIndex = i === to ? 0 : -1; });
-      tabButton(TABS[to]).focus();
+      $('conTabs').querySelectorAll('button').forEach((b) => { b.tabIndex = b === all[to] ? 0 : -1; });
+      all[to].focus();
     });
     // The Tab key comes back to the open tab.
     $('conTabs').addEventListener('focusout', (e) => { if (!$('conTabs').contains(e.relatedTarget)) markTab(); });
@@ -305,13 +317,19 @@ window.VLConsole = {
       const off = lost || nobodyJoins(s) ? 0 : s.players.filter((p) => !p.connected).length;
       show($('conOffline'), off);
       setText($('conOffline').querySelector('span'), t('con.offline', { n: off }));
+      const shell = VL.shell();
+      show($('stopServer'), !!(s.app && s.phase !== 'running' && shell && shell.stopServer && shell.hosting()));
     }
     $('conOffline').onclick = () => openTab('players');
+    $('stopServer').onclick = () => VL.shell().stopServer();
 
     function renderBadges(s) {
       const badge = (name, on) => { tabButton(name).querySelector('.con-badge').hidden = !on; };
-      badge('players', s.settings.sharedLife && s.players.some((p) => !p.team));
-      badge('seats', s.phase === 'running' && s.turn && s.turn.status === 'seating' && !VL.winner(s));
+      const players = s.settings.sharedLife && s.players.some((p) => !p.team);
+      const seats = s.phase === 'running' && s.turn && s.turn.status === 'seating' && !VL.winner(s);
+      badge('players', players);
+      badge('seats', seats);
+      badge('people', players || seats);
     }
 
     // ---------------------------------------------------------------- open attacks, on every tab
@@ -398,7 +416,7 @@ window.VLConsole = {
       const u = s.update;
       show($('updateHint'), u && (s.phase !== 'running' || s.restore));
       if (u) {
-        setText($('updateTitle'), t('upd.title', { version: u.version, current: s.version }));
+        setText($('updateTitle'), t('upd.title', { version: u.version, current: s.shownVersion || s.version }));
         setText($('updateHow'), t(u.container ? 'upd.container' : 'upd.app'));
         $('updateLink').href = u.url;
       }
@@ -444,6 +462,11 @@ window.VLConsole = {
     const modules = Object.fromEntries(TABS.map((name) => [name, window.VLConsoleTabs[name](ctx)]));
     markTab();
 
+    // In the phone app: there from the start, since the app looks for the button as soon as the page is loaded.
+    if (MODE === 'admin') {
+      VL.appMenu($('pinView'), { place: 'corner' });
+      VL.appMenu($('conStatus'), { place: 'start' });
+    }
     let pinShown = false;
     function render() {
       if (MODE !== 'admin') return;
@@ -470,26 +493,25 @@ window.VLConsole = {
       show($('pinSetup'), setup && IS_LOCAL);
       show($('pinSetupRemote'), setup && !IS_LOCAL);
       setText($('pinConnection'), s && !socket.connected ? t('status.disconnected') : '');
-      VL.appMenu($('pinView'), { place: 'corner' });
-      VL.appMenu($('conStatus'), { place: 'start' });
       if (!s) return;
       // The phone app's console has no server: its server-only parts are hidden (styles/display.css).
       document.body.classList.toggle('in-app', !!s.app);
       renderInfo(s);
-      // In the TV app the phones need only the same Wi-Fi: no firewall commands (display.js keeps the key set here).
-      const fw = $('fwHint');
-      const fwKey = s.tvServer ? 'ci.fwTextTv' : 'ci.fwText';
-      if (fw && fw.dataset.i18nHtml !== fwKey) {
-        fw.dataset.i18nHtml = fwKey;
-        I18N.apply(fw.parentElement);
-      }
       renderAttacks();
       if (isAdmin) {
         renderStatus(s);
         renderRestore(s.restore);
         renderBadges(s);
+        VLClockAsk.sync(s.restore ? null : s, { all: true, offset: () => page.clockOffset, answer: (goOn, cb) => socket.emit(goOn ? 'admin:clockGoOn' : 'admin:toLobby', {}, cb) });
         if (!s.restore) {
           followPhase(s.phase);
+          // Without players there is nothing to see under Players.
+          // A focus on a Players button would be lost when it gets disabled: move it to Game first.
+          const onPeople = ['tab-people', ...PEOPLE.map((x) => 'tab-' + x)].includes(document.activeElement && document.activeElement.id);
+          for (const id of ['tab-people', ...PEOPLE.map((x) => 'tab-' + x)]) $(id).disabled = noPeople();
+          if (PEOPLE.includes(tab) && noPeople()) openTab('game');
+          if (onPeople && noPeople()) $('tab-game').focus();
+          modules.system.renderDash();
           modules[tab].render(s);
         }
         VL.tickTimers(s, page.clockOffset);

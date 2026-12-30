@@ -96,6 +96,9 @@ internal class ServerPage(
     // Closes an open sheet or dialog of the page. False when there is none, or when the page does not answer.
     fun closeLayer(done: (Boolean) -> Unit) = ask(CLOSE_LAYER, done)
 
+    // The page asks in its own look whether to leave. False: an older server, or the page does not answer.
+    fun askLeave(done: (Boolean) -> Unit) = ask(ASK_LEAVE, done)
+
     // The page goes around the camera like the shell's own pages (setCut in public/themes.js). The strip does it here.
     fun tellCutout() {
         val cut = (activity as? MainActivity)?.cutout?.takeIf { it.size == AppUiPlugin.CUTOUT.size } ?: return
@@ -335,6 +338,7 @@ internal class ServerPage(
         // The only scripts the app runs in the page.
         const val HAS_MENU = "!!document.querySelector('[data-app-menu]')"
         const val CLOSE_LAYER = "!!(window.VL && VL.closeLayer && VL.closeLayer())"
+        const val ASK_LEAVE = "!!(window.VL && VL.pageState && VL.askLeave && (VL.askLeave(), true))"
 
         fun setCut(values: List<Float>): String {
             val cut = AppUiPlugin.CUTOUT.zip(values).joinToString(",") { (name, value) -> "$name:$value" }

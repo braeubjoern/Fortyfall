@@ -13,7 +13,7 @@ before(() => { srv = startCore(); });
 async function reset(gm) {
   await call(gm, 'admin:resetAll');
   await call(gm, 'admin:toLobby');
-  await call(gm, 'admin:settings', { format: 'commander', cmdAffectsLife: true, autoStart: true, turnTimer: null, parts: { attack: false } });
+  await call(gm, 'admin:settings', { format: 'commander', cmdAffectsLife: true, startMode: 'auto', turnTimer: null, parts: { attack: false } });
 }
 
 // The recap in process, with its own clock and state.

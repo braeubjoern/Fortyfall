@@ -6,16 +6,17 @@
 const host = require('../../server/core/host');
 const { buildFormats } = require('../../server/core/gamemodes');
 const core = require('../../server/core/state');
+const archive = require('../../server/core/archive');
 const { gameView, settle } = require('../../server/core/view');
 const { connect } = require('../../server/core/connect');
-const { claimLink } = require('../../server/core/clients');
+const { claimTarget, claimLink } = require('../../server/core/clients');
 const { quickGame } = require('../../server/core/quick');
 const I18N = require('../../public/i18n.js');
 
 // Changes are saved at most this often; the write always takes the newest state.
 const SAVE_DELAY_MS = 500;
 
-function createHostApp({ hub, storage, version, shownVersion = version, modes, joinUrl, qrSvg, language, saveDelay = SAVE_DELAY_MS }) {
+function createHostApp({ hub, storage, version, shownVersion = version, modes, joinUrl, qrSvg, language, dashOn = () => false, saveDelay = SAVE_DELAY_MS }) {
   const { io } = hub;
   const { store } = core;
 
@@ -40,6 +41,7 @@ function createHostApp({ hub, storage, version, shownVersion = version, modes, j
       updateFromEnv: true,
       pinSetup: false,
       pinFromEnv: true,
+      dash: !!dashOn(),
     };
   }
 
@@ -52,7 +54,7 @@ function createHostApp({ hub, storage, version, shownVersion = version, modes, j
   // Resolves to true when another write is due.
   async function write() {
     dirty = false;
-    const text = JSON.stringify({ savedAt: Date.now(), state: store.state });
+    const text = JSON.stringify({ savedAt: Date.now(), state: store.state, archive: archive.data });
     try {
       await storage.write(text);
       return dirty;
@@ -130,11 +132,11 @@ function createHostApp({ hub, storage, version, shownVersion = version, modes, j
 
     on('admin:claimCode', async (data, cb) => {
       if (!socket.data.isAdmin) return ack(cb, { error: 'err.noAdmin' });
-      const p = core.findPlayer(data && data.id);
-      if (!p) return ack(cb, { error: 'err.playerNotFound' });
+      const target = claimTarget(data);
+      if (!target) return ack(cb, { error: 'err.playerNotFound' });
       const base = joinUrl();
       if (!base) return ack(cb, { error: 'err.notPossible' });
-      ack(cb, await claimLink(p.id, base, qrSvg));
+      ack(cb, await claimLink(target, base, qrSvg));
     });
   }
 
@@ -151,7 +153,15 @@ function createHostApp({ hub, storage, version, shownVersion = version, modes, j
     });
   }
 
-  // The saved text is { savedAt, state }. Anything broken or of the wrong shape starts a fresh
+  // The archive is in the saved text too and does not depend on the game: it stays when the game is of another version.
+  function readArchive(text) {
+    let saved = null;
+    try { saved = JSON.parse(text); } catch { /* damaged: readSaved starts anew as well */ }
+    archive.load(saved && saved.archive);
+    archive.save = scheduleSave;
+  }
+
+  // The saved text is { savedAt, state, archive }. Anything broken or of the wrong shape starts a fresh
   // session: a damaged file must not stop the app.
   function readSaved(text) {
     let saved;
@@ -176,19 +186,23 @@ function createHostApp({ hub, storage, version, shownVersion = version, modes, j
     host.version = version;
     host.shownVersion = shownVersion;
     host.formats = buildFormats(modes, (text) => console.warn(text));
-    const saved = readSaved(await storage.read());
+    const text = await storage.read();
+    readArchive(text);
+    const saved = readSaved(text);
     store.state = core.initialState(saved);
     // The phone's language is the game's only for a new game: a saved one keeps its own, always.
     if (!saved && language && I18N.ids.includes(language)) store.state.settings.language = language;
     hub.onConnection(onConnection);
   }
 
+  // The dashboard's link for other devices: only while the setting is on.
   async function joinInfo() {
     const url = joinUrl() || '';
-    return { url, svg: url ? await qrSvg(url) : '', dashUrl: '', localUrl: null };
+    const dashUrl = url && dashOn() ? new URL('/dash', url).href : '';
+    return { url, svg: url ? await qrSvg(url) : '', dashUrl, localUrl: null };
   }
 
-  return { start, flush, joinInfo, io };
+  return { start, flush, joinInfo, io, refresh: broadcast };
 }
 
 module.exports = { createHostApp };

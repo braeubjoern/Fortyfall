@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -27,7 +28,7 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 
-// The system's own controls for the shell (shell/native.js describes the calls): menu, question, vibration, share
+// The system's own controls for the shell (shell/native.js describes the calls): vibration, share
 // sheet, the QR code scanner and the status bar. The codes of a reject: ARGS, BUSY, UNAVAILABLE, and for the scanner CAMERA and SCAN.
 @CapacitorPlugin(
     name = "AppUi",
@@ -50,35 +51,6 @@ class AppUiPlugin : Plugin() {
 
     override fun load() {
         ContextCompat.registerReceiver(context, shareReceiver, IntentFilter(shareAction()), ContextCompat.RECEIVER_NOT_EXPORTED)
-    }
-
-    @PluginMethod
-    fun menu(call: PluginCall) {
-        val array = call.getArray("items") ?: return call.reject("no items", "ARGS")
-        val items = (0 until array.length()).map { i ->
-            val o = array.optJSONObject(i)
-            SheetItem(o?.optString("id").orEmpty(), o?.optString("label").orEmpty())
-        }
-        val cancel = call.getString("cancel").orEmpty()
-        if (!SheetRules.isMenu(items, cancel)) return call.reject("no valid menu", "ARGS")
-        onScreen(call) {
-            val shown = NativeSheets.menu(activity, items, call.getString("current"), cancel) { id ->
-                call.resolve(JSObject().put("id", id ?: org.json.JSONObject.NULL))
-            }
-            if (!shown) call.reject("the menu cannot be shown", "UNAVAILABLE")
-        }
-    }
-
-    @PluginMethod
-    fun confirm(call: PluginCall) {
-        val texts = listOf("text", "yes", "no").map { call.getString(it).orEmpty() }
-        if (texts.any { it.isBlank() }) return call.reject("text, yes and no are needed", "ARGS")
-        onScreen(call) {
-            val shown = NativeSheets.confirm(activity, texts[0], texts[1], texts[2]) { yes ->
-                call.resolve(JSObject().put("yes", yes))
-            }
-            if (!shown) call.reject("the question cannot be shown", "UNAVAILABLE")
-        }
     }
 
     // Never rejects: a phone that cannot vibrate just does not.
@@ -170,7 +142,7 @@ class AppUiPlugin : Plugin() {
     }
 
     private fun startScan(call: PluginCall) {
-        val view = ScanView(activity, call.getString("help").orEmpty(), call.getString("cancel").orEmpty()) { result ->
+        val view = ScanView(activity, call.getString("help").orEmpty(), call.getString("cancel").orEmpty(), scanColor(call.getString("color"))) { result ->
             scanner = null
             scanCall = null
             when (result) {
@@ -182,6 +154,10 @@ class AppUiPlugin : Plugin() {
         scanner = view
         view.show()
     }
+
+    // "#rrggbb", otherwise the gold of the standard look.
+    private fun scanColor(hex: String?): Int =
+        hex?.takeIf { Regex("^#[0-9a-fA-F]{6}$").matches(it) }?.let { Color.parseColor(it) } ?: Color.rgb(207, 161, 66)
 
     // Runs on the UI thread, when the app can show something and nothing is open.
     private fun onScreen(call: PluginCall, show: () -> Unit) {

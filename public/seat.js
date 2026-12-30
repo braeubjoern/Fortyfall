@@ -19,6 +19,8 @@ const VLSeat = (o) => {
     cancelAsked: 0, // this player's attacks whose defender asks to cancel
 
     me: () => { const st = o.state(); return (st && s.myId && st.players.find((p) => p.id === s.myId)) || null; },
+    // The own entry while this login waits for the next game, else null.
+    waiting() { const st = o.state(); return (st && s.myId && (st.waiting || []).find((p) => p.id === s.myId)) || null; },
 
     // ---------- login
     hello() {
@@ -49,7 +51,7 @@ const VLSeat = (o) => {
       if (s.restore && !st.restore) s.helloDone = false;
       s.restore = !!st.restore;
       if (st.restore) s.myId = null; // server restarted: keep the login, wait for the game master
-      else if (s.myId && !st.players.some((p) => p.id === s.myId)) s.forget();
+      else if (s.myId && !st.players.some((p) => p.id === s.myId) && !(st.waiting || []).some((p) => p.id === s.myId)) s.forget();
     },
 
     // ---------- the forms. null = closed; blkAttack: the open attack the dialog shows
@@ -187,7 +189,7 @@ const VLSeat = (o) => {
       const e = s.undoEntry(s.me());
       buzz();
       s.socket.emit('player:undo', {}, (r) => {
-        if (r && r.ok) { if (e) s.undone = e.at; o.say(''); } else o.say(I18N.err(r || {}));
+        if (r && r.ok) { if (e) s.undone = e.at; o.say(''); } else o.say(I18N.err(r));
         o.redraw();
       });
     },
@@ -197,7 +199,7 @@ const VLSeat = (o) => {
       const on = !p.conceded;
       if (on && !(await o.ask(I18N.t('concede.q'), { ok: I18N.t('concede.ok') }))) return;
       if (o.onConcede) o.onConcede();
-      s.socket.emit('player:concede', { on }, (r) => { if (!(r && r.ok)) o.say(I18N.err(r || {})); });
+      s.socket.emit('player:concede', { on }, (r) => { if (!(r && r.ok)) o.say(I18N.err(r)); });
     },
     // The buttons of VL.countersHtml.
     async counterTap(b) {

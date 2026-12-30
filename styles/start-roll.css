@@ -1,0 +1,32 @@
+/* The start roll (public/start-roll.js): dashboard, phones and table view. The dice are coloured with --c and --t, one cell per player, --n is their number. */
+@layer components {
+  .start-roll { @apply fixed inset-0 z-50 flex items-center justify-center; background: radial-gradient(ellipse at center, --alpha(var(--color-surface-900) / 92%), --alpha(var(--color-surface-950) / 97%)); }
+  .start-roll.hidden, .start-roll .hidden { display: none; }
+  .start-roll.in-seat { @apply absolute z-15; } /* below the questions of the panel (.seat-ov) */
+  .sr-in { @apply flex flex-col items-center justify-center gap-[3vmin] max-w-full max-h-full p-4 overflow-y-auto text-center; }
+  .sr-label { @apply font-heading font-bold uppercase tracking-[0.2em] text-ink-300 text-[clamp(1.1rem,3vw,2.6rem)]; }
+  .start-roll.done .sr-label { @apply gilded; }
+  .start-roll.in-seat .sr-label { font-size: 1rem; letter-spacing: 0.05em; }
+  .sr-dice { @apply flex flex-wrap items-center justify-center; gap: 2vmin 4vmin; }
+  .sr-cell { @apply flex flex-col items-center justify-center min-w-0; transition: opacity 0.3s; }
+  .sr-cell.out { opacity: 0.4; }
+  .sr-cell.win .sr-name { @apply gilded; }
+  .sr-cell.win .sr-die { filter: drop-shadow(0 0 0.5em var(--c)); }
+  .sr-cell.again .sr-die { opacity: 0.6; }
+  .sr-die { --way: 0.3; font-size: clamp(3.5rem, calc(70vmin / max(2, var(--n))), 11rem); line-height: 1; }
+  .start-roll.in-seat .sr-die { font-size: clamp(3.5rem, 22vmin, 8rem); }
+  .sr-name { @apply font-heading font-bold max-w-[9rem] truncate text-ink-100; }
+  .sr-empty { @apply grid place-items-center; width: 1em; height: 1em; color: var(--c); opacity: 0.45; }
+  .sr-empty .ico { width: 0.8em; height: 0.8em; }
+  .sr-die .die { display: block; } /* as high as .sr-empty */
+  /* the die in the colour of the player */
+  .sr-die .die-d20 .die-face { background: var(--dark), var(--t); }
+  .sr-die .die-d20 .die-face::before { background: var(--dark), var(--c); }
+  .sr-die .die-d20 b { color: var(--t); }
+  .sr-btn { @apply flex items-center justify-center gap-3; min-height: 5rem; min-width: min(80vw, 20rem); font-size: 1.8rem; }
+  .sr-btn .ico { width: 1.4em; height: 1.4em; }
+  .start-roll.in-seat .sr-btn { min-height: 4rem; min-width: 12rem; font-size: 1.4rem; }
+  /* the buttons keep their space, so that nothing jumps */
+  .sr-acts { @apply flex flex-col items-center justify-center gap-3; min-height: 5rem; }
+  .start-roll.in-seat .sr-acts { min-height: 4rem; }
+}

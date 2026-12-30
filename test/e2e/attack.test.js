@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const VL = require('../../public/common.js');
 const { admin, call, nextState, joinPlayers } = require('../helpers');
-const { srv, skip, run, page, phone, console_, join, tab, start } = require('./browser-kit');
+const { srv, skip, run, page, phone, console_, join, tab, openRules, start } = require('./browser-kit');
 
 test('direct attack: send, block, undo', { skip }, () => run(async () => {
   const gm = await admin(srv);
@@ -249,6 +249,7 @@ test('direct attack: dashboard badge and console', { skip }, () => run(async () 
   const gm = await console_();
   // The switch turns the mode on and off.
   await tab(gm, 'rules');
+  await openRules(gm);
   await gm.check('#setDirectAttack');
   const on = await admin(srv);
   await nextState(on, (s) => s.settings.parts.attack === true);

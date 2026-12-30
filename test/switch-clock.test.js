@@ -128,7 +128,7 @@ function running(minutes) {
   const g = setup();
   const gm = g.connectSocket('gm');
   gm.socket.data.isAdmin = true;
-  joinEight(g);
+  const clients = joinEight(g);
   // turns need a turn timer; the order is then confirmed, here it is set and started directly
   assert.deepEqual(g.ask(gm, 'admin:settings', { turnTimer: 60, opts: { matchTime: minutes } }), { ok: true });
   assert.deepEqual(g.ask(gm, 'admin:start'), { ok: true });
@@ -138,7 +138,7 @@ function running(minutes) {
     g.store.state.turn.order = g.store.state.players.map((p) => p.id);
     game.startTurns();
   }
-  return { g, gm, game, rules, state: g.store.state };
+  return { g, gm, game, rules, clients, state: g.store.state };
 }
 
 test('a game with matchTime gets a clock, without one none', () => {
@@ -213,4 +213,101 @@ test('a changed matchTime while a game runs counts from the start of the game', 
   assert.ok(Math.abs(state.clock.endsAt - (state.history.startedAt + 5 * MIN)) < 1000, 'start + 5 minutes');
   assert.deepEqual(g.ask(gm, 'admin:settings', { opts: { matchTime: 0 } }), { ok: true });
   assert.equal(state.clock.endsAt, null);
+});
+
+// The question when time is up and the five extra turns are over with no winner: keep playing or end as a draw.
+test('the question is due only when the time is up, no winner and not answered yet', () => {
+  const { rules, state, game } = running(1);
+  const due = () => rules.clockAsk(state, Date.now());
+  assert.equal(due(), false, 'running');
+  state.clock.endsAt = Date.now() - 1;
+  assert.equal(due(), false, 'last turn of the time');
+  game.stepTurn(1);
+  assert.equal(due(), false, 'extra turn 1');
+  for (let n = 2; n <= 6; n++) game.stepTurn(1);
+  assert.equal(state.clock.extra, 6);
+  assert.equal(due(), true, 'over');
+  state.clock.goOn = true;
+  assert.equal(due(), false, 'answered: keep playing');
+  state.clock.goOn = false;
+  for (const p of state.players.slice(1)) p.life = rules.LIFE_MIN; // all but one are out
+  assert.equal(due(), false, 'a winner');
+});
+
+test('time up without turn tracking is due; with the turn timer on, while the order is set, it is not', () => {
+  const { rules, state } = running(0);
+  state.clock = { endsAt: Date.now() + 60000, extra: null };
+  state.turn.status = 'confirm';
+  assert.equal(rules.clockAsk(state, Date.now()), false, 'time left');
+  state.clock.endsAt = Date.now() - 1;
+  assert.equal(rules.clockAsk(state, Date.now()), false, 'time up, turn timer on: the extra turns still come');
+  state.settings.turnTimer = null;
+  assert.equal(rules.clockAsk(state, Date.now()), true, 'time up, no turns tracked');
+  state.phase = 'lobby';
+  assert.equal(rules.clockAsk(state, Date.now()), false, 'no game');
+});
+
+test('the game master: keep playing goes on and is not asked again; a refused answer when not due', () => {
+  const { g, gm, state, rules, game } = running(1);
+  assert.deepEqual(g.ask(gm, 'admin:clockGoOn'), { error: 'err.notPossible' }, 'not due yet');
+  state.clock.endsAt = Date.now() - 1;
+  for (let n = 0; n < 6; n++) game.stepTurn(1);
+  assert.equal(rules.clockAsk(state, Date.now()), true);
+  assert.deepEqual(g.ask(gm, 'admin:clockGoOn'), { ok: true });
+  assert.equal(state.clock.goOn, true);
+  assert.equal(state.phase, 'running');
+  assert.equal(rules.clockAsk(state, Date.now()), false);
+  assert.equal(rules.clockState(state, Date.now()).phase, 'over', 'the clock goes on, no longer asked');
+  assert.deepEqual(g.ask(gm, 'admin:clockGoOn'), { error: 'err.notPossible' }, 'the second answer is refused');
+});
+
+test('the game master: end as a draw goes to the lobby, nobody has won', () => {
+  const { g, gm, state, game, rules } = running(1);
+  state.clock.endsAt = Date.now() - 1;
+  for (let n = 0; n < 6; n++) game.stepTurn(1);
+  assert.deepEqual(g.ask(gm, 'admin:toLobby'), { ok: true });
+  assert.equal(state.phase, 'lobby');
+  assert.equal(state.players.length, 8, 'the seats stay');
+  assert.equal(state.clock.goOn, undefined, 'the lobby has no clock answer');
+  assert.equal(rules.winner(state), null, 'a draw is not a win');
+});
+
+test('a player: a device that all players sit on may answer; one player of several devices may not', () => {
+  const { g, clients, state, rules, game } = running(1);
+  state.clock.endsAt = Date.now() - 1;
+  for (let n = 0; n < 6; n++) game.stepTurn(1);
+  assert.equal(rules.clockAsk(state, Date.now()), true);
+  const [one, ...rest] = clients;
+  // one player's phone: the other seven sit elsewhere
+  assert.deepEqual(g.ask(one, 'player:clock', { goOn: true, tokens: [one.token] }), { error: 'err.tableOthers' });
+  assert.equal(state.clock.goOn, undefined, 'nothing changed');
+  // all eight on this device (the phone that hosts counts the same way)
+  const tokens = clients.map((c) => c.token);
+  assert.deepEqual(g.ask(one, 'player:clock', { goOn: true, tokens }), { ok: true });
+  assert.equal(state.clock.goOn, true);
+  assert.equal(rest.length, 7);
+});
+
+test('a player: end as a draw on the device that all players sit on', () => {
+  const { g, clients, state, rules, game } = running(1);
+  state.clock.endsAt = Date.now() - 1;
+  for (let n = 0; n < 6; n++) game.stepTurn(1);
+  const tokens = clients.map((c) => c.token);
+  assert.deepEqual(g.ask(clients[0], 'player:clock', { goOn: false, tokens }), { ok: true });
+  assert.equal(state.phase, 'lobby');
+  assert.equal(state.players.length, 8);
+  assert.equal(rules.winner(state), null);
+});
+
+test('a new game starts with the question again; a saved game keeps the answer', () => {
+  const { g, gm, state, game, rules } = running(1);
+  state.clock.endsAt = Date.now() - 1;
+  for (let n = 0; n < 6; n++) game.stepTurn(1);
+  assert.deepEqual(g.ask(gm, 'admin:clockGoOn'), { ok: true });
+  const saved = g.completeState(JSON.parse(JSON.stringify(state)));
+  assert.equal(saved.clock.goOn, true, 'kept across a restart');
+  assert.deepEqual(g.ask(gm, 'admin:toLobby'), { ok: true });
+  assert.deepEqual(g.ask(gm, 'admin:start'), { ok: true });
+  assert.equal(state.clock.goOn, undefined, 'a new game: the clock is new');
+  assert.equal(rules.clockAsk(state, Date.now()), false, 'no time up yet');
 });

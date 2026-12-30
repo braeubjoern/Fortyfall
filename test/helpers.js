@@ -38,9 +38,13 @@ async function startServer(options = {}, tries = 5) {
     throw e;
   }
 }
-async function startOnce({ env = {}, dir } = {}) {
+async function startOnce({ env = {}, dir, startMode = 'auto' } = {}) {
   const port = await freePort();
-  dir = dir || fs.mkdtempSync(path.join(os.tmpdir(), 'fortyfall-test-'));
+  // Most tests want a starting player at once, without everybody rolling for it: startMode 'roll' is the default of the app.
+  if (!dir) {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fortyfall-test-'));
+    if (startMode !== 'roll') fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ schema: 0, settings: { startMode } }), { mode: 0o600 });
+  }
   const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
     cwd: ROOT,
     env: {
@@ -158,7 +162,8 @@ async function joinPlayers(srv, n, avatars = AVATARS.ids) {
 }
 
 // A browser for the tests, or null without Playwright. Its pages go without what only costs time: animations are off
-// (reducedMotion) and the draw of the starting player is tapped away. newContext({ draw: true }) keeps both.
+// (reducedMotion), the draw of the starting player is tapped away and a roll for it is made at once. newContext({ draw: true })
+// keeps all of it.
 // Nothing here takes 8 seconds, so a page that waits longer is a failure.
 async function launch(chromium) {
   if (!chromium) return null;
@@ -174,6 +179,7 @@ async function launch(chromium) {
     if (!draw) await ctx.addInitScript(() => setInterval(() => {
       const ov = document.getElementById('draw');
       for (let i = 0; ov && !ov.classList.contains('hidden') && i < 2; i++) ov.click(); // the result, then away
+      for (const b of document.querySelectorAll('.start-roll:not(.hidden) .sr-btn:not(.hidden), .start-roll.done:not(.hidden)')) b.click();
     }, 20));
     return ctx;
   };

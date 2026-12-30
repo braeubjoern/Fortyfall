@@ -1,5 +1,5 @@
 /* Console: the frame (login, status line, notes, attacks, tabs, panels) and the parts every tab uses:
-   .con-sec, .con-fields, .con-field, .con-switch, .con-pair, .con-cols, .con-fold. Imported by styles/display.css.
+   .con-sec, .con-card, .con-fields, .con-field, .con-switch, .con-pair, .con-cols, .con-fold. Imported by styles/display.css.
    Sizes: phone (default) | phone in landscape | tablet from 700 px | desk from 1024 px | wide (TV) from 1600x800. */
 @layer components {
   body.mode-admin { height: 100dvh; }
@@ -14,10 +14,16 @@
   .con-panels { @apply relative min-h-0; grid-area: main; }
   .con-panel {
     @apply relative h-full overflow-x-hidden overflow-y-auto overscroll-contain;
-    padding: 0.5rem var(--page-r) 1.5rem var(--page-x); /* the first control starts above 110 px */
+    padding: 0.5rem var(--page-r) 1rem var(--page-x); /* the first control starts above 110 px */
   }
-  body.rules-only :is(.con-status, .con-atks, .con-tabs) { display: none; }
+  body.only-tab :is(.con-status, .con-atks, .con-tabs) { display: none; }
   .con-panel:focus-visible { outline-offset: -2px; }
+  /* A quick fade when the tab changes. Off with the setting Animations. */
+  .con-panel:not([hidden]) { animation: page-in 120ms ease-out; }
+  body.no-anim .con-panel { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .con-panel { animation: none !important; } }
+  /* Safari on iOS gives the focus of a tapped switch to the panel around it: no frame around the whole page then. !important: the looks set their own. */
+  @media (pointer: coarse) { .con-panel:focus-visible { outline: none !important; } }
   .con-inner { @apply mx-auto; max-width: 1280px; }
 
   /* ================================================================ status line */
@@ -102,22 +108,71 @@
     -webkit-tap-highlight-color: transparent;
   }
   .con-tab .ico { width: 1.5rem; height: 1.5rem; }
-  .con-tab:hover { @apply text-accent-100; }
+  .con-tab:hover:not(:disabled) { @apply text-accent-100; }
+  .con-tab:disabled { opacity: 0.45; cursor: default; }
   .con-tab:focus-visible { outline-offset: -2px; }
-  .con-tab[aria-selected=true] { @apply text-accent-50; background: var(--bg-tab-on); }
-  .con-tab[aria-selected=true] .ico { @apply text-accent-300; }
+  /* Players is selected while one of its two pages is open */
+  .con-tab[aria-selected=true], #tab-people[aria-expanded=true] { @apply text-accent-50; background: var(--bg-tab-on); }
+  .con-tab[aria-selected=true] .ico, #tab-people[aria-expanded=true] .ico { @apply text-accent-300; }
   /* the mark lies at the edge that faces the panel */
-  .con-tab[aria-selected=true]::after {
+  .con-tab[aria-selected=true]::after, #tab-people[aria-expanded=true]::after {
     content: ""; @apply absolute bg-accent-300;
     top: 0; left: 20%; width: 60%; height: 5px;
     clip-path: var(--tab-mark);
   }
   .con-badge { @apply absolute rounded-pill; width: 0.5rem; height: 0.5rem; top: 0.45rem; left: calc(50% + 0.85rem); background: var(--color-warn); box-shadow: 0 0 0 2px var(--color-surface-900); }
+  /* five words side by side on a narrow phone */
+  @media (max-width: 479px) and (orientation: portrait) {
+    .con-tab { @apply text-[0.6875rem] tracking-tight; }
+    /* the stop button takes its room: the status text wraps onto two lines */
+    .con-status:has(> .con-stop:not(.hidden)) .con-text {
+      @apply text-[0.72rem] tracking-normal whitespace-normal;
+      overflow: visible; text-overflow: clip; line-height: 1.15;
+    }
+    .con-status:has(> .con-stop:not(.hidden)) .con-stop { @apply px-2 text-[0.7rem]; }
+  }
+
+  /* Players has two pages: the sub bar lies in row 1 above the five buttons (row 2), shown while one is open */
+  .con-tabs > .con-tab { grid-row: 2; }
+  .con-sub { display: none; grid-column: 1 / -1; grid-row: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .con-tabs.people-open .con-sub {
+    display: grid;
+    box-shadow: inset 0 -1px 0 var(--line); /* the thin line to the bar below */
+  }
+  .con-tab.con-subtab {
+    @apply flex-row gap-2 text-[0.8rem];
+    min-height: var(--tap);
+  }
+  .con-tab.con-subtab .ico { width: 1.25rem; height: 1.25rem; }
+  .con-tab.con-subtab[aria-selected=true]::after { content: none; } /* the sub bar has no mark */
+  .con-tab.con-subtab .con-badge { top: calc(50% - 0.25rem); left: auto; right: 0.6rem; }
+  /* the stop button of a server: right edge of the status line, red, compact */
+  .btn.danger.con-stop {
+    @apply relative shrink-0 whitespace-nowrap px-3 text-[0.8rem];
+    height: auto; min-height: 0; max-height: 100%; padding-block: 0.2rem;
+    border-color: var(--color-harm-300); color: var(--color-harm-300); background: var(--color-harm-900);
+  }
+  /* a touch area of var(--tap) without a bigger button; ::after, because the woodcut look uses ::before for the block */
+  .btn.danger.con-stop::after { content: ""; @apply absolute; left: -0.5rem; right: -0.5rem; top: 50%; height: var(--tap); transform: translateY(-50%); }
+  .con-stop { margin-left: auto; }
+  .con-warn:not(.hidden) + .con-stop { margin-left: 0; } /* only the first one of them is pushed right */
 
   /* ================================================================ parts of the panels */
   .con-sec { @apply mb-6; }
+  /* a group of rows or buttons: a card with its own background, so that the texture of a look stays outside. An empty one is not shown. */
+  .con-card {
+    @apply min-w-0 rounded-lg px-3 pt-1 pb-2; break-inside: avoid; margin-bottom: 0.75rem;
+    border: 1px solid var(--card-line, var(--color-accent-700)); background: var(--color-surface-900);
+  }
+  .con-card:empty { display: none; }
+  section.con-card { @apply pb-2.5; }
+  .con-card > summary { @apply gap-3; }
+  .con-card > summary h3 { @apply m-0 shrink-0 text-[0.95rem] leading-tight; }
+  .con-card > .con-fields { @apply gap-1; }
+  :is(.con-card, .con-card > details)[open] > summary { border-bottom: 1px solid var(--line); }
   :is(.con, .con-login) h3 { @apply mb-2 flex items-center gap-2 text-[0.95rem] text-accent-300; }
   :is(.con, .con-login) h4 { @apply flex items-center gap-2 text-[0.9rem] font-bold text-ink-100; }
+  .con .con-card > h3 { @apply m-0 mb-1.5 leading-tight; min-height: 2rem; border-bottom: 1px solid var(--line); }
   .con-cols { @apply grid items-start; grid-template-columns: minmax(0, 1fr); }
   /* two answers or actions of the same rank */
   .con-pair { @apply grid gap-2.5; grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr)); grid-auto-rows: 1fr; }
@@ -138,13 +193,13 @@
   .con-switch label:has(:disabled) > span { @apply opacity-50; }
   .con-fold > summary { @apply flex cursor-pointer items-center gap-2 font-heading text-[0.95rem] font-bold text-accent-300; min-height: var(--tap); }
   /* our chevron in place of the browser's triangle */
-  :is(.con-fold, .ci-wrap, .ci-help) > summary { @apply list-none; }
-  :is(.con-fold, .ci-wrap, .ci-help) > summary::-webkit-details-marker { display: none; }
-  :is(.con-fold, .ci-wrap, .ci-help) > summary::before {
+  :is(.con-fold, .ci-wrap, .ci-help, .ci-help details) > summary { @apply list-none; }
+  :is(.con-fold, .ci-wrap, .ci-help, .ci-help details) > summary::-webkit-details-marker { display: none; }
+  :is(.con-fold, .ci-wrap, .ci-help, .ci-help details) > summary::before {
     content: ""; @apply size-4 shrink-0 transition-transform; background: currentColor; transform: rotate(-90deg);
     -webkit-mask: var(--ico-chevron) center / contain no-repeat; mask: var(--ico-chevron) center / contain no-repeat;
   }
-  :is(.con-fold, .ci-wrap, .ci-help)[open] > summary::before { transform: none; }
+  :is(.con-fold, .ci-wrap, .ci-help, .ci-help details)[open] > summary::before { transform: none; }
   .con-about { @apply inline-flex items-center text-[0.9rem] text-ink-400 underline underline-offset-4 hover:text-accent-300; min-height: var(--tap); }
   .check { @apply flex cursor-pointer items-center gap-3; }
   .url a { color: inherit; @apply underline decoration-accent-700 underline-offset-4; }
@@ -155,20 +210,10 @@
   .update-hint b { @apply text-accent-100; }
   .update-hint a { @apply whitespace-nowrap text-accent-300 underline decoration-accent-700 underline-offset-4 hover:decoration-accent-300; }
 
-  /* (i) after a title or setting: opens its explanation (console.js). The ::before makes the touch target 44px. */
-  .info-btn {
-    @apply relative inline-flex size-[1.45rem] shrink-0 cursor-pointer items-center justify-center rounded-full border border-accent-500 bg-transparent p-0 font-sans text-[1rem] leading-none font-bold normal-case italic tracking-normal text-accent-300 hover:bg-accent-800 hover:text-accent-100;
-  }
-  .info-btn::before { content: ""; @apply absolute -inset-[0.65rem]; }
-  .info-btn[aria-expanded="true"] { @apply bg-accent-300 text-surface-950; }
-  .info-panel { @apply col-span-full mt-2 rounded-rune border-l-2 border-accent-700 bg-surface-900 px-3 py-2 text-[0.95rem] leading-snug text-ink-100; }
-  .info-panel p { @apply m-0; }
-  .info-panel p + p { @apply mt-2; }
-  .info-panel code { @apply rounded bg-surface-900 px-1.5 py-0.5 font-mono text-[0.9em] text-accent-200; }
-
   /* ================================================================ login */
-  .con-login { @apply relative min-h-0 flex-1; }
-  .con-login-in { @apply mx-auto h-full max-w-xl overflow-y-auto; padding: 1.25rem var(--page-x) 1.5rem; }
+  .con-login { @apply relative min-h-0 flex-1 overflow-y-auto; }
+  .con-login-in { @apply mx-auto max-w-xl; padding: 1.25rem var(--page-x) 1.5rem; }
+  .con-login:has(> .app-menu) .con-login-in { padding-top: calc(3.75rem + var(--inset-top)); } /* below the menu button */
   .con-login h1 { @apply mb-3 flex items-center gap-2 pr-12 text-[1.4rem] leading-tight text-accent-300; }
   #pinForm { @apply flex gap-2.5; }
   #pinForm > * { min-height: 3rem; }
@@ -189,6 +234,9 @@
     .con-tab { @apply flex-row gap-2.5 text-[1rem]; }
     .con-badge { top: 0.6rem; left: auto; right: 0.6rem; }
     .con-field { @apply grid items-center gap-3; grid-template-columns: 12rem minmax(0, 1fr); }
+    .con-card { @apply pt-2; margin-bottom: 1.5rem; }
+    .con .con-card > h3 { @apply mb-2; min-height: var(--tap); }
+    section.con-card { @apply pb-3; }
   }
   @media (min-width: 900px), (orientation: landscape) and (max-height: 499px) {
     .con-cols { @apply gap-x-10; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -197,10 +245,25 @@
   /* tabs at the side: short screens in landscape, and from 1024 px */
   @media (orientation: landscape) and (max-height: 499px), (min-width: 1024px) and (min-height: 500px) {
     .con { grid-template: "status status" auto "tabs note" auto "tabs strip" auto "tabs main" minmax(0, 1fr) / calc(var(--rail-w) + var(--inset-left)) minmax(0, 1fr); }
+    body.only-tab .con { grid-template-columns: 0 minmax(0, 1fr); } /* one tab alone has no rail, so no room for it */
     .con-status { padding-left: calc(var(--rail-w) + var(--inset-left) + var(--page-x)); } /* in line with the panel below */
+    /* The menu button of the app stands at the left edge, above the tabs. */
+    .con-status:has(> .app-menu) { padding-left: calc(0.5rem + var(--inset-left)); }
     .con-tabs { @apply content-start overflow-y-auto; grid-template-columns: minmax(0, 1fr); padding-bottom: 0; padding-left: var(--inset-left); box-shadow: inset -1px 0 0 var(--line); }
     .con-tab { @apply text-[0.6875rem]; min-height: 3.5rem; }
     .con-tab[aria-selected=true]::after { left: auto; right: 0; top: calc(50% + 1.05rem); width: 2.1rem; transform: rotate(90deg); transform-origin: 100% 0; }
+    /* one column: the sub bar goes below #tab-people, in normal flow */
+    .con-tabs > .con-tab { grid-row: auto; }
+    .con-sub { display: none; grid-row: auto; grid-column: auto; grid-template-columns: minmax(0, 1fr); }
+    .con-tabs.people-open .con-sub { display: grid; box-shadow: none; }
+    /* one column of 4 rem: no icon, centred words that wrap */
+    .con-tab.con-subtab { @apply justify-center pl-0 text-center text-[0.65rem] leading-tight; min-height: var(--tap); }
+    .con-tab.con-subtab .ico { display: none; }
+    .con-tab.con-subtab[aria-selected=true]::after { content: none; }
+  }
+  /* the sub bar is always there at the wide rail */
+  @media (min-width: 1024px) and (min-height: 500px) {
+    .con-sub { display: grid; }
   }
   /* room for it: who and what at the left, the buttons at the right */
   @media (min-width: 700px) {
@@ -212,6 +275,8 @@
   }
   /* a phone in landscape: the results use the whole line below */
   @media (orientation: landscape) and (max-height: 499px) {
+    /* Players open: all seven buttons fit the short rail (44 px each) */
+    .con-tabs.people-open > .con-tab { min-height: var(--tap); }
     .con-atks { padding-block: 0.25rem; }
     .con-atks > .info-btn { top: 0.875rem; }
     .adm-atk-more { top: 0.25rem; }
@@ -223,9 +288,19 @@
   @media (min-width: 1024px) and (min-height: 500px) {
     .con { grid-template-columns: var(--rail-wide-w) minmax(0, 1fr); }
     .con-status { padding-left: calc(var(--rail-wide-w) + var(--page-x)); }
+    .con-status:has(> .app-menu) { padding-left: calc(var(--rail-wide-w) + var(--page-x)); } /* the text stays in line with the panel */
+    .con-status > .app-menu { @apply absolute; left: calc(0.5rem + var(--inset-left)); top: calc(var(--inset-top) + (var(--status-h) - var(--tap)) / 2); }
     .con-tabs { @apply gap-1 pt-3; }
     .con-tab { @apply justify-start gap-3 pl-6 text-[1rem]; min-height: 3rem; }
     .con-badge { top: calc(50% - 0.25rem); right: 1.1rem; }
+    /* the open Players page is marked by its sub button: no background, no mark on #tab-people */
+    #tab-people[aria-expanded=true] { background: transparent; }
+    #tab-people[aria-expanded=true]::after { content: none; }
+    #tab-people .con-badge { display: none; } /* the sub buttons show it */
+    .con-tab.con-subtab { @apply justify-start gap-3 pl-12 text-left text-[0.85rem]; min-height: 2.75rem; }
+    .con-tab.con-subtab .ico { width: 1.15rem; height: 1.15rem; }
+    .con-tab.con-subtab[aria-selected=true]::after { content: ""; } /* the mark at the right edge, as in the rail */
+    .con-tab.con-subtab .con-badge { right: 1.1rem; }
     .con-format { display: block; }
     .adm-atk-words { @apply not-sr-only text-ink-300; }
     .con-format + .con-warn { @apply ml-0; }

@@ -32,7 +32,7 @@ class FrozenDate extends RealDate {
 
 function createLoader() {
   const context = vm.createContext({
-    crypto: globalThis.crypto, console, setTimeout, clearTimeout, TextEncoder, Promise, JSON, Date: FrozenDate,
+    crypto: globalThis.crypto, console, setTimeout, clearTimeout, TextEncoder, URL, Promise, JSON, Date: FrozenDate,
   });
   const cache = new Map();
   const allowed = (file) => file.startsWith(HOST + path.sep) || file.startsWith(CORE + path.sep) || SHARED.includes(file);
@@ -114,7 +114,7 @@ function bareHub(onSocket = () => {}, { failSend = () => false } = {}) {
 }
 
 // A whole host (app.js) in its own vm context, on the same fake connection layer.
-async function startHost({ storage = memoryStorage(), joinUrl = () => '', qrSvg = async (u) => `<svg>${u}</svg>`, language } = {}) {
+async function startHost({ storage = memoryStorage(), joinUrl = () => '', qrSvg = async (u) => `<svg>${u}</svg>`, language, dashOn } = {}) {
   const loader = createLoader();
   const { createHub } = loader.load('mobile/host/hub.js');
   const { createHostApp } = loader.load('mobile/host/app.js');
@@ -129,7 +129,7 @@ async function startHost({ storage = memoryStorage(), joinUrl = () => '', qrSvg 
     },
     onError: (event, error) => wire.errors.push({ event, error }),
   });
-  const app = createHostApp({ hub, storage, version: VERSION, modes: MODE_FILES, joinUrl, qrSvg, language, saveDelay: 100 });
+  const app = createHostApp({ hub, storage, version: VERSION, modes: MODE_FILES, joinUrl, qrSvg, language, dashOn, saveDelay: 100 });
   await app.start();
   const core = loader.load('server/core/state.js');
   return { app, hub, wire, storage, loader, core };
@@ -593,6 +593,28 @@ test('host: joinInfo and claim codes need a join address', async () => {
   const p2 = await joinPlayer(none, connect(none, 'a'), 0);
   await local2.ask('admin:auth', { pin: PIN });
   assert.deepEqual(await local2.ask('admin:claimCode', { id: p2.id }), { error: 'err.notPossible' });
+});
+
+test('host: the dashboard for other devices is off by default and shows its link only when on', async () => {
+  const joinUrl = 'http://192.168.1.5:8080/';
+  const off = await startHost({ joinUrl: () => joinUrl });
+  const local = connect(off, 'L', { local: true });
+  await joinPlayer(off, connect(off, 'a'), 0);
+  await local.ask('admin:auth', { pin: PIN });
+  assert.equal(lastState(local).dash, false);
+  assert.equal((await off.app.joinInfo()).dashUrl, '');
+
+  let on = false;
+  const h = await startHost({ joinUrl: () => joinUrl, dashOn: () => on });
+  const l2 = connect(h, 'L', { local: true });
+  await joinPlayer(h, connect(h, 'a'), 0);
+  await l2.ask('admin:auth', { pin: PIN });
+  on = true;
+  assert.equal((await h.app.joinInfo()).dashUrl, 'http://192.168.1.5:8080/dash');
+  await h.app.refresh();
+  assert.equal(lastState(l2).dash, true);
+  on = false;
+  assert.equal((await h.app.joinInfo()).dashUrl, '');
 });
 
 // ---------- saving

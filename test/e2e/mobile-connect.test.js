@@ -165,7 +165,7 @@ test('an address: the server opens with all labels, it is kept, and Leave leads 
     const [o] = await p.evaluate(() => window.fake.opened);
     assert.equal(o.url, 'http://192.168.1.5:3000/play');
     assert.deepEqual(o.labels, {
-      seat: 'My seat', dashboard: 'Dashboard', settings: 'Settings', leave: 'Leave', cancel: 'Cancel',
+      seat: 'My seat', dashboard: 'Dashboard', settings: 'Settings', leave: 'To the start screen', cancel: 'Cancel',
       leaveQ: 'Leave this server? Your seat stays, and you can join again.', leaveYes: 'Leave', leaveNo: 'Cancel', menu: 'Menu',
     });
     assert.equal(await p.evaluate(() => window.fake.bar), true, 'the status bar is away over the page of a server');
@@ -388,7 +388,9 @@ test('scan: a good code opens at once with its code, which is not kept', { skip 
     await set(p, { scan: { text: 'http://192.168.1.5:3000/play?claim=ab12' } });
     await p.click('#scan');
     await p.locator('#start').waitFor();
-    assert.deepEqual(await p.evaluate(() => window.fake.scanAsked), { help: 'Point the camera at the QR code of the game.', cancel: 'Cancel scan' });
+    const color = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-accent-400').trim());
+    assert.match(color, /^#[0-9a-f]{6}$/);
+    assert.deepEqual(await p.evaluate(() => window.fake.scanAsked), { help: 'Point the camera at the QR code of the game.', cancel: 'Cancel scan', color });
     assert.deepEqual(await opened(p), ['http://192.168.1.5:3000/play?claim=ab12']);
     const all = await p.evaluate(() => localStorage.getItem('ff-servers'));
     assert.deepEqual(await stored(p), ['http://192.168.1.5:3000/play']);
@@ -487,7 +489,7 @@ test('without a scanner only the address is offered; in the browser joining is n
   });
   await app(async (p) => {
     assert.equal(await p.locator('#join').isDisabled(), true);
-    assert.match(await p.locator('#join').innerText(), /Not available in this version/);
+    assert.match(await p.locator('#joinLine').innerText(), /Not available in this version/);
     assert.equal(await p.locator('#joinAgain').isVisible(), false, 'nothing to join again with');
     await p.evaluate(() => { window.FortyfallConnect.show(); window.FortyfallConnect.openLast(); });
     assert.equal(await p.locator('#start').isVisible(), true);
@@ -507,13 +509,22 @@ test('a saved game: Continue is the one gold button, and joining asks nothing an
     assert.equal(await focus(p), 'continue');
     assert.deepEqual(await gold(), ['continue']);
     for (const [width, height, ids] of [
-      [360, 640, ['continue', 'quickGo', 'device', 'join']],
-      [390, 844, ['continue', 'quickGo', 'device', 'join', 'joinAgain', 'lan']],
-      [844, 390, ['continue', 'quickGo', 'device', 'join', 'joinAgain', 'lan']],
+      [360, 640, ['continue', 'quickGo']],
+      [390, 844, ['continue', 'quickGo']],
+      [844, 390, ['continue']],
     ]) {
       await p.setViewportSize({ width, height });
       assert.deepEqual(await inside(p, ids), [], `on the screen at ${width}x${height}`);
       assert.equal(await p.evaluate(() => document.querySelector('#start').scrollWidth > innerWidth), false);
+      const hidden = await p.evaluate(() => ['quickGo', 'device', 'lan', 'join'].filter((id) => {
+        const el = document.getElementById(id);
+        el.scrollIntoView({ block: 'end' });
+        // under the tabs: the bar at the bottom, or at the left edge in a short landscape (then the start screen keeps clear of it)
+        const r = el.getBoundingClientRect(); const b = document.getElementById('tabs').getBoundingClientRect();
+        return r.bottom > b.top + 1 && r.top < b.bottom - 1 && r.right > b.left + 1 && r.left < b.right - 1;
+      }));
+      assert.deepEqual(hidden, [], `under the tabs after scrolling at ${width}x${height}`);
+      await p.evaluate(() => document.querySelector('#start').scrollTo(0, 0));
     }
     const saved = await p.evaluate(() => localStorage.getItem('ff-session'));
     await p.click('#join');
@@ -563,20 +574,18 @@ test('the keyboard: the field and its button stay visible, also when it only cov
 
 test('every view fits its width, and every button is large enough to touch', { skip }, async () => {
   const long = 'https://fortyfall.a-very-long-name-for-a-server-at-home.example.org/play';
-  for (const [width, height] of [[320, 568], [360, 640], [844, 390], [820, 1180]]) {
+  for (const [width, height, locale] of [[320, 568, 'de-DE'], [320, 568, 'en-US'], [360, 640, 'de-DE'], [390, 844, 'en-US'], [740, 360, 'de-DE'], [844, 390, 'de-DE'], [820, 1180, 'de-DE'], [1024, 768, 'en-US']]) {
     await app(async (p) => {
       const check = async (what) => {
         const bad = await p.evaluate(() => {
           const s = document.querySelector('.start:not([hidden])');
-          const small = [...s.querySelectorAll('button, summary, select, input')].filter((b) => b.getClientRects().length)
+          const small = [...s.querySelectorAll('button, summary, select, input'), ...document.querySelectorAll('#tabs button')].filter((b) => b.getClientRects().length)
             .filter((b) => b.offsetHeight < 44 || b.offsetWidth < 44 || b.scrollWidth > b.clientWidth + 1).map((b) => b.id || b.className);
           return [...(s.scrollWidth > s.clientWidth ? ['scrolls sideways'] : []), ...small];
         });
         assert.deepEqual(bad, [], `${what} at ${width}x${height}`);
       };
       await check('start');
-      await p.click('#quickBox summary');
-      await check('quickplay');
       await p.click('#join');
       await set(p, { scan: { error: 'CAMERA' } });
       await p.click('#scan');
@@ -585,6 +594,6 @@ test('every view fits its width, and every button is large enough to touch', { s
       await fail(p, 'UNREACHABLE', long);
       await errorText(p);
       await check('error');
-    }, { width, height, locale: 'de-DE', platform: 'ios', servers: [long] });
+    }, { width, height, locale, platform: 'ios', servers: [long] });
   }
 });

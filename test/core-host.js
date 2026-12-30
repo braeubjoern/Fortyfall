@@ -20,6 +20,7 @@ function startCore() {
   host.formats = buildFormats(fs.readdirSync(MODES).filter((f) => f.endsWith('.json')).sort()
     .map((file) => ({ file, read: () => fs.readFileSync(path.join(MODES, file), 'utf8') })), (text) => { throw new Error(text); });
   core.store.state = core.initialState(null);
+  core.store.state.settings.startMode = 'auto'; // as startServer() in helpers.js
 
   const sockets = new Map();
   const send = (s, event, data) => {

@@ -6,6 +6,7 @@
 		"stage": "node scripts/stage.mjs"
 	},
 	"devDependencies": {
-		"@types/bun": "latest"
+		"@types/bun": "latest",
+		"resedit": "3.1.1"
 	}
 }

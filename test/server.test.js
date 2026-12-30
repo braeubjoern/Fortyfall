@@ -14,7 +14,7 @@ after(() => srv.stop());
 async function reset(gm) {
   await call(gm, 'admin:resetAll');
   await call(gm, 'admin:toLobby');
-  await call(gm, 'admin:settings', { format: 'commander', cmdAffectsLife: true, autoStart: true, turnTimer: null, parts: { attack: false } });
+  await call(gm, 'admin:settings', { format: 'commander', cmdAffectsLife: true, startMode: 'auto', turnTimer: null, parts: { attack: false } });
 }
 const playerIn = (st, id) => st.players.find((p) => p.id === id);
 
@@ -46,7 +46,7 @@ test('join: validates name, colour and avatar; colours and avatars are unique', 
 test('quickplay: without the PIN, only into an empty lobby, and only while it is switched on', async () => {
   const gm = await admin(srv);
   await reset(gm);
-  await call(gm, 'admin:settings', { theme: 'collective', turnTimer: 60, startingLife: 33, autoStart: false });
+  await call(gm, 'admin:settings', { theme: 'collective', turnTimer: 60, startingLife: 33, startMode: 'manual' });
   const s = await srv.connect();
   const quick = (data) => call(s, 'player:quick', data);
   assert.deepEqual(await quick({ format: 'custom', count: 4 }), { error: 'err.formatUnknown' });
@@ -70,7 +70,7 @@ test('quickplay: without the PIN, only into an empty lobby, and only while it is
   assert.deepEqual(st.players.map((p) => p.team), [1, 1, 2, 2, 3, 3, 4, 4]);
   for (const k of ['name', 'avatar', 'color']) assert.equal(new Set(st.players.map((p) => p[k])).size, 8, `${k}: all different`);
   assert.ok(st.players.every((p) => p.life === 30));
-  assert.ok(st.startPlayerId);
+  assert.equal(st.startRoll.open.length, 8, 'everybody rolls for the start');
   assert.equal(st.table.seats.length, 8);
   assert.equal(st.settings.turnTimer, null);
   assert.equal(st.settings.parts.attack, true);
@@ -84,7 +84,7 @@ test('quickplay: without the PIN, only into an empty lobby, and only while it is
 test('the table view starts its own game: only with the logins of everybody who joined, with the defaults of the mode', async () => {
   const gm = await admin(srv);
   await reset(gm);
-  await call(gm, 'admin:settings', { turnTimer: 60, startingLife: 33, autoStart: false });
+  await call(gm, 'admin:settings', { turnTimer: 60, startingLife: 33, startMode: 'manual' });
   const [a, b, c] = await joinPlayers(srv, 3);
   const tokens = [a, b, c].map((p) => p.token);
   const start = (data, s = a.socket) => call(s, 'player:startTable', data);
@@ -105,14 +105,14 @@ test('the table view starts its own game: only with the logins of everybody who 
   const st = await nextState(gm, (x) => x.phase === 'running');
   assert.deepEqual(st.players.map((p) => [p.name, p.color, p.life]), before.players.map((p) => [p.name, p.color, 40]));
   assert.equal(st.settings.turnTimer, null);
-  assert.ok(st.startPlayerId);
+  assert.equal(st.startRoll.open.length, tokens.length, 'everybody rolls for the start');
   assert.deepEqual(await start({ format: 'commander', tokens }), { error: 'err.running' });
 });
 
 test('the table view starts Two-Headed Giant as it is set: players without a team play in pairs', async () => {
   const gm = await admin(srv);
   await reset(gm);
-  await call(gm, 'admin:settings', { format: 'thg', autoStart: true });
+  await call(gm, 'admin:settings', { format: 'thg', startMode: 'auto' });
   const ps = await joinPlayers(srv, 4);
   assert.deepEqual(await call(ps[0].socket, 'player:startTable', { format: 'current', tokens: ps.map((p) => p.token) }), { ok: true });
   const st = await nextState(gm, (x) => x.phase === 'running');
@@ -176,7 +176,7 @@ test('leaving a running game: the others go on, the last one ends it', async () 
   assert.equal((await nextState(gm, (x) => x.players.length === 0)).phase, 'lobby');
 });
 
-test('at most 8 players; no joining once the game runs', async () => {
+test('at most 8 players; a late join waits for the next game', async () => {
   const gm = await admin(srv);
   await reset(gm);
   await joinPlayers(srv, 8);
@@ -185,8 +185,10 @@ test('at most 8 players; no joining once the game runs', async () => {
   assert.equal(r.error, 'err.maxPlayers');
   await call(gm, 'admin:kick', { id: (await nextState(gm, (st) => st.players.length === 8)).players[7].id });
   assert.deepEqual(await call(gm, 'admin:start'), { ok: true });
+  // The game runs: P9 joins anyway and waits for the next one.
   const late = await call(ninth, 'player:join', { name: 'P9', color: COLORS[8], avatar: AVATARS.ids[8] });
-  assert.equal(late.error, 'err.running');
+  assert.equal(late.error, undefined);
+  assert.equal(late.waiting, true);
 });
 
 test('reconnect with the token; online flag follows the connection', async () => {
@@ -285,10 +287,10 @@ test('settings: formats set the life total, a different total makes it custom', 
   st = gm.last.settings;
   assert.equal((await call(gm, 'admin:settings', { startingLife: 25, turnTimer: 60, language: 'de', publicUrl: 'a b' })).error, 'err.ownUrlInvalid');
   assert.equal((await call(gm, 'admin:settings', { language: 'de', format: 'commander', startingLife: 'abc' })).error, 'err.lifeInvalid');
-  await call(gm, 'admin:settings', { autoStart: false }); // brings a new state
-  const after = await nextState(gm, (x) => x.settings.autoStart === false);
-  assert.deepEqual({ ...after.settings, autoStart: st.autoStart }, st, 'a refused message changes nothing');
-  await call(gm, 'admin:settings', { autoStart: st.autoStart });
+  await call(gm, 'admin:settings', { startMode: 'manual' }); // brings a new state
+  const after = await nextState(gm, (x) => x.settings.startMode === 'manual');
+  assert.deepEqual({ ...after.settings, startMode: st.startMode }, st, 'a refused message changes nothing');
+  await call(gm, 'admin:settings', { startMode: st.startMode });
   assert.deepEqual(await call(gm, 'admin:settings', { language: 'de' }), { ok: true });
   await call(gm, 'admin:settings', { language: 'en' });
 });
@@ -482,4 +484,46 @@ test('names: a name another player has gets " 2", " 3" on join, rename and edit;
   await call(gm, 'admin:edit', { id, name: 'Ann' });
   assert.equal((await nextState(gm, (st) => st.players[2].name === 'Ann 3')).players[2].name, 'Ann 3', 'the game master: the own name is not counted');
   assert.deepEqual(await call(b, 'player:update', { name: 'Bea' }), { ok: true });
+});
+
+test('update: a refused colour changes no name', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const [a, b] = await joinPlayers(srv, 2);
+  assert.deepEqual(await call(a.socket, 'player:update', { name: 'Zed', color: COLORS[1] }), { error: 'err.colorTaken' });
+  assert.deepEqual(await call(a.socket, 'player:update', { avatar: AVATARS.ids[2] }), { ok: true });
+  const st = await nextState(gm, (st) => playerIn(st, a.id).avatar === AVATARS.ids[2]);
+  assert.equal(playerIn(st, a.id).name, 'P1', 'the name is unchanged');
+  assert.equal(playerIn(st, a.id).color, COLORS[0]);
+  assert.equal(playerIn(st, b.id).name, 'P2');
+});
+
+test('kick: the last player of a running game goes back to the lobby', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const [a] = await joinPlayers(srv, 1);
+  await call(gm, 'admin:start');
+  await nextState(gm, (st) => st.phase === 'running');
+  assert.deepEqual(await call(gm, 'admin:kick', { id: a.id }), { ok: true });
+  assert.equal((await nextState(gm, (st) => st.phase === 'lobby')).players.length, 0);
+});
+
+test('settings: a rule that puts every player out in a running game is refused', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const [a, b] = await joinPlayers(srv, 2);
+  await call(gm, 'admin:settings', { parts: { cmd: true }, cmdLethal: 21 });
+  await call(gm, 'admin:start');
+  await nextState(gm, (st) => st.phase === 'running');
+  await call(gm, 'admin:cmd', { id: a.id, fromId: b.id, delta: 12, slot: 1 });
+  await call(gm, 'admin:cmd', { id: b.id, fromId: a.id, delta: 12, slot: 1 });
+  await nextState(gm, (st) => (playerIn(st, a.id).cmd[b.id] || [])[0] === 12 && (playerIn(st, b.id).cmd[a.id] || [])[0] === 12);
+  assert.deepEqual(await call(gm, 'admin:settings', { cmdLethal: 10 }), { error: 'err.nobodyLeft' });
+  assert.equal((await nextState(gm, (st) => st.settings.cmdLethal === 21)).settings.cmdLethal, 21, 'the refused rule changed nothing');
+  await call(gm, 'admin:cmd', { id: b.id, fromId: a.id, delta: -12, slot: 1 });
+  await nextState(gm, (st) => !(playerIn(st, b.id).cmd[a.id] || [])[0]);
+  assert.ok(!(await call(gm, 'admin:settings', { cmdLethal: 10 })).error, 'one player still in: the rule is allowed');
+  assert.equal((await nextState(gm, (st) => st.settings.cmdLethal === 10)).settings.cmdLethal, 10);
+  await call(gm, 'admin:settings', { cmdLethal: 21 });
+  await nextState(gm, (st) => st.settings.cmdLethal === 21);
 });

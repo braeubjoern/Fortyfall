@@ -101,6 +101,7 @@ window.VLConsoleTabs.players = (ctx) => {
   }
 
   function openHtml(s, p) {
+    const concede = VL.concedeLabel(p, s);
     const mark = (kind) => {
       const on = VL.holds(s, p, kind);
       return `<button type="button" class="mini mk${on ? ' on' : ''}" data-admk="${kind}|${p.id}" aria-pressed="${on}">${VL.icon(kind)}${t('mk.' + kind)}</button>`;
@@ -116,7 +117,7 @@ window.VLConsoleTabs.players = (ctx) => {
           ${editHtml(s, p)}
           <div class="con-pair ap-acts">
             <button type="button" class="btn ap-device" data-key="claim" data-claim="${p.id}" title="${VL.esc(t('adm.reconnectTitle'))}">${t('adm.reconnect')}</button>
-            ${VL.concedeState(p, s) ? `<button type="button" class="btn" data-key="concede" data-concede="${p.id}">${VL.concedeLabel(p, s)}</button>` : ''}
+            ${concede ? `<button type="button" class="btn" data-key="concede" data-concede="${p.id}">${concede}</button>` : ''}
             ${VL.outOpen(p, s) ? `<button type="button" class="btn" data-gm-out="${p.id}|1">${t('out.gm')}</button>` : ''}
             ${p.out && VL.isDead(p, s) && !VL.gaveUp(p, s) ? `<button type="button" class="btn" data-gm-out="${p.id}|0">${t('out.back')}</button>` : ''}
             <button type="button" class="btn danger" data-key="kick" data-kick="${p.id}">${t('adm.kick')}</button>
@@ -130,10 +131,20 @@ window.VLConsoleTabs.players = (ctx) => {
     return `<div ${rowAttrs(s, p, on ? 'ap-opened' : '')}>${shortRow(s, p, `aria-expanded="${on}"${on ? ` aria-controls="apb-${p.id}"` : ''}`)}${on ? openHtml(s, p) : ''}</div>`;
   }
 
+  // A guest for the next game: below the players, only the way to remove it.
+  function nextHtml(s, p) {
+    return `<div class="ap ap-short ap-next" data-key="${p.id}" style="--c:${VL.hexOf(s, p)}"><div class="ap-row">
+        <span class="ap-next-who">${avatar(p, 'ap-av')}<b class="ap-name">${VL.esc(p.name)}</b> <span class="ap-words">${VL.esc(t('con.nextGame'))}</span></span>
+        <button type="button" class="btn danger" data-key="kick" data-kick="${p.id}">${t('adm.kick')}</button>
+      </div></div>`;
+  }
+
   function render(s) {
     // A row that goes away with the focus hands it to the panel.
     const hadFocus = root.contains(document.activeElement);
-    VLMorph(root, s.players.length ? s.players.map((p) => rowHtml(s, p)).join('') : `<p class="hint">${t('adm.noPlayers')}</p>`);
+    const next = s.waiting || [];
+    const rows = s.players.map((p) => rowHtml(s, p)).concat(next.map((p) => nextHtml(s, p))).join('');
+    VLMorph(root, rows || `<p class="hint">${t('adm.noPlayers')}</p>`);
     if (hadFocus && !root.contains(document.activeElement)) panel.focus({ preventScroll: true });
   }
 
@@ -148,12 +159,23 @@ window.VLConsoleTabs.players = (ctx) => {
     panel.scrollTop += top() - was;
     if (on) reveal(id);
   }
-  // Scrolls just as far as needed to see the row, its head at most to the top edge.
+  // Scrolls only when hardly anything of the opened body shows: the page must not jump under the finger.
+  // The body animates its height, so the full height comes from scrollHeight and the scroll waits for the animation.
   function reveal(id) {
-    const row = nameBtn(id).closest('.ap').getBoundingClientRect();
+    const el = nameBtn(id).closest('.ap');
+    const head = el.querySelector('.ap-row').getBoundingClientRect();
+    const body = el.querySelector('.ap-body');
+    const row = el.getBoundingClientRect();
     const view = panel.getBoundingClientRect();
-    if (row.top < view.top) panel.scrollTop -= view.top - row.top + 8;
-    else if (row.bottom > view.bottom) panel.scrollTop += Math.min(row.bottom - view.bottom + 8, row.top - view.top - 8);
+    if (row.top < view.top) { panel.scrollTop -= view.top - row.top + 8; return; }
+    const full = body.scrollHeight;
+    const shown = Math.max(0, Math.min(view.bottom, head.bottom + full) - head.bottom);
+    const dy = Math.min(Math.min(160, full) - shown, head.top - view.top - 8);
+    if (dy <= 0) return;
+    const anims = body.getAnimations();
+    const go = () => { if (open.has(id) && el.isConnected) panel.scrollBy({ top: dy, behavior: 'smooth' }); };
+    if (anims.length) Promise.allSettled(anims.map((a) => a.finished)).then(go);
+    else panel.scrollBy({ top: dy });
   }
 
   root.addEventListener('click', (e) => {
@@ -183,7 +205,7 @@ window.VLConsoleTabs.players = (ctx) => {
       const p = player(d.concede);
       if (p) send('admin:concede', { id: p.id, on: !p.conceded }, p.conceded ? null : { text: t('adm.concedeQ', { name: p.name }), ok: t('concede.ok') });
     } else if (d.kick) {
-      const p = player(d.kick);
+      const p = player(d.kick) || (ctx.state.waiting || []).find((x) => x.id === d.kick); // a guest for the next game too
       send('admin:kick', { id: d.kick }, { text: t('adm.kickQ', { name: p ? p.name : t('player') }), ok: t('adm.kickOk') });
     }
   });
@@ -194,13 +216,6 @@ window.VLConsoleTabs.players = (ctx) => {
     else if (d.team) send('admin:team', { id: d.team, team: value || null });
     else if (d.partner) send('admin:partner', { id: d.partner, on: checked });
   });
-
-  // A click beside the box of a <dialog> hits the dialog itself. A press that began in the box does not count.
-  function closeOutside(dlg) {
-    let pressed = null;
-    dlg.addEventListener('pointerdown', (e) => { pressed = e.target; });
-    dlg.addEventListener('click', (e) => { if (e.target === dlg && pressed === dlg) dlg.close(); });
-  }
 
   // ---------------------------------------------------------------- the avatar of a player
   const avDialog = $('avDialog');
@@ -293,7 +308,7 @@ window.VLConsoleTabs.players = (ctx) => {
   $('avCancel').onclick = () => avDialog.close();
   // The event comes a moment after close(): by then the dialog may be open again.
   avDialog.addEventListener('close', () => { if (!avDialog.open) avFor = null; });
-  closeOutside(avDialog);
+  VL.onBackdrop(avDialog, () => avDialog.close());
   socket.on('state', (s) => {
     if (!avFor) return;
     if (s.players.some((p) => p.id === avFor)) drawAvatars(s); else avDialog.close();
@@ -302,26 +317,30 @@ window.VLConsoleTabs.players = (ctx) => {
   // ---------------------------------------------------------------- a player on a new device
   const claimModal = $('claimModal');
   let claimFor = null;
-  async function showClaim(id) {
-    const p = player(id);
+  let claimSeat = false; // for a player of this game, not for a profile
+  async function showClaim(id, profile) {
+    const p = profile || player(id);
     if (!p) return;
-    const r = await send('admin:claimCode', { id });
+    const r = await send('admin:claimCode', profile ? { profile: id } : { id });
     if (!r || r.error) return;
     claimFor = id;
+    claimSeat = !profile;
+    $('claimText').textContent = t(profile ? 'claim.profileText' : 'claim.text');
     $('claimName').textContent = p.name;
     $('claimQr').innerHTML = r.svg;
     $('claimUrl').textContent = r.url;
     $('claimCode').textContent = `${r.code.slice(0, 4)}-${r.code.slice(4)}`;
-    $('claimHint').textContent = t('claim.hint', { min: r.minutes });
+    $('claimHint').textContent = t(profile ? 'claim.profileHint' : 'claim.hint', { min: r.minutes });
     if (!claimModal.open) claimModal.showModal();
   }
+  ctx.showClaim = showClaim;
   // Escape and the back button close it like any <dialog>, so everything ends here.
   claimModal.addEventListener('close', () => { if (claimModal.open) return; claimFor = null; $('claimQr').innerHTML = ''; });
   claimModal.addEventListener('click', (e) => { if (e.target.closest('[data-close-claim]')) claimModal.close(); });
-  closeOutside(claimModal);
+  VL.onBackdrop(claimModal, () => claimModal.close());
   // Close as soon as the code has been used, or if the player is gone.
   socket.on('claimed', ({ id }) => { if (id === claimFor) claimModal.close(); });
-  socket.on('state', (s) => { if (claimFor && !s.players.some((p) => p.id === claimFor)) claimModal.close(); });
+  socket.on('state', (s) => { if (claimFor && claimSeat && !s.players.some((p) => p.id === claimFor)) claimModal.close(); });
 
   return {
     render,

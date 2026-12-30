@@ -1,6 +1,6 @@
 # Datenschutz (Deutsch)
 
-Dieser Text gilt für Fortyfall auf Handys und Tablets. Die App ist noch nicht veröffentlicht, der Text beschreibt ihren
+Dieser Text gilt für Fortyfall auf Handys und Tablets. Die App ist eine Testversion, der Text beschreibt ihren
 jetzigen Stand.
 
 ## Kurz gesagt
@@ -13,8 +13,8 @@ Auswertung. Die App sucht nicht nach Updates.
 **Auf einem Gerät:** Das Spiel bleibt auf diesem Gerät.
 
 **Wenn du ein Spiel hostest:** Andere Handys verbinden sich über das lokale Netz direkt mit deinem. Alle im Spiel sehen die
-Namen, Avatare, Lebenspunkte und den Verlauf des Spiels. Die Verbindung ist nicht verschlüsselt. Hoste deshalb nur in
-einem Netz, dem du vertraust.
+Namen, Avatare, Lebenspunkte und den Verlauf des Spiels. Wenn du **Dashboard aktivieren** einschaltest, kann jedes Gerät
+in deinem Netz zuschauen. Die Verbindung ist nicht verschlüsselt. Hoste deshalb nur in einem Netz, dem du vertraust.
 
 **Wenn du dich mit einem Fortyfall-Server verbindest:** Die App verbindet sich mit der Adresse, die du eingetippt,
 gescannt oder in der Suche ausgewählt hast. Dieser Server bekommt den Namen und den Avatar, die du wählst, und was du im Spiel machst. Er gehört der
@@ -37,6 +37,8 @@ die Einstellungen und Anmeldungen enthalten.
 Ein Handy, das deinem Spiel beitritt, speichert eine Anmeldung und ein paar Einstellungen in seinem Browser. Sie bleiben,
 bis die Websitedaten des Browsers gelöscht werden.
 
+Wenn du mit **Profil merken** beitrittst, speichert das Gerät, das die Partie leitet, ein Profil: Name, Avatar, Farbe, Design und einen zufälligen Schlüssel. Dein Browser oder die App speichert denselben Schlüssel. Das leitende Gerät speichert auch die gewonnenen Partien mit Namen, Plätzen und Dauer. Das bleibt, bis du dein Profil auf deinem Handy löschst oder der Spielleiter Profile oder Partien löscht. Gespielte Partien zeigen deinen Namen dann nicht mehr. Ohne **Profil merken** gibt es kein Profil, dein Name steht aber trotzdem in der Liste der gespielten Partien.
+
 ## Berechtigungen
 
 - **Lokales Netzwerk:** um ein Spiel zu hosten, dich mit einem Server zu verbinden oder nach Spielen zu suchen. Android fragt ab Version 17. iOS fragt, wenn du dich zum ersten Mal verbindest oder suchst.
@@ -44,3 +46,8 @@ bis die Websitedaten des Browsers gelöscht werden.
 - **Internet und Vibration (Android):** für die oben beschriebenen Verbindungen und für kurze Signale. Danach fragt Android nicht.
 
 Auf einem Gerät kannst du spielen, ohne das lokale Netzwerk oder die Kamera zu erlauben.
+
+## Kontakt
+
+Fragen zum Datenschutz oder zur App: [dev@bjoern.stream](mailto:dev@bjoern.stream) oder ein Issue auf
+[GitHub](https://github.com/braeubjoern/Fortyfall/issues). Issues sind öffentlich.

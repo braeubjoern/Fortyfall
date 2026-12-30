@@ -18,8 +18,9 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
       setFormat: (el) => ({ format: el.value }),
       setLife: (el) => ({ startingLife: el.value }),
       setTimer: (el) => ({ turnTimer: el.value === '' ? null : Number(el.value) }),
-      setAutoStart: (el) => ({ autoStart: el.checked }),
+      setStartMode: (el) => ({ startMode: el.value }),
       setCombatPause: (el) => ({ combatPause: el.checked }),
+      setNextGame: (el) => ({ nextGame: el.checked }),
       setCmdLethal: (el) => ({ cmdLethal: Number(el.value) }),
       setCmdLife: (el) => ({ cmdAffectsLife: el.checked }),
       setDirectAttack: (el) => ({ parts: { attack: el.checked } }),
@@ -28,6 +29,8 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
       setStep2: steps,
       setShared: (el) => ({ sharedLife: el.checked }),
     }, send);
+    // On a screen with room the fold "flow" is open too.
+    if (window.matchMedia('(min-width: 700px) and (min-height: 500px)').matches) $('tabRules').querySelector('[data-sum=flow]').open = true;
 
     // The further rules (VL.OPTIONS): the field says which one it is.
     $('tabRules').addEventListener('change', (e) => {
@@ -49,8 +52,13 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
       return st.formats.find((f) => f.own && f.id === lastOwn) || null;
     };
     const modeName = () => $('modeName').value.trim();
-    $('modeToName').onclick = () => { $('modeName').scrollIntoView({ block: 'center' }); $('modeName').focus(); };
-    $('modeName').addEventListener('input', () => { $('modeSaved').textContent = ''; });
+    const showForm = (on) => { $('modeForm').classList.toggle('hidden', !on); $('modeToName').setAttribute('aria-expanded', String(on)); };
+    $('modeToName').onclick = () => {
+      const on = $('modeForm').classList.contains('hidden');
+      showForm(on);
+      if (on) { $('modeName').scrollIntoView({ block: 'center' }); $('modeName').focus(); }
+    };
+    $('tabRules').addEventListener('change', () => { $('modeSaved').textContent = ''; }); // the line "saved" is over with the next change
     $('modeSave').onclick = async () => {
       const name = modeName();
       if (!name) { $('modeName').focus(); return; }
@@ -58,6 +66,7 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
       if (r && r.ok) {
         $('modeName').value = '';
         $('modeSaved').textContent = t('set.modeSaved', { name });
+        showForm(false);
       }
     };
     $('modeUpdate').onclick = () => { const m = ownNow(); if (m) send('admin:modeUpdate', { id: m.id }); };
@@ -66,9 +75,38 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
       if (m) send('admin:modeDelete', { id: m.id }, { text: t('set.modeDeleteQ', { name: m.name }), ok: t('set.modeDelete') });
     };
 
+    // Digit wheels (digits.js). The two life buttons share one wheel group with a preview of their buttons.
+    if (window.VLDigits && VLDigits.attach) {
+      const labelOf = (id) => $('tabRules').querySelector(`label[for="${id}"]`).dataset.i18n;
+      const stepPreview = (values) => {
+        const raw = Array.isArray(values) ? values : [$('setStep1').value, $('setStep2').value];
+        const steps = VL.stepsOf({ steps: raw.map((v) => (v === '' || v == null ? null : Number(v))) });
+        const life = Number($('setLife').value) || 0;
+        return [...steps].reverse().map((n) => `<span class="dig-minus">−${n}</span>`).join('')
+          + `<span class="dig-life">${life}</span>` + steps.map((n) => `<span class="dig-plus">+${n}</span>`).join('');
+      };
+      VLDigits.attach([
+        { input: $('setStep1'), label: () => t('set.step1'), digits: 2 },
+        { input: $('setStep2'), label: () => t('set.step2'), digits: 2 },
+      ], { title: () => t('dig.steps'), help: () => t('dig.stepsHelp'), preview: stepPreview });
+      VLDigits.attach([{ input: $('setLife'), label: () => t(labelOf('setLife')), digits: 4 }],
+        { title: () => t(labelOf('setLife')), help: () => t('dig.help') });
+      VLDigits.attach([{ input: $('setGoal'), label: () => t(labelOf('setGoal')), digits: 4, empty: true, zero: () => t('set.goalPh') }],
+        { title: () => t(labelOf('setGoal')), help: () => t('dig.goalHelp') });
+      // Every other number field: one digit per digit of its max.
+      const grouped = new Set(['setLife', 'setGoal', 'setStep1', 'setStep2']);
+      for (const el of $('tabRules').querySelectorAll('input[type=number]')) {
+        if (grouped.has(el.id)) continue;
+        const label = () => t(labelOf(el.id));
+        VLDigits.attach([{ input: el, label, digits: String(el.max).length }], { title: label, help: () => t('dig.help') });
+      }
+    }
+
     // Of this device, so it does not go to the server.
   $('setAwake').checked = VLKeepAwake.saved();
   $('setAwake').onchange = (e) => VLKeepAwake.save(e.target.checked);
+  // Dashboard for other devices: the phone app's switch (shown in render below while it hosts for others).
+  document.querySelectorAll('.set-dash').forEach((el) => { el.onchange = (e) => { const d = VL.shell() && VL.shell().dashboard; if (d) d.set(e.target.checked); }; });
 
   return {
       render(s) {
@@ -79,8 +117,9 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
         $('modeHint').classList.toggle('hidden', !locked);
         VLSet($('setLife'), 'value', set.startingLife);
         VLSet($('setTimer'), 'value', set.turnTimer === null || set.turnTimer === undefined ? '' : String(set.turnTimer));
-        VLSet($('setAutoStart'), 'checked', set.autoStart !== false);
+        VLSet($('setStartMode'), 'value', set.startMode);
         VLSet($('setCombatPause'), 'checked', set.combatPause !== false);
+        VLSet($('setNextGame'), 'checked', set.nextGame !== false);
         VLSet($('setCombatPause'), 'disabled', !(set.turnTimer > 0)); // nothing to pause
         VLSet($('setCmdLife'), 'checked', !!set.cmdAffectsLife);
         VLSet($('setCmdLethal'), 'value', VL.cmdMax(s));
@@ -99,15 +138,22 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
         const own = ownNow();
         if (set.format !== 'custom') lastMode = set.format;
         const from = set.format === 'custom' && lastMode ? (s.formats || []).find((f) => f.id === lastMode) : null;
-        $('modeChanged').classList.toggle('hidden', !from);
-        VLSet($('modeChanged'), 'textContent', from ? t('set.changedFrom', { mode: VL.formatName(from) }) : '');
-        $('modeUpdate').classList.toggle('hidden', !own);
+        const changed = set.format === 'custom';
+        $('modeBar').classList.toggle('hidden', !(changed || own));
+        $('modeChanged').classList.toggle('hidden', !changed);
+        VLSet($('modeChanged'), 'textContent', changed ? (from ? t('set.changedFrom', { mode: VL.formatName(from) }) : t('set.changed')) : '');
+        $('modeUpdate').classList.toggle('hidden', !(own && changed));
+        $('modeToName').classList.toggle('hidden', !changed);
         $('modeDelete').classList.toggle('hidden', !own);
+        if (!changed) showForm(false);
         VLSet($('setShared'), 'checked', !!set.sharedLife);
         // Shared life needs teams: say who has none yet.
         const solo = set.sharedLife ? s.players.filter((p) => !p.team) : [];
         $('sharedHint').classList.toggle('hidden', !solo.length);
         VLSet($('sharedHint'), 'textContent', solo.length ? t('set.sharedHint', { names: solo.map((p) => p.name).join(', ') }) : '');
+        const sums = VLRuleSummary(s, t);
+        for (const el of $('tabRules').querySelectorAll('[data-sum]')) VLSet(el.querySelector('.rule-sum'), 'textContent', sums[el.dataset.sum]);
+        if (window.VLDigits && VLDigits.sync) VLDigits.sync();
       },
     };
   };
@@ -154,7 +200,7 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
     // The end of the action log, newest lines at the bottom.
     function loadLog() {
       socket.emit('admin:log', {}, (r) => {
-        if (!r || !r.ok) { $('logText').textContent = I18N.err(r || {}); return; }
+        if (!r || !r.ok) { $('logText').textContent = I18N.err(r); return; }
         $('logFile').textContent = r.file + (r.cut ? ` · ${t('log.cut')}` : '');
         $('logText').textContent = r.text || t('log.empty');
         $('logText').scrollTop = $('logText').scrollHeight;
@@ -163,8 +209,27 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
     $('logRefresh').onclick = loadLog;
     $('logView').ontoggle = () => { if ($('logView').open) loadLog(); };
 
+    const transfer = window.VLTransfer(ctx); // the fold of the transfer, console-transfer.js
+
     return {
+      // openTab(System, { focus: 'transfer' }) from the History tab: the fold opens and gets the focus.
+      focus(id) {
+        if (id !== 'transfer') return false;
+        $('transferBox').open = true;
+        const summary = $('transferBox').querySelector('summary');
+        summary.scrollIntoView({ block: 'center' });
+        summary.focus();
+        return true;
+      },
+      // Runs for every tab: the same switch is below the join code, too. Only while this phone hosts for others.
+      renderDash() {
+        const shell = VL.shell();
+        const dashOk = !!(shell && shell.dashboard && shell.hosting && shell.hosting());
+        document.querySelectorAll('.dash-set').forEach((el) => el.classList.toggle('hidden', !dashOk));
+        if (dashOk) document.querySelectorAll('.set-dash').forEach((el) => VLSet(el, 'checked', !!shell.dashboard.on()));
+      },
       render(s) {
+        transfer.render(s);
         const set = s.settings;
         VLMorph($('languageBox'), select('setLanguage', I18N.LANGS.map((l) => option(l.id, l.id === set.language, l.name))));
         VLMorph($('themeBox'), select('setTheme', VLThemes.ids.map((id) => option(id, id === set.theme, t('theme.' + id)))));

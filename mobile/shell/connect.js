@@ -1,6 +1,6 @@
 // Connecting to a server: the step where its address is typed or scanned (#connect). The server's page itself is
 // shown by the native part (native.server, see native.js), on top of this page and out of its reach.
-//   init({ native, ui, close, inGame }): once, when the shell starts. ui is FortyfallUi (menu.js), close() shows the
+//   init({ native, ui, close, inGame, ports }): once, when the shell starts. ui is FortyfallUi (menu.js), close() shows the
 //     start screen again, inGame(on, under) tells whether a server's page is shown.
 //   The network is searched for servers only when the player taps the button for it (native.search).
 //   show(): shows the step. openLast(): connects to the server used last, last() is its name (null: none known).
@@ -11,7 +11,6 @@ window.FortyfallConnect = (function () {
 
   const KEY = 'ff-servers'; // [{ url, name, at }], the newest first
   const MAX = 3;
-  const PORTS = [3000, 3001, 3002, 3003, 3004, 3005, 3006, 3007, 3008, 3009]; // the ports a server or a hosting phone takes
   const $ = (id) => document.getElementById(id);
   const t = (key, params) => window.I18N.t(key, params);
   const read = (text) => window.FortyfallAddress.read(text);
@@ -20,6 +19,7 @@ window.FortyfallConnect = (function () {
   let native = {};
   let close = () => {};
   let inGame = () => {};
+  let ports = []; // the ports a server or a hosting phone takes, from init()
   let view = null; // 'form', 'busy' or 'error' while the step is shown
   let target = null; // { url, scanned }: the server that is opened, shown or was tried last
   let turn = 0; // raised by everything that makes a pending answer pointless
@@ -43,14 +43,17 @@ window.FortyfallConnect = (function () {
     try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX))); } catch (e) { /* storage blocked */ }
   }
 
+  // The name to show for a server of the list: the one it gave itself, else its address.
+  const shownName = (s) => (typeof s.name === 'string' && s.name.slice(0, 60)) || nameOf(s.url);
+
   // Without the query: the code of a player's QR code must not be kept.
-  function remember(url) {
+  function remember(url, name) {
     const page = new URL(url).origin + '/play';
-    store([{ url: page, name: nameOf(page), at: Date.now() }, ...servers().filter((s) => s.url !== page)]);
+    store([{ url: page, name: name || nameOf(page), at: Date.now() }, ...servers().filter((s) => s.url !== page)]);
   }
 
   // One server of a list, as a button with two lines.
-  function serverButton(url, name, text) {
+  function serverButton(url, name, text, known) {
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'btn recent-open';
@@ -61,7 +64,7 @@ window.FortyfallConnect = (function () {
     line.className = 'way-line';
     line.textContent = text;
     open.append(title, line);
-    open.onclick = () => connect({ url });
+    open.onclick = () => connect({ url, name: known });
     return open;
   }
 
@@ -69,10 +72,10 @@ window.FortyfallConnect = (function () {
     const list = servers();
     $('recent').hidden = !list.length;
     $('recentList').replaceChildren(...list.map((s) => {
-      const name = nameOf(s.url);
+      const name = shownName(s);
       const row = document.createElement('li');
       const at = new Date(s.at);
-      const open = serverButton(s.url, name, isNaN(at) ? '' : t('app.lastUsed', { date: at.toLocaleDateString(window.I18N.locale, { dateStyle: 'medium' }) }));
+      const open = serverButton(s.url, name, isNaN(at) ? '' : t('app.lastUsed', { date: at.toLocaleDateString(window.I18N.locale, { dateStyle: 'medium' }) }), name);
       const forget = document.createElement('button');
       forget.type = 'button';
       forget.className = 'btn recent-forget';
@@ -109,7 +112,7 @@ window.FortyfallConnect = (function () {
     const host = nameOf(page);
     const title = phone ? t('app.findPhone') : String(name || '').slice(0, 60) || host;
     const row = document.createElement('li');
-    row.append(serverButton(page, title, title === host ? '' : host));
+    row.append(serverButton(page, title, title === host ? '' : host, phone ? '' : title));
     $('foundList').append(row);
     renderFind({ status: t('app.finding') });
   }
@@ -133,7 +136,7 @@ window.FortyfallConnect = (function () {
     renderFind({ status: t('app.finding') });
     let code = '';
     try {
-      await native.search.start({ ports: PORTS });
+      await native.search.start({ ports });
     } catch (e) {
       code = (e && e.code) || 'UNKNOWN';
     }
@@ -221,7 +224,7 @@ window.FortyfallConnect = (function () {
     seat: t('app.mySeat'),
     dashboard: t('app.dashboard'),
     settings: t('app.console'),
-    leave: t('app.leave'),
+    leave: t('app.toHome'),
     cancel: t('dlg.cancel'),
     leaveQ: t('app.leaveServerQ'),
     leaveYes: t('app.leave'),
@@ -253,7 +256,7 @@ window.FortyfallConnect = (function () {
     if (!native.server) return;
     const mine = ++turn;
     target = to;
-    $('connBusyText').textContent = t('app.connecting', { name: nameOf(to.url) });
+    $('connBusyText').textContent = t('app.connecting', { name: to.name || nameOf(to.url) });
     formErrors();
     showView('busy');
     const before = ended;
@@ -273,7 +276,7 @@ window.FortyfallConnect = (function () {
         showFailure(code);
       } else {
         // The start screen lies under the server's page, ready for the moment it closes.
-        remember(to.url);
+        remember(to.url, to.name);
         $('addr').value = '';
         leave();
         inGame(true, true);
@@ -319,7 +322,8 @@ window.FortyfallConnect = (function () {
     const mine = turn;
     let r;
     try {
-      r = await native.scan({ help: t('app.scanHelp'), cancel: t('app.scanCancel') });
+      const color = getComputedStyle(document.documentElement).getPropertyValue('--color-accent-400').trim();
+      r = await native.scan({ help: t('app.scanHelp'), cancel: t('app.scanCancel'), color });
     } catch (e) {
       r = { error: e && e.code };
     }
@@ -330,6 +334,7 @@ window.FortyfallConnect = (function () {
       return;
     }
     const { url, error } = read(r.text);
+    window.FortyfallShell.haptic('press');
     if (url) connect({ url, scanned: true });
     else formErrors({ scan: t(error === 'app.addrHttps' ? error : 'app.errQr') });
   }
@@ -357,7 +362,7 @@ window.FortyfallConnect = (function () {
 
   function openLast() {
     const last = servers()[0];
-    if (last) connect({ url: last.url });
+    if (last) connect({ url: last.url, name: shownName(last) });
     else show();
   }
 
@@ -374,6 +379,7 @@ window.FortyfallConnect = (function () {
       native = o.native;
       close = o.close;
       inGame = o.inGame;
+      ports = o.ports;
       $('connBack').onclick = back;
       $('scan').onclick = scan;
       $('find').onclick = find;
@@ -390,7 +396,7 @@ window.FortyfallConnect = (function () {
     },
     show,
     openLast,
-    last: () => (native.server && servers().map((s) => nameOf(s.url))[0]) || null,
+    last: () => { const s = servers()[0]; return (native.server && s) ? shownName(s) : null; },
     back,
   };
 })();

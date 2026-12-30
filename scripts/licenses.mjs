@@ -1,6 +1,6 @@
 // Writes the license notices that the about page (/about) shows and links to:
 //   public/licenses.json  components with version, license and link (for the page)
-//   public/licenses.txt   Fortyfall's own license and the full license text of every component
+//   public/licenses.txt   Fortyfall's own license, the Fan Content notice and the full license text of every component
 // Sources: the dependency packages Fortyfall uses at runtime (runtime-files.mjs; exactly what server,
 // desktop app and container ship), the compiled Tailwind CSS, and licenses/*.txt for the desktop
 // runtime (Electrobun, Bun) and the Node.js runtime of the Android TV app.
@@ -69,7 +69,10 @@ const json = {
 };
 
 const rule = '='.repeat(78);
-let txt = `Fortyfall ${pkg.version}\nLicense notices\n\n${rule}\nFortyfall — ${pkg.license}\nSource code: ${json.app.source}\n${rule}\n\n${read('LICENSE').trim()}\n`;
+let txt = `Fortyfall ${json.app.version}\nLicense notices\n\n${rule}\nFortyfall — ${pkg.license}\nSource code: ${json.app.source}\n${rule}\n\n${read('LICENSE').trim()}\n`;
+// The notice that the Fan Content Policy of Wizards of the Coast asks for (word for word, also in public/about.html).
+const FAN_CONTENT = 'Fortyfall is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.';
+txt += `\n\n${rule}\nWizards of the Coast — Fan Content Policy\nhttps://company.wizards.com/en/legal/fancontentpolicy\n${rule}\n\n${FAN_CONTENT}\n`;
 for (const c of all) {
   // Apache-2.0 is printed once, after the components (their notices stay with them).
   const body = c.apache ? ['Licensed under the Apache License, Version 2.0; its text is printed once below.', c.notice] : [c.text, c.notice];

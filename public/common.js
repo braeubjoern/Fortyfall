@@ -2,6 +2,8 @@
 const VL_AVATARS = typeof VLAvatars !== 'undefined' ? VLAvatars : require('./avatars.js');
 const VL_RULES = typeof Rules !== 'undefined' ? Rules : require('./rules.js');
 
+const VL_HTML = new WeakMap(); // element → the HTML of VL.setHtml
+
 const VL = {
   ...VL_RULES,
   colorHex(state, id) {
@@ -40,10 +42,12 @@ const VL = {
   clientVersion() {
     try { return localStorage.getItem('vl-version') || ''; } catch { return ''; }
   },
-  // Every state carries the version and build of the server. A page whose files come from another one (an update,
-  // or the browser cache) fetches its files again past the cache and reloads – once per version.
+  // Every state carries the version, the build and a hash of the page files of the server. A page whose files
+  // come from another one (an update, or the browser cache) fetches its files again past the cache and
+  // reloads – once per version.
   checkVersion(state) {
-    const version = state.shownVersion || state.version;
+    VL.pageState = state; // for the app's menu on a server's page
+    const version = state.filesVersion || state.shownVersion || state.version;
     if (typeof window === 'undefined' || !version) return false;
     if (!VL.pageVersion) {
       let known = null;
@@ -77,33 +81,63 @@ const VL = {
     const s = Math.ceil(Math.abs(ms) / 1000);
     return `${neg ? '+' : ''}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   },
+  // Writes html into el only if it is not what this function wrote there last: an unchanged part keeps its elements,
+  // focus and running animations, and weak devices (TV box) have nothing to do.
+  setHtml(el, html) {
+    if (VL_HTML.get(el) === html) return false;
+    VL_HTML.set(el, html);
+    el.innerHTML = html;
+    return true;
+  },
+  // The name of player id as HTML, '?' for one who left.
+  nameHtml(state, id) {
+    const p = state.players.find((x) => x.id === id);
+    return VL.esc(p ? p.name : '?');
+  },
+  // No animations: the setting of the game is off or the system asks for less motion.
+  noMotion(state) {
+    return state.settings.animations === false || !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  },
+  // A click beside the box of a <dialog> hits the dialog itself. A press that began in the box does not count.
+  onBackdrop(dlg, close) {
+    let pressed = null;
+    dlg.addEventListener('pointerdown', (e) => { pressed = e.target; });
+    dlg.addEventListener('click', (e) => { if (e.target === dlg && pressed === dlg) close(); });
+  },
   // Refresh every [data-turn-timer] element; call it a few times per second.
   tickTimers(state, clockOffset) {
     const left = state ? VL.turnLeft(state, Date.now() + clockOffset) : null;
     const paused = VL.inCombat(state);
     document.querySelectorAll('[data-turn-timer]').forEach((el) => {
-      el.textContent = left === null ? '' : (paused ? '⏸ ' : '') + VL.fmtTime(left) + (left < 0 ? ' ' + I18N.t('turn.timeUp') : '');
+      const text = left === null ? '' : (paused ? '⏸ ' : '') + VL.fmtTime(left) + (left < 0 ? ' ' + I18N.t('turn.timeUp') : '');
+      if (el.textContent !== text) el.textContent = text;
       el.classList.toggle('paused', paused);
       el.classList.toggle('low', left !== null && left >= 0 && left <= 15000);
       el.classList.toggle('over', left !== null && left < 0);
     });
     const clock = state && VL.clockState(state, Date.now() + clockOffset);
-    const texts = { last: 'clock.last', extra: 'clock.extra', over: 'clock.over', noTurns: 'clock.noTurns' };
+    const texts = { last: 'clock.last', extra: 'clock.extra', over: 'clock.over', noTurns: 'clock.over' };
     document.querySelectorAll('[data-game-clock]').forEach((el) => {
       if (!clock) return;
       const run = clock.phase === 'run';
-      el.textContent = run ? VL.fmtTime(clock.left) : clock.phase === 'extra' ? I18N.t('clock.extra', { n: clock.extra }) : I18N.t(texts[clock.phase]);
+      const text = run ? VL.fmtTime(clock.left) : clock.phase === 'extra' ? I18N.t('clock.extra', { n: clock.extra }) : I18N.t(texts[clock.phase]);
+      if (el.textContent !== text) el.textContent = text;
       el.classList.toggle('low', run && clock.left < 5 * 60000); // under five minutes
     });
     const stats = state && state.stats;
     document.querySelectorAll('[data-game-time]').forEach((el) => {
-      el.textContent = stats ? VL.fmtTime(Math.max(0, (stats.endedAt || Date.now() + clockOffset) - stats.startedAt)) : '';
+      const text = stats ? VL.fmtTime(Math.max(0, (stats.endedAt || Date.now() + clockOffset) - stats.startedAt)) : '';
+      if (el.textContent !== text) el.textContent = text;
     });
   },
   // Display name of a format, colour or avatar in the current language (pages only, needs i18n.js).
   formatName(f) {
     const key = { custom: 'fmt.customName', brawl: 'fmt.brawl', brawlmulti: 'fmt.brawlmulti' }[f.id];
     return key ? I18N.t(key) : f.name;
+  },
+  // "5 games, 2 wins" of a profile (server/core/archive.js).
+  scoreText(x) {
+    return `${I18N.t('his.games', { n: x.games })}, ${I18N.t('his.wins', { n: x.wins })}`;
   },
   colorName(c) {
     return I18N.t('color.' + c.id);
@@ -179,8 +213,31 @@ const VL = {
     const shell = VL.shell();
     const r = VL.shellRect(b);
     if (shell) shell.openMenu(r);
-    // The page of a server has no other way to the app than this address. The app catches it, the page stays.
-    else location.href = 'fortyfall-app://menu?' + [['x', r.x], ['y', r.y], ['w', r.width], ['h', r.height]].map(([k, v]) => `${k}=${Math.round(v)}`).join('&');
+    // Before the first state only the app itself can show its menu: the page of a server has no other way
+    // to the app than this address. The app catches it, the page stays.
+    else if (!VL.pageState || !window.vlMenu) location.href = 'fortyfall-app://menu?' + [['x', r.x], ['y', r.y], ['w', r.width], ['h', r.height]].map(([k, v]) => `${k}=${Math.round(v)}`).join('&');
+    else VL.serverMenu();
+  },
+  // The app's menu on the page of a server, in the look of the page. A phone that hosts has only the seat.
+  async serverMenu() {
+    const { t } = I18N;
+    const s = VL.pageState;
+    const pages = { seat: '/play', dashboard: '/dash', settings: '/admin' };
+    const current = Object.keys(pages).find((id) => pages[id] === location.pathname);
+    const id = await window.vlMenu({
+      items: [
+        { id: 'seat', label: t(s.phase === 'running' ? 'app.backToGame' : 'app.mySeat'), icon: 'players' },
+        ...(s.app ? [] : [{ id: 'dashboard', label: t('app.dashboard'), icon: 'dashboard' }, { id: 'settings', label: t('app.console'), icon: 'system' }]),
+        { id: 'leave', label: t('app.toHome'), icon: 'leave' },
+      ],
+      current,
+      cancel: t('dlg.cancel'),
+    });
+    if (id === 'leave') VL.askLeave(); else if (id && id !== current) location.href = pages[id];
+  },
+  // The question before the app leaves the server. The app asks for it, too (its back button).
+  async askLeave() {
+    if (await window.vlConfirm(I18N.t('app.leaveServerQ'), { ok: I18N.t('app.leave'), danger: false })) location.href = 'fortyfall-app://leave';
   },
   // The swipe for appMenu: one finger, from the bottom 72 px, 48 px up within 600 ms and twice as far as sideways.
   listenForSwipe() {
@@ -242,6 +299,27 @@ const VL = {
     }
     return !more(root) || [root, document.body].some((n) => /hidden|clip/.test(style(n).overflowY));
   },
+  // The (i) buttons of the player page and the app's settings (the console has its own, console.js): a tap opens the text
+  // at the end of the button's row. data-info = the text keys, one paragraph each.
+  infoButtons() {
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest && e.target.closest('.info-btn[data-info]');
+      if (!btn) return;
+      const row = btn.closest('.info-row');
+      let panel = row.querySelector('.info-panel');
+      if (!panel) {
+        panel = document.createElement('div');
+        panel.id = 'info-' + document.querySelectorAll('.info-panel').length;
+        panel.className = 'info-panel';
+        panel.hidden = true;
+        btn.setAttribute('aria-controls', panel.id);
+        row.append(panel);
+      }
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) panel.innerHTML = btn.dataset.info.split(' ').map((k) => `<p>${I18N.t(k)}</p>`).join('');
+      btn.setAttribute('aria-expanded', String(!panel.hidden));
+    });
+  },
   // Closes the topmost thing that is open above the page, the way the page does it: for the app's back button. True
   // when the page has used it.
   closeLayer() {
@@ -265,13 +343,21 @@ const VL = {
   },
   // An icon of the current look (styles/icons.css). Always beside a word, or in a button with an aria-label.
   icon: (name) => `<i class="ico ico-${name}" aria-hidden="true"></i>`,
+  // The name of player o for a narrow row: "Anna Maria" becomes "Anna…". Another player with the same first word: the full
+  // name (the row cuts it at its end). Not escaped.
+  shortName(state, o) {
+    const first = (n) => n.trim().split(/\s+/)[0];
+    const word = first(o.name);
+    if (word === o.name.trim()) return word;
+    return state.players.some((x) => x.id !== o.id && first(x.name) === word) ? o.name : word + '…';
+  },
   // Commander damage counters of player p, one row per opponent ('' without opponents). An opponent
   // with two commanders gets two compact counters in the same row. btn: extra button attributes.
   cmdRowsHtml(state, p, btn = '') {
     const b = (o, d, slot, label) => `<button type="button" class="cbtn" ${btn} data-from="${o.id}"${slot ? ` data-slot="${slot}"` : ''} data-d="${d}" aria-label="${VL.esc(label)}: ${d < 0 ? '−' : '+'}${Math.abs(d)}">${d < 0 ? '−' : '+'}</button>`;
     return state.players.filter((o) => o.id !== p.id).map((o) => {
       const oh = VL.hexOf(state, o);
-      const who = `<span class="cmd-who" style="--oc:${oh}"><i class="cmd-dot"></i>${VL.esc(o.name)}</span>`;
+      const who = `<span class="cmd-who" style="--oc:${oh}"><i class="cmd-dot"></i><span class="cmd-name" title="${VL.esc(o.name)}">${VL.esc(VL.shortName(state, o))}</span></span>`;
       if (!o.partner) {
         const v = VL.cmdValue(p, o.id);
         const from = I18N.t('tile.cmdFrom', { name: o.name });
@@ -638,6 +724,22 @@ const VL = {
     const again = key && el.querySelector(key);
     if (again && !again.disabled) again.focus();
   },
+  // For rows with counters: when only numbers and classes differ, they change in place. A button that is being pressed
+  // must stay the same element, otherwise the browser drops the click.
+  updateRows(el, html) {
+    const next = document.createElement('template');
+    next.innerHTML = html;
+    const now = [...el.querySelectorAll('*')], want = [...next.content.querySelectorAll('*')];
+    const same = now.length === want.length && now.every((x, i) => x.tagName === want[i].tagName && x.childNodes.length === want[i].childNodes.length
+      && [...x.childNodes].every((c, k) => c.nodeType === want[i].childNodes[k].nodeType));
+    if (!same) return VL.replaceKeepFocus(el, html);
+    now.forEach((x, i) => {
+      for (const { name } of [...x.attributes]) if (!want[i].hasAttribute(name)) x.removeAttribute(name);
+      for (const { name, value } of want[i].attributes) if (x.getAttribute(name) !== value) x.setAttribute(name, value);
+      if (x.type === 'checkbox') x.checked = want[i].checked; // once ticked, it ignores its attribute
+      x.childNodes.forEach((c, k) => { const v = want[i].childNodes[k].nodeValue; if (c.nodeValue !== v) c.nodeValue = v; });
+    });
+  },
   // What an attack does to the defender without a block, for the console: ["Ben: 40 → 33 life",
   // "Commander damage from Anna: 0 → 3"] (plain text). With shared life the total is the team's.
   attackResult(state, attack) {
@@ -657,7 +759,7 @@ const VL = {
   // second one; show = 'to' leaves out the attacker and starts with the icon (the attacker's own list), 'from' the
   // defender (a title of the dashboard, so no markup).
   attackLine(state, attack, show = 'both') {
-    const name = (id) => { const p = state.players.find((x) => x.id === id); return VL.esc(p ? p.name : '?'); };
+    const name = (id) => VL.nameHtml(state, id);
     const who = show === 'to' ? name(attack.to) : show === 'from' ? name(attack.from) : `${name(attack.from)} → ${name(attack.to)}`;
     const cmd = attack.cmd ? ' ' + VL.esc(I18N.t(attack.slot === 2 ? 'atk.lineCmd2' : 'atk.lineCmd', { n: attack.cmd })) : '';
     return `${show === 'to' ? VL.icon('attack') : ''}${who}: ${attack.dmg}${cmd}`;

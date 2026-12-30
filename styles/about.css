@@ -11,7 +11,8 @@
   .about { @apply mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6; padding-bottom: max(1.5rem, var(--inset-bottom)); }
   .about-head { @apply flex flex-wrap items-center gap-x-4 gap-y-1; }
   .about-head .brand { @apply m-0 font-display text-3xl font-bold; }
-  .about-head .btn { @apply ml-auto; }
+  /* Back stays in the top left corner while the page scrolls. !important: the woodcut look sets the position of its buttons. */
+  #backLink { @apply z-10 self-start; position: sticky !important; top: calc(0.5rem + var(--inset-top)); }
   .about-card { @apply flex flex-col gap-3 p-5 leading-relaxed text-ink-100; }
   .about-card h2 { @apply m-0 text-base; }
   .about-card p { @apply m-0; }
@@ -24,3 +25,7 @@
   .about-table td:nth-child(2) { width: 22%; }
   .about-notes { @apply m-0 flex list-disc flex-col gap-2 pl-5; }
 }
+
+/* A quick fade when the page opens. */
+.about { animation: page-in 150ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .about { animation: none; } }

@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const path = require('path');
 const { startServer, PIN } = require('../helpers');
 const {
-  app, skip, run, phone, frame, at, go, open, openQuick, FAKE_LAN, IN_GAME, playGame, leave, lanGame, remote, stopped,
+  app, skip, run, phone, frame, at, go, open, FAKE_LAN, IN_GAME, playGame, leave, lanGame, remote, stopped,
   visible,
 } = require('./mobile-kit');
 
@@ -18,7 +18,12 @@ test('the app console hides the server-only parts; with the real server they all
     await go(p, 'settings');
     const f = frame(p);
     await f.locator('#adminView').waitFor({ state: 'visible' });
-    for (const n of ['game', 'players', 'seats', 'rules', 'system']) { await f.locator('#tab-' + n).click(); assert.equal(await f.locator('.server-only:visible').count(), 0, n); }
+    for (const n of ['game', 'players', 'seats', 'rules', 'system']) {
+      // Players and Seats are under People, which opens first where their bar is closed (a phone).
+      if (['players', 'seats'].includes(n) && !(await f.locator('#tab-' + n).isVisible())) await f.locator('#tab-people').click();
+      await f.locator('#tab-' + n).click();
+      assert.equal(await f.locator('.server-only:visible').count(), 0, n);
+    }
     for (const sel of ['#setUpdate', '#setMdnsOn', '#setOwnUrl', '#pinChangeForm', '#pinEnvHint', '#logView', '#logoutBtn', '.ci-help']) {
       assert.equal(await f.locator(sel).first().isVisible(), false, `${sel} is hidden in the app`);
     }
@@ -119,13 +124,13 @@ test('keep the screen on: one setting on the start screen and under System, not 
   await run(async () => {
     const p = await phone('awake', { native: FAKE_LAN });
     await open(p);
-    await p.click('#prefsOpen');
+    await p.click('#prefTabSystem');
     const was = await p.isChecked('#prefAwake');
     await p.locator('#prefAwake').setChecked(!was);
     await open(p);
-    await p.click('#prefsOpen');
+    await p.click('#prefTabSystem');
     assert.equal(await p.isChecked('#prefAwake'), !was, 'kept after a restart');
-    await p.click('#prefsBack');
+    await p.click('#tabPlay');
     await p.click('#quickGo');
     await frame(p).locator('#table .g-life').first().waitFor({ state: 'visible' });
     // The system keeps the screen on, no video plays.
@@ -141,7 +146,7 @@ test('keep the screen on: one setting on the start screen and under System, not 
     await leave(p);
     assert.equal(await last(), false, 'not on the start screen');
     await open(p);
-    await p.click('#prefsOpen');
+    await p.click('#prefTabSystem');
     assert.equal(await p.isChecked('#prefAwake'), was);
   });
 });
@@ -157,7 +162,7 @@ test('the status bar is away while a game is shown; the switch in the settings k
     assert.equal(await last(), true);
     await leave(p);
     assert.equal(await last(), false, 'the start screen has it again');
-    await p.click('#prefsOpen');
+    await p.click('#prefTabSystem');
     assert.equal(await p.isChecked('#prefBar'), true, 'on by default');
     await p.locator('#prefBar').uncheck();
     await open(p);
@@ -166,7 +171,7 @@ test('the status bar is away while a game is shown; the switch in the settings k
     assert.equal(await last(), false, 'kept after a restart');
     const web = await phone('no bar', { native: FAKE_LAN });
     await open(web);
-    await web.click('#prefsOpen');
+    await web.click('#prefTabSystem');
     assert.equal(await web.locator('#prefBarRow').isVisible(), false);
   });
 });
@@ -212,7 +217,6 @@ test('the table goes up to the top edge and around the camera, upright and turne
         window.FortyfallNative.onCutout = (fn) => { window.__cut = fn; fn(${JSON.stringify(cut)}); };` });
       await open(p);
       for (const n of [2, 4]) {
-        if (n === 2) await openQuick(p);
         await p.click(`#quickCount .btn:text-is("${n}")`);
         await p.click('#quickGo');
         if (n > 2) await p.click('#dlgYes');
@@ -233,10 +237,19 @@ test('the table goes up to the top edge and around the camera, upright and turne
             document.documentElement.style.setProperty('--inset-bottom', '34px');
             const y = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().bottom);
             const out = { edge: innerHeight - Math.max(...y('#table .seat')), button: innerHeight - Math.max(...y('#table .seat button')) };
+            // What lies over a panel fills it, turned or not.
+            out.over = [...document.querySelectorAll('#table .seat')].flatMap((seat) => [false, true].map((rot) => {
+              const ov = seat.querySelector('.seat-ov'), was = [ov.className, seat.className];
+              ov.classList.remove('hidden'); seat.classList.toggle('rot', rot);
+              const a = seat.getBoundingClientRect(), b = ov.getBoundingClientRect();
+              [ov.className, seat.className] = was;
+              return Math.max(...['top', 'right', 'bottom', 'left'].map((k) => Math.abs(a[k] - b[k])));
+            }));
             document.documentElement.style.removeProperty('--inset-bottom');
             return out;
           });
           assert.ok(Math.abs(low.edge) < 1 && low.button >= 26, `${name}: the lower edge ${JSON.stringify(low)}`);
+          assert.ok(Math.max(...low.over) < 1, `${name}: the layers over the panels ${low.over}`);
           assert.equal(await p.locator('.game').evaluate((g) => innerHeight - g.querySelector('.stage').getBoundingClientRect().bottom), 0);
           await go(p, 'settings');
           const status = frame(p).locator('.con-status .con-text');

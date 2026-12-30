@@ -1,11 +1,11 @@
 /* Console: tab Seats. Imported by styles/display.css. The list of the turn order is in game.css. */
 @layer components {
   .tbl {
-    @apply relative select-none rounded-rune border border-accent-700/60;
+    @apply relative select-none rounded-rune border border-accent-700;
     --ratio: 1.6; --seat-w: 5.6rem; aspect-ratio: var(--ratio);
     width: min(100%, var(--tbl-h) * var(--ratio)); /* the first control below it stays on the screen */
     margin-inline: auto;
-    background: radial-gradient(ellipse at 50% 45%, --alpha(var(--color-surface-600) / 60%), --alpha(var(--color-surface-900) / 90%));
+    background: radial-gradient(ellipse at 50% 45%, var(--color-surface-700), var(--color-surface-900));
     box-shadow: inset 0 0 40px rgb(0 0 0 / 0.6);
   }
   .tbl.many { --seat-w: min(7rem, 19.5%); } /* four side by side */
@@ -47,24 +47,27 @@
   .tbl.many .seat-no { left: 0; } /* not under the seat beside it */
   .seat-name { @apply max-w-full truncate; }
   .seat-start, .seat-team { @apply max-w-full truncate font-sans text-[0.72rem] leading-none; }
-  .tbl-side { @apply flex flex-col gap-3.5; }
+  .tbl-side { @apply flex flex-col gap-3.5 py-3 mb-0; }
+  .tbl-side:not(:has(> :not(:empty, .hidden))) { display: none; } /* nothing to say: no empty card */
   .tbl-hint { @apply text-[0.95rem] text-ink-300; }
   .tbl-hint:empty, #seatOrder:empty { display: none; }
   .tbl-free { @apply flex flex-wrap items-center gap-2; }
   .tbl-free-title { @apply w-full font-heading text-[0.85rem] font-bold tracking-wide text-ink-300; }
-  .free-chip { @apply cursor-pointer rounded-md border-0 px-3 py-1.5 font-heading text-[0.85rem] font-bold; box-shadow: 0 0 0 1px var(--color-accent-500), 0 2px 6px rgb(0 0 0 / 0.5); }
+  .free-chip { @apply cursor-grab touch-none select-none rounded-md border-0 px-3 py-1.5 font-heading text-[0.85rem] font-bold; box-shadow: 0 0 0 1px var(--color-accent-500), 0 2px 6px rgb(0 0 0 / 0.5); }
   .free-chip.sel { @apply outline-3 outline-offset-2 outline-accent-200; }
+  .free-chip.dragging { @apply relative z-10 cursor-grabbing opacity-90; }
+  .seat.drop { @apply outline-3 outline-offset-2 outline-accent-50; }
   .tbl-ok { @apply text-heal-300; }
 
   #tabSeats { --tbl-h: max(48dvh, 15rem); }
-  #seatFix { @apply mb-5 max-w-2xl; }
+  #seatFix { @apply mb-4 max-w-2xl; }
   #seatFix > .hint { @apply mt-2.5 mb-0; }
-  .tbl-wrap { @apply grid items-start gap-5; grid-template-columns: minmax(0, 1fr); }
+  .tbl-wrap { @apply mb-4 grid items-start gap-5; grid-template-columns: minmax(0, 1fr); }
   .tbl-hint .btn { @apply mt-2 flex w-full; min-height: var(--tap); }
   .free-chip { min-height: var(--tap); }
   #seatOrder .btn { min-height: var(--tap); }
-  .tbl-tools { @apply grid items-end gap-2.5; grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr)); }
-  .tbl-tools .btn { min-height: var(--tap); }
+  .tbl-tools { @apply grid items-end gap-2.5 py-3; grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr)); }
+  .tbl-tools .btn { @apply px-2 tracking-normal; min-height: var(--tap); }
   .tbl-tools .con-field { @apply flex items-stretch; grid-column: 1 / -1; max-width: 24rem; }
 
   @media (min-width: 700px), (orientation: landscape) and (max-height: 499px) {
@@ -86,7 +89,7 @@
     #seatFix { grid-area: fix; }
     .tbl-wrap { display: contents; }
     .tbl-main { grid-area: table; }
-    .tbl-side { @apply mb-6; grid-area: side; }
+    .tbl-side { @apply mb-4; grid-area: side; }
     .tbl-tools { grid-area: tools; }
     .tbl-tools .con-field { max-width: none; }
   }

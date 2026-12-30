@@ -131,9 +131,6 @@ async function open(p) {
   await p.waitForFunction(() => !document.querySelector('#device').disabled);
 }
 
-// Players and mode of Quickplay are folded away below its button.
-const openQuick = (p) => p.click('#quickBox:not([open]) summary');
-
 // The fake of the lan mode: the calls the shell makes and the answers it gets, set by the test.
 const FAKE_LAN = `
 window.FortyfallNative = {
@@ -197,7 +194,11 @@ async function playGame(p, names) {
 }
 
 // The life of the first seat, on the table or on its own screen.
-const lifeOf = async (p) => Number((await frame(p).locator('#gameScreen:visible #gLife, #table .g-life').first().textContent()).trim());
+// Before the page is loaded, the placeholder of play.html would be read.
+const lifeOf = async (p) => {
+  await loaded(p, '/play');
+  return Number((await frame(p).locator('#gameScreen:visible #gLife, #table .g-life').first().textContent()).trim());
+};
 
 // +1 on the first seat.
 async function lifePlus(p) {
@@ -258,6 +259,6 @@ async function netPhone(name) {
 }
 
 module.exports = {
-  app, skip, ROOT, run, phone, frame, at, menuButton, openMenu, go, open, openQuick, FAKE_LAN, IN_GAME, loaded,
+  app, skip, ROOT, run, phone, frame, at, menuButton, openMenu, go, open, FAKE_LAN, IN_GAME, loaded,
   playGame, lifeOf, lifePlus, leave, lanGame, remote, stopped, starts, visible, held, devShell, netPhone,
 };

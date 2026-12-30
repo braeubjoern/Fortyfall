@@ -4,7 +4,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { fakeGithub, PIN, admin, call, nextState, joinPlayers } = require('../helpers');
-const { srv, skip, run, page, phone, console_, join, tab, start } = require('./browser-kit');
+const { srv, skip, run, page, phone, console_, join, tab, openRules, start } = require('./browser-kit');
 
 test('update hint: at the top of the console before the login, not during a game', { skip }, async () => {
   const github = await fakeGithub(() => ({ tag_name: 'v99.0.0' }));
@@ -61,13 +61,15 @@ test('console: wrong PIN is refused, firewall hint opens on click only', { skip 
   await dash.goto(srv.url + '/dash');
   assert.equal(await dash.isVisible('.ci-help'), false, 'no hint on the dashboard');
   await dash.waitForSelector('#joinUrl a');
-  assert.equal(await dash.textContent('#appVersion'), `v${require('../../package.json').version}`);
+  assert.equal(await dash.textContent('#appVersion'), `v${require('../../server/config').SHOWN_VERSION}`);
   assert.match(await dash.getAttribute('#joinUrl a', 'href'), /\/play$/);
 }));
 
 test('console: explanations open below their row; several stay open, the same (i) or Escape closes the last', { skip }, () => run(async () => {
+  const [anna, ben] = await joinPlayers(srv, 2); // Players and Seats are disabled without players
   const gm = await console_();
   await tab(gm, 'rules');
+  await openRules(gm);
   const btn = '#setDirectAttack >> xpath=../.. >> .info-btn';
   const panel = async (b) => `#${await gm.getAttribute(b, 'aria-controls')}`;
   const panelId = await panel(btn);
@@ -108,8 +110,8 @@ test('console: explanations open below their row; several stay open, the same (i
     assert.ok(seen >= 10, `the explanations of all tabs, ${seen}`);
   }
   // The attacks' explanation goes with its card once the attack is answered.
-  const [anna, ben] = await joinPlayers(srv, 2);
   await start(gm);
+  await nextState(anna.socket, (s) => s.phase === 'running'); // the attack goes another way than the click
   assert.ok((await call(anna.socket, 'player:attack', { to: ben.id, dmg: 3, cmd: 0 })).ok);
   await gm.click('#admAttacks .info-btn');
   const attackPanel = await panel('#admAttacks > .info-btn');
@@ -154,7 +156,7 @@ test('console: the network name has a switch; a TV server has no own address', {
     assert.equal(await gm.isVisible('#setOwnUrl'), false);
     await tab(gm, 'game');
     await gm.waitForSelector('#dashUrl a');
-    assert.equal(await gm.isVisible('.ci-help'), false, 'a container has no firewall help');
+    assert.equal(await gm.isVisible('.ci-help'), true, 'a container shows the help too, with its port');
   }, { env: { VIBELIFE_CONTAINER: '1', FORTYFALL_TV: '1' } });
 });
 

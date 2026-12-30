@@ -232,9 +232,9 @@ test('the saved game: its fields belong to its number', () => {
   const now = { schema: g.state.SCHEMA, game: keys(g.state.freshState()), player: keys(p), turn: keys(g.state.freshTurn()) };
   // Fields changed? Raise SCHEMA in server/core/state.js, then adapt this list. Running games end with that update.
   assert.deepEqual(now, {
-    schema: 2,
-    game: 'attacks clock goal history markers match phase players recent roll round schema settings shared startPlayerId table turn version',
-    player: 'avatar blessing cmd color conceded counters device energy experience id life name out partner poison tax team theme token',
+    schema: 6,
+    game: 'attacks clock goal history markers match next phase players recent roll round schema settings shared startPlayerId startRoll table turn version waiting',
+    player: 'avatar blessing cmd cmdFree color conceded counters device energy experience id life name out partner poison profile tax team theme token',
     turn: 'active combatAt confirmed issue number order startedAt status',
   });
 });

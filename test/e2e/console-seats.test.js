@@ -4,6 +4,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { startServer, admin, call, joinPlayers, waitFor, PIN, launch } = require('../helpers');
+const { tab } = require('./browser-kit');
 
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* not installed: the tests are skipped */ }
@@ -41,7 +42,6 @@ async function login(p) {
   await p.waitForSelector('#adminView:not(.hidden)');
   return p;
 }
-const tab = (p, name) => p.click('#tab-' + name);
 // The server drops more than 20 messages per second of one page, a script is quicker than a hand.
 const pace = () => new Promise((r) => setTimeout(r, 60));
 const seatOf = (on, pid) => on.last.table.seats.findIndex((x) => x.pid === pid);
@@ -128,6 +128,34 @@ test('console seats: dragging with a finger moves the seat, not the page', { ski
   assert.equal(await p.locator('.seat[aria-pressed="true"]').count(), 0);
   // Beside the seats the page scrolls as usual.
   assert.equal(await p.$eval('.tbl', (e) => getComputedStyle(e).touchAction), 'auto');
+}));
+
+test('console seats: a free player is dragged onto a seat with the finger, beside a seat nothing happens', { skip }, () => run(async ({ srv, on, open }) => {
+  const [a, b] = await joinPlayers(srv, 2);
+  const p = await login(await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }));
+  await tab(p, 'seats');
+  await p.waitForSelector(`[data-free="${a.id}"]`);
+  const touch = await p.context().newCDPSession(p);
+  const at = (type, x, y) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const center = async (sel) => { const r = await p.locator(sel).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  const [cx, cy] = await center(`[data-free="${a.id}"]`);
+  const [sx, sy] = await center('[data-seat="0"]');
+  await at('touchStart', cx, cy);
+  for (let i = 1; i <= 8; i++) await at('touchMove', cx + (sx - cx) * i / 8, cy + (sy - cy) * i / 8);
+  await p.waitForSelector('.seat.drop');
+  assert.equal(await p.$eval('.seat.drop', (e) => e.dataset.seat), '0');
+  await at('touchEnd');
+  await waitFor(() => seatOf(on, a.id) === 0);
+  assert.equal(await p.locator('#tabSeats .seat.drop, #tabSeats .free-chip.dragging, #tabSeats [aria-pressed="true"]').count(), 0);
+  const [bx, by] = await center(`[data-free="${b.id}"]`);
+  await at('touchStart', bx, by);
+  await at('touchMove', bx, by - 15);
+  await at('touchEnd');
+  await pace();
+  assert.equal(seatOf(on, b.id), -1);
+  const chipB = p.locator(`[data-free="${b.id}"]`);
+  assert.ok(await chipB.isVisible());
+  assert.equal(await chipB.evaluate((e) => e.style.transform), '');
 }));
 
 test('console seats: seats are big enough and do not cover each other, the first control fits below the table', { skip }, () => run(async ({ srv, on, open }) => {

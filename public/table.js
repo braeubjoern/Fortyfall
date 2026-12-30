@@ -26,7 +26,7 @@
   root.dataset.n = String(ids.length);
 
   let state = null;
-  const rollView = VLRoll.attach({ state: () => state, offset: () => clockOffset, light: true, busy: () => drawView.running });
+  const rollView = VLRoll.attach({ state: () => state, offset: () => clockOffset, light: true, busy: () => drawView.running || seats.some((s) => s.startRoll.running) });
   // The draw of the starting player; the questions of a seat wait for it (renderOverlay).
   const drawView = VLDraw.attach({ state: () => state, onStart: () => rollView.stop(), onEnd: () => { rollView.flush(); renderAll(); } });
   let clockOffset = 0; // server time − local time
@@ -82,6 +82,12 @@
       ov: el.querySelector('.seat-ov'),
       mode: '', lastLife: null, wasMyTurn: false,
       cmdOpen: false, ask: null,
+    });
+    // The roll for the start, in the panel of the player. The leave button works like the others in the panel (data-act).
+    s.startRoll = VLStartRoll.attach({
+      box: el.querySelector('.seat-in'), only: true, state: () => state, offset: () => clockOffset, mine: () => s.me(),
+      roll: (cb) => s.socket.emit('player:startRoll', {}, cb), leave: VL.shell() || VL.inServerView ? null : () => {},
+      onEnd: () => { rollView.flush(); render(s); renderBar(); },
     });
     wire(s);
     return s;
@@ -167,6 +173,7 @@
       state = st;
       clockOffset = st.serverNow - Date.now();
       drawView.seen(st);
+      seats.forEach((x) => x.startRoll.sync());
       if (st.phase === 'running') rollView.seen(st.roll); else rollView.hide();
       I18N.setLang(st.settings.language);
       VLThemes.set(st.settings.theme);
@@ -201,7 +208,7 @@
     return [state.phase === 'lobby' ? 'wait' : 'game', p];
   }
 
-  const removeBtn = () => `<button type="button" class="link-btn" data-act="remove">${t('seat.remove')}</button>`;
+  const removeBtn = () => `<button type="button" class="btn" data-act="remove">${t('seat.remove')}</button>`;
 
   // The panel's frame is rebuilt only when its mode or the language changes; buttons stay put between updates.
   const skeleton = {
@@ -274,7 +281,8 @@
       const full = state.phase === 'lobby';
       f('title').textContent = t(full ? 'closed.full' : 'closed.running');
     } else if (mode === 'wait') {
-      f('av').innerHTML = VL.avatarSvg(state, p);
+      VL.setHtml(f('av'), VL.avatarSvg(state, p));
+      f('av').classList.toggle('low', VL.lowLife(p, state));
       f('name').textContent = p.name;
       const two = s.body.querySelector('[data-act="partner"]');
       two.checked = !!p.partner;
@@ -286,7 +294,8 @@
   }
 
   function renderGame(s, p, f) {
-    f('av').innerHTML = VL.avatarSvg(state, p);
+    VL.setHtml(f('av'), VL.avatarSvg(state, p));
+    f('av').classList.toggle('low', VL.lowLife(p, state));
     f('name').textContent = p.name;
     const star = p.id === state.startPlayerId;
     f('star').textContent = star ? '★' : '';
@@ -296,7 +305,7 @@
     if (star) starEl.setAttribute('aria-label', t('tile.start')); else starEl.removeAttribute('aria-label');
     starEl.title = star ? t('tile.start') : '';
     const marks = VL.markIconsHtml(state, p);
-    if (f('marks').dataset.html !== marks) { f('marks').dataset.html = marks; f('marks').innerHTML = marks; }
+    VL.setHtml(f('marks'), marks);
     const lifeEl = f('life');
     // The life buttons follow the steps of the game (also when the game master changes them).
     const steps = VL.stepsOf(state.settings).join();
@@ -340,7 +349,7 @@
 
     const maxCmd = VL.partOn(state, 'cmd') ? Math.max(0, ...VL.cmdValues(p)) : 0;
     const cmd = f('cmd');
-    cmd.innerHTML = `${VL.icon('chevron')}<span class="cmd-txt">${t('table.cmd')}${maxCmd ? ` <span class="cmd-max${VL.cmdLethal(state, maxCmd) ? ' lethal' : ''}">· ${t('game.cmdMax', { n: maxCmd, max: VL.cmdMax(state) })}</span>` : ''}</span>`;
+    VL.setHtml(cmd, `${VL.icon('chevron')}<span class="cmd-txt">${t('table.cmd')}${maxCmd ? ` <span class="cmd-max${VL.cmdLethal(state, maxCmd) ? ' lethal' : ''}">· ${t('game.cmdMax', { n: maxCmd, max: VL.cmdMax(state) })}</span>` : ''}</span>`);
     cmd.classList.toggle('open', s.cmdOpen);
     cmd.classList.toggle('hidden', !VL.moreHas(state, p)); // nothing in the sheet: Undo takes the row
     if (!VL.moreHas(state, p)) s.cmdOpen = false;
@@ -375,7 +384,7 @@
     if (d) {
       const roll = state.roll;
       const html = VL.rollLineHtml(state, roll, Date.now() + clockOffset);
-      if (d.dataset.html !== html) { d.dataset.html = html; d.innerHTML = html; }
+      VL.setHtml(d, html);
     }
   }
 
@@ -387,7 +396,7 @@
     el.classList.toggle('hidden', !on);
     el.classList.remove('mine');
     if (!on) { s.wasMyTurn = false; el.innerHTML = ''; return; }
-    const name = (id) => { const o = state.players.find((x) => x.id === id); return o ? esc(o.name) : '?'; };
+    const name = (id) => VL.nameHtml(state, id);
     if (tn.status === 'seating') {
       el.innerHTML = `<span class="t-msg">${t('pturn.seating')}</span>`;
     } else if (tn.status === 'confirm') {
@@ -428,9 +437,9 @@
         <button type="button" class="btn danger" data-act="ask-yes">${esc(s.ask.ok)}</button></div></div>`;
     } else if (mode === 'game' && s.blkAttack) {
       html = blockDialog(s);
-    } else if (mode === 'game' && tn && tn.status === 'confirm' && tn.order.indexOf(p.id) === tn.confirmed && !VL.winner(state) && !drawView.running) {
+    } else if (mode === 'game' && tn && tn.status === 'confirm' && tn.order.indexOf(p.id) === tn.confirmed && !VL.winner(state) && !drawView.running && !s.startRoll.running) {
       const k = tn.confirmed;
-      const name = (id) => { const o = state.players.find((x) => x.id === id); return o ? esc(o.name) : '?'; };
+      const name = (id) => VL.nameHtml(state, id);
       html = `<div class="seat-card order-card"><h2>${t('confirm.title')}</h2>
         <p>${k === 0 ? t('pturn.first') : t('pturn.after', { name: name(tn.order[k - 1]) })}</p>
         <ol class="confirm-order">${tn.order.map((id) => `<li class="${id === p.id ? 'me' : ''}">${name(id)}</li>`).join('')}</ol>
@@ -452,7 +461,7 @@
       const focused = input && document.activeElement === input;
       const err = s.ov.querySelector('.ctr-err');
       const errText = err ? err.textContent : '';
-      VL.replaceKeepFocus(s.ov, html);
+      (s.cmdOpen ? VL.updateRows : VL.replaceKeepFocus)(s.ov, html);
       const next = s.ov.querySelector('.ctr-input');
       if (next && typed) next.value = typed;
       if (next && focused) next.focus();
@@ -538,7 +547,7 @@
       if (r && r.ok) return;
       const errs = seats.map((x) => x.body.querySelector('[data-f="rollErr"]')).filter(Boolean);
       const say = (text) => errs.forEach((el) => { el.textContent = text; });
-      say(I18N.err(r || {}));
+      say(I18N.err(r));
       setTimeout(say, 3000, '');
     });
   }
@@ -562,10 +571,10 @@
     if (!startBox.open) return;
     // With the starting player drawn by hand only the console can start the game as it is set there.
     // The settings' own mode is offered first; the same mode is not listed twice.
-    const own = state.settings.autoStart ? `<button type="button" class="btn primary start-mode" data-mode-id="current"><b>${esc(t('table.startSet', { mode: VL.formatLabel(state) }))}</b> <span>${esc(VL.lifeGoalText(state.settings.startingLife, state.settings.goal))}</span></button>` : '';
+    const own = state.settings.startMode !== 'manual' ? `<button type="button" class="btn primary start-mode" data-mode-id="current"><b>${esc(t('table.startSet', { mode: VL.formatLabel(state) }))}</b> <span>${esc(VL.lifeGoalText(state.settings.startingLife, state.settings.goal))}</span></button>` : '';
     const rest = own ? modes.filter((f) => f.id !== state.settings.format) : modes;
     const html = own + rest.map((f) => `<button type="button" class="btn start-mode" data-mode-id="${esc(f.id)}"><b>${esc(VL.formatName(f))}</b> <span>${esc(VL.lifeGoalText(f.life, f.goal))}</span></button>`).join('');
-    if ($('startModes').dataset.html !== html) { $('startModes').dataset.html = html; $('startModes').innerHTML = html; }
+    VL.setHtml($('startModes'), html);
   }
   startBtn.onclick = () => { $('startError').textContent = ''; startBox.showModal(); renderStart(); };
   startBox.addEventListener('click', (e) => {
@@ -575,7 +584,7 @@
     if (!s) return;
     buzz();
     s.socket.emit('player:startTable', { format: b.dataset.modeId, tokens: tokens() }, (r) => {
-      if (r && r.ok) startBox.close(); else $('startError').textContent = I18N.err(r || {});
+      if (r && r.ok) startBox.close(); else $('startError').textContent = I18N.err(r);
     });
   });
   function renderBar() {
@@ -585,7 +594,8 @@
     const menu = VL.appMenu(bar, { place: 'start', symbol: true });
     const play = !!state && state.phase === 'running' && !state.restore && seats.some(me);
     const rolls = play && VL.partOn(state, 'dice');
-    dice.classList.toggle('hidden', !rolls);
+    const diceOn = rolls && !seats.some((s) => s.startRoll.running); // not while everybody rolls for the start
+    dice.classList.toggle('hidden', !diceOn);
     if (state && seats.every((s) => s.helloDone)) {
       VLEnd.sync(play ? state : null, {
         all: seats.every(me) && state.players.length === seats.length,
@@ -593,15 +603,28 @@
           const s = seats.find((x) => me(x) && x.socket.connected);
           if (s) s.socket.emit('player:again', { ...data, tokens: tokens() }, cb); else cb({ error: 'err.notPossible' });
         },
+        sendNext: (data, cb) => {
+          const s = seats.find((x) => me(x) && x.socket.connected);
+          if (s) s.socket.emit('player:next', data, cb); else cb({ error: 'err.notPossible' });
+        },
+        offset: () => clockOffset,
         quit: () => { VLShared.setAll([]); location.replace('/play'); },
       });
+      VLClockAsk.sync(play ? state : null, {
+        all: seats.every(me) && state.players.length === seats.length,
+        answer: (goOn, cb) => {
+          const s = seats.find((x) => me(x) && x.socket.connected);
+          if (s) s.socket.emit('player:clock', { goOn, tokens: tokens() }, cb); else cb({ error: 'err.notPossible' });
+        },
+        offset: () => clockOffset,
+      });
     }
-    if (!rolls && diceBox.open) diceBox.close();
+    if (!diceOn && diceBox.open) diceBox.close();
     root.classList.toggle('has-two', rolls && !!menu);
     const lobby = !!state && state.phase === 'lobby' && [...bar.querySelectorAll('.bar-btn')].some((b) => !b.classList.contains('hidden'));
     bar.classList.toggle('only-menu', !lobby);
-    bar.classList.toggle('hidden', !lobby && !menu && !rolls);
-    root.classList.toggle('has-bar', lobby || !!menu || rolls); // the panels keep clear of it
+    bar.classList.toggle('hidden', !lobby && !menu && !diceOn);
+    root.classList.toggle('has-bar', lobby || !!menu || rolls); // the panels keep clear of it, also during the roll for the start: nothing jumps
   }
   // A rotated tablet or a resized window may allow another seat.
   window.addEventListener('resize', renderBar);
@@ -634,7 +657,7 @@
       case 'edit': location.href = `/play?seat=${enc(s.id)}&edit=1`; break;
       case 'remove': VLShared.remove(s.id); location.replace('/play'); break;
       case 'leave':
-        if (!(await ask(s, t(state.phase === 'running' ? 'game.leaveQ' : 'seat.removeQ'), t(state.phase === 'running' ? 'game.leave' : 'seat.removeOk')))) return;
+        if (!(await ask(s, t(state.phase === 'running' ? 'game.leaveQ' : 'seat.removeQ'), t(state.phase === 'running' ? 'game.leave' : 'wait.leave')))) return;
         so.emit('player:leave', {}, () => { s.forget(); VLShared.remove(s.id); location.replace('/play'); });
         break;
       case 'notice-ok': s.notice = null; render(s); break;
@@ -649,7 +672,7 @@
       case 'concede': s.concede(); break;
       case 'stop': { // the running game ends, the seats stay in the lobby
         if (!(await ask(s, t('game.stopQ'), t('game.stop')))) return;
-        so.emit('player:again', { stop: true, tokens: tokens() }, (r) => { if (r && !r.ok) s.say(I18N.err(r || {})); });
+        so.emit('player:again', { stop: true, tokens: tokens() }, (r) => { if (r && !r.ok) s.say(I18N.err(r)); });
         break;
       }
       case 'recap': VLEnd.open(); break;

@@ -31,6 +31,7 @@
       src.href = app.source;
       src.textContent = `${t('about.source')}: ${app.source.replace(/^https:\/\//, '')}`;
       // The privacy text of the page's language, next to the source (docs/privacy.*.md).
+      document.getElementById('issuesLink').href = `${app.source}/issues`;
       document.getElementById('privacyLink').href = `${app.source}/blob/main/docs/privacy.${I18N.lang === 'de' ? 'de' : 'en'}.md`;
       const box = document.getElementById('groups');
       for (const [group, title] of GROUPS) {

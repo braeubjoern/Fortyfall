@@ -2,12 +2,23 @@
 @layer components {
   .game-cols { @apply grid items-start gap-x-10; grid-template-columns: minmax(0, 1fr); }
   .game-main { @apply mb-6 flex min-w-0 flex-col gap-4; }
+  .game-main > .con-card { @apply mb-0; } /* the gap is between them already */
   .game-more { @apply min-w-0; }
+  #consoleHead { @apply mb-0; } /* the last card */
   .admin-actions .btn { @apply w-full; min-height: 3.5rem; }
   .admin-actions .hint + .btn { @apply mt-3; }
 
+  /* the game mode: its name, then two buttons side by side. The first one is a select in the shape of a button. */
+  .lobby-mode { @apply mb-2 font-bold text-ink-100; }
+  #modeBox .con-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #modeBox .btn { @apply px-2 tracking-normal; } /* two words in one line on a phone */
+  .mode-pick { @apply relative text-center; }
+  .mode-pick select { @apply absolute inset-0 h-full w-full cursor-pointer opacity-0; }
+  .mode-pick:has(select:focus-visible) { outline: 2px solid var(--color-accent-200); outline-offset: 2px; }
+  .mode-pick:has(select:disabled) { @apply opacity-50; }
+
   /* whose turn it is (also #seatFix in the tab Seats) */
-  .turn-panel { @apply text-ink-300; }
+  .turn-panel { @apply py-2 text-ink-300; }
   .turn-panel > p { @apply mb-2.5; }
   .turn-panel > .btn { @apply w-full sm:w-auto; min-height: var(--tap); }
   .turn-panel .warn { @apply flex items-start gap-2 font-bold; color: var(--color-warn); }
@@ -28,8 +39,8 @@
   .order li.now { @apply font-bold text-accent-100; }
 
   /* who is in: at most two rows of four portraits */
-  .lobby-chips { @apply grid grid-cols-4 gap-x-2 gap-y-3 cursor-pointer rounded-rune border-0 bg-transparent p-0 text-center text-[0.9rem] text-ink-100; min-height: var(--tap); }
-  .lobby-chips:hover { @apply text-accent-100; }
+  .lobby-chips { @apply grid w-full grid-cols-4 gap-x-2 gap-y-3 cursor-pointer py-3 text-center text-[0.9rem] text-ink-100; min-height: var(--tap); }
+  .lobby-chips:hover { @apply border-accent-500 text-accent-100; }
   .lobby-chip { @apply flex min-w-0 flex-col items-center gap-1; }
   .lobby-chip .ap-av { @apply size-12; }
   .lobby-chip > span:last-child { @apply max-w-full truncate; }
@@ -58,25 +69,29 @@
   :is(.ci-sum-status, .dash-status) .ico { @apply mr-1.5; color: var(--color-warn); }
   .ci-wrap[open] .ci-sum-status { display: none; }
   .no-join .ci-wrap { display: none; }
-  /* The code is as wide as the buttons above it, but never higher than the screen: a phone has to see all of it. */
-  .ci-join { @apply mt-1 mb-4 flex flex-col gap-4; }
-  .ci-join .small-qr { @apply mx-auto shrink-0 rounded-md p-2; width: min(100%, 100dvh - 9rem); height: auto; aspect-ratio: 1; background: var(--color-ink-50); filter: none; box-shadow: 0 0 0 1px var(--color-accent-500); }
+  /* The code is never higher than the screen: a phone has to see all of it. */
+  .ci-join { @apply mt-2 mb-4 flex flex-col items-center gap-4; }
+  .ci-join .small-qr { @apply mx-auto shrink-0 rounded-md p-2; width: min(75%, 100dvh - 9rem); height: auto; aspect-ratio: 1; background: var(--color-ink-50); filter: none; box-shadow: 0 0 0 1px var(--color-accent-500); }
+  .ci-text, .ci-dash { @apply text-center; }
   /* The phone app in the lobby: the code comes first, large and in the middle. */
   .in-app .in-lobby .game-cols { @apply flex flex-col items-center; }
   .in-app .in-lobby :is(.game-main, .game-more) { @apply w-full max-w-md; }
-  .in-app .in-lobby .game-more { order: -1; }
-  .in-app .in-lobby .ci-join { @apply mb-2 flex-col items-center text-center; }
+  .in-app .in-lobby .game-more { @apply mb-3; order: -1; }
+  .in-app .in-lobby .ci-join { @apply mt-2 mb-2 flex-col items-center text-center; }
   .in-app .in-lobby .ci-join .small-qr { @apply p-3; width: min(76vw, 40vh, 26rem); }
+  /* With the dashboard switch below it: on short phones the code is smaller, so Start stays in view. */
+  .in-app .in-lobby .ci-join:has(+ .dash-set:not(.hidden)) .small-qr { width: min(76vw, 40vh, 100dvh - 26.75rem, 26rem); }
   .in-app .in-lobby .ci-text { @apply flex w-full flex-col items-center; }
-  .in-app .in-lobby .ci-acts { @apply grid w-full gap-x-2.5; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); }
+  .in-app .in-lobby .ci-acts { @apply grid w-full gap-x-2.5; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
   .in-app .in-lobby .ci-acts .btn { @apply px-2 tracking-normal; }
-  .ci-wrap .url { @apply my-1 font-mono text-[0.95rem] break-all text-accent-200; }
+  .ci-wrap .url { @apply my-1 text-[0.85rem] break-all text-accent-200; }
+  .ci-wrap h4 { @apply mt-3 mb-0 justify-center font-heading text-[0.95rem] font-bold text-ink-100; }
   .ci-text .btn { @apply mt-1.5; min-height: var(--tap); }
   .ci-dash { @apply mb-2; }
   .dash-status.ok { @apply text-heal-300; }
   .dash-status.warn { color: var(--color-warn); }
   .ci-help { @apply text-[0.9rem] text-ink-300; }
-  .ci-help summary { @apply flex cursor-pointer items-center gap-2 text-accent-300; min-height: var(--tap); }
+  .ci-help summary { @apply flex cursor-pointer items-center gap-2 font-heading text-[0.95rem] font-bold text-accent-300; min-height: var(--tap); }
   .ci-help p { @apply leading-relaxed; }
   .ci-help code { @apply rounded bg-black/40 px-1 font-mono text-[0.8rem] break-words text-ink-100; }
 
@@ -92,14 +107,15 @@
   }
   @media (orientation: landscape) and (max-height: 499px) {
     .game-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .ci-join { @apply flex-row gap-3; }
+    .ci-join { @apply flex-row justify-center gap-3; }
     .ci-join .small-qr { @apply mx-0; width: 144px; }
     .ci-text .btn { @apply px-3 tracking-normal whitespace-nowrap; }
     /* the app's lobby: the code, beside it the address, then the start */
     .in-app .in-lobby .game-cols { @apply grid items-start; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
     .in-app .in-lobby :is(.game-main, .game-more) { max-width: none; }
     .in-app .in-lobby .ci-join { @apply flex-row; }
-    .in-app .in-lobby .ci-join .small-qr { width: min(60vh, 32vw); }
+    .in-app .in-lobby .ci-join .small-qr,
+    .in-app .in-lobby .ci-join:has(+ .dash-set:not(.hidden)) .small-qr { width: min(60vh, 32vw); }
     .in-app .in-lobby .ci-acts { grid-template-columns: minmax(0, 1fr); }
   }
   @media (min-width: 1024px) and (min-height: 500px) {
@@ -110,7 +126,6 @@
     .in-lobby .game-main { @apply gap-8; }
     .in-lobby .game-more { grid-column: 2; }
     .in-lobby .lobby-chip .ap-av { @apply size-16; }
-    .in-lobby .ci-wrap > summary { @apply pt-0; }
     .game-side { display: block; grid-column: 2; grid-row: 1 / span 2; }
   }
 }

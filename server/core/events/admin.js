@@ -7,7 +7,7 @@ const I18N = require('../../../public/i18n.js');
 const THEMES = require('../../../public/themes.js');
 const { MAX_TEAMS, COLOR_IDS, AVATAR_IDS } = require('../limits');
 const { formatById, allFormats, checkRules, sameRules, applyFormat, rulesOf, MAX_OWN } = require('../gamemodes');
-const { store, newSession, findPlayer, cleanName, uniqueName, avatarTaken, colorTaken, clampInt } = require('../state');
+const { store, newSession, findPlayer, findWaiting, cleanName, uniqueName, avatarTaken, colorTaken, clampInt } = require('../state');
 const game = require('../game');
 const recap = require('../recap');
 const { sockets, claims } = require('../clients');
@@ -35,17 +35,24 @@ module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
 
   adminOn('admin:start', () => game.startGame());
 
+  // While the players roll, this ends it with a draw. Otherwise it starts over, with a roll if that is the setting.
   adminOn('admin:rerollStart', () => {
     const state = store.state;
     if (state.phase !== 'running' || !state.players.length) return 'err.notRunning';
-    state.startPlayerId = game.drawStartPlayer();
+    const again = state.settings.startMode === 'roll' && !!state.startPlayerId;
     state.round += 1;
+    state.startRoll = null;
+    state.startPlayerId = again ? null : game.drawStartPlayer();
     game.initTurns();
+    if (again) game.beginStartRoll();
   });
 
   adminOn('admin:restart', () => game.startGame()); // new round, same players
 
   adminOn('admin:toLobby', () => game.toLobby());
+
+  // The time-up question (VL.clockAsk): the game goes on. The other answer is admin:toLobby, a draw.
+  adminOn('admin:clockGoOn', () => game.clockGoOn());
 
   // id null = nobody holds the marker
   adminOn('admin:marker', ({ kind, id }) => {
@@ -71,8 +78,9 @@ module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
 
   // ---------- players
   adminOn('admin:kick', ({ id }) => {
-    if (!findPlayer(id)) return 'err.playerNotFound';
+    if (!findPlayer(id) && !findWaiting(id)) return 'err.playerNotFound';
     removePlayer(id);
+    if (store.state.phase === 'running' && !store.state.players.length) game.toLobby();
   });
 
   adminOn('admin:edit', ({ id, name, color, avatar }) => {
@@ -205,7 +213,7 @@ module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
 
   // ---------- settings
   adminOn('admin:settings', (data) => {
-    const { format, startingLife, sharedLife, cmdAffectsLife, autoStart, animations, turnTimer, language, theme, playerThemes, goal, steps, parts, opts, cmdLethal, combatPause } = data;
+    const { format, startingLife, sharedLife, cmdAffectsLife, startMode, animations, turnTimer, language, theme, playerThemes, goal, steps, parts, opts, cmdLethal, combatPause, nextGame } = data;
     const state = store.state;
     const bestOfBefore = VL.optOf(state, 'bestOf');
     // The host's part (name, address, update check) is checked first; a refused message changes nothing.
@@ -219,11 +227,14 @@ module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
     if (turnTimer !== undefined && !timerOff && newTimer === null) return 'err.timerInvalid';
     const newFormat = format === undefined ? null : formatById(format);
     if (format !== undefined && !newFormat) return 'err.formatUnknown';
+    if (startMode !== undefined && !VL.START_MODES.includes(startMode)) return 'err.notPossible';
     if ((format !== undefined || goal !== undefined) && VL.modeLocked(state)) return 'err.modeLocked';
     const newLife = startingLife === undefined ? null : clampInt(startingLife, 0, VL.LIFE_MAX);
     if (startingLife !== undefined && newLife === null) return 'err.lifeInvalid';
     // Rules: checked together with the life total (a life below 1 needs a goal), in the shape of a mode file.
     const cur = state.settings;
+    // In a running game with a goal, points cannot become life or back.
+    if (newLife !== null && VL.modeLocked(state) && VL.goalOf(state) && (newLife === 0) !== (cur.startingLife === 0)) return 'err.modeLocked';
     const oldMatchTime = VL.optOf(state, 'matchTime'); // before a mode in this message changes it
     const curParts = newFormat && newFormat.life != null ? newFormat.parts : cur.parts; // a mode in the same message brings its own
     const curOpts = newFormat && newFormat.life != null ? newFormat.opts : cur.opts;
@@ -237,6 +248,13 @@ module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
     });
     if (rules.error) return rules.key;
     if (parts !== undefined && parts.attack && game.attackLocked()) return 'err.attackLocked';
+    // Lowering the rules in a running game must not put every player out at once: then nobody would win.
+    if (state.phase === 'running' && (goal !== undefined || steps !== undefined || cmdLethal !== undefined || parts !== undefined || opts !== undefined)) {
+      const r = rules.rules;
+      const after = { ...state, settings: { ...cur, goal: r.goal, steps: r.steps, cmdLethal: r.cmdLethal, parts: r.parts, opts: r.opts } };
+      const alive = state.players.filter((p) => !VL.isDead(p, state));
+      if (alive.length && alive.every((p) => VL.isDead(p, after))) return 'err.nobodyLeft';
+    }
 
     host.apply();
     if (language !== undefined) state.settings.language = language;
@@ -276,9 +294,10 @@ module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
       state.settings.combatPause = !!combatPause;
       if (!combatPause) game.setCombat(false);
     }
-    if (autoStart !== undefined) state.settings.autoStart = !!autoStart;
+    if (startMode !== undefined) state.settings.startMode = startMode;
     if (animations !== undefined) state.settings.animations = !!animations;
     if (playerThemes !== undefined) state.settings.playerThemes = !!playerThemes;
+    if (nextGame !== undefined) state.settings.nextGame = !!nextGame;
     game.pruneAttacks(); // mode off, or a shared-life change that makes opponents team mates
   });
 };

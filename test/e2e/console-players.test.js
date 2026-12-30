@@ -4,6 +4,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { startServer, admin, call, joinPlayers, waitFor, PIN, AVATARS, launch } = require('../helpers');
+const { tab } = require('./browser-kit');
 
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* not installed: the tests are skipped */ }
@@ -41,7 +42,6 @@ async function login(p) {
   await p.waitForSelector('#adminView:not(.hidden)');
   return p;
 }
-const tab = (p, name) => p.click('#tab-' + name);
 const row = (id) => `#adminPlayers .ap[data-key="${id}"]`;
 const opener = (id) => `#adminPlayers [data-open="${id}"]`;
 const opened = (p) => p.$$eval('#adminPlayers [aria-expanded=true]', (l) => l.map((e) => e.dataset.open));
@@ -110,11 +110,14 @@ test('players: one opened row on a phone, several on wide screens, the pressed r
     return { top: r.top, bottom: r.bottom, view: v.top, end: v.bottom };
   }, opener(b));
   assert.ok(top >= view - 1 && top <= Math.max(before_, view) + 100, `head of the row at ${top}, before ${before_}`);
-  assert.ok(bottom <= end || top <= view + 10, 'as much of it as fits is shown');
+  assert.ok(bottom <= end || end - top >= 160, 'the beginning of the opened part is shown');
   await p.keyboard.press('Enter');
   assert.deepEqual(await opened(p), [], 'closed by keyboard, the name still has the focus');
   await p.setViewportSize({ width: 1300, height: 900 });
+  const tops = () => p.$$eval('#tabPlayers .ap', (els) => els.slice(0, 2).map((e) => Math.round(e.getBoundingClientRect().top)));
+  const still = await tops();
   await p.click(opener(a));
+  assert.deepEqual(await tops(), still, 'the page does not jump when a player opens');
   await p.click(opener(c));
   assert.deepEqual(await opened(p), [a, c]);
 }));

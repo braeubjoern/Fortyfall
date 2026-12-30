@@ -558,6 +558,19 @@ final class ServerViewController: UIViewController, WKNavigationDelegate, WKUIDe
 
     // MARK: Menu
 
+    // The page shows the menu and the question in its own look. An older server, a page without its state yet or one
+    // that hangs does not answer with true in time: then the system's own sheet comes.
+    private func askPage(_ script: String, otherwise native: @escaping @MainActor () -> Void) {
+        var answered = false
+        let answer: @MainActor (Bool) -> Void = { (done: Bool) in
+            guard !answered else { return }
+            answered = true
+            if !done { native() }
+        }
+        webView.evaluateJavaScript("!!(window.VL && VL.pageState && \(script))") { result, _ in answer(result as? Bool ?? false) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { answer(false) }
+    }
+
     private var currentEntry: String? {
         guard let url = webView.url?.absoluteString, ServerRules.origin(of: url) == server.origin else { return nil }
         switch ServerRules.path(of: url) {
@@ -569,6 +582,11 @@ final class ServerViewController: UIViewController, WKNavigationDelegate, WKUIDe
     }
 
     private func openMenu(from anchor: CGRect?, in place: UIView?) {
+        guard closing == nil else { return }
+        askPage("VL.serverMenu && (VL.serverMenu(), true)") { [weak self] in self?.showMenu(from: anchor, in: place) }
+    }
+
+    private func showMenu(from anchor: CGRect?, in place: UIView?) {
         guard closing == nil else { return }
         var items = [NativeSheets.Item(id: "seat", label: labels.seat)]
         if full {
@@ -584,12 +602,12 @@ final class ServerViewController: UIViewController, WKNavigationDelegate, WKUIDe
             case "seat": load(server.origin.text + "/play")
             case "dashboard": load(server.origin.text + "/dash")
             case "settings": load(server.origin.text + "/admin")
-            default: askToLeave()
+            default: showQuestion()
             }
         }
     }
 
-    private func askToLeave() {
+    private func showQuestion() {
         guard closing == nil else { return }
         try? NativeSheets.confirm(on: self, text: labels.leaveQ, yes: labels.leaveYes, no: labels.leaveNo) { [weak self] yes in
             if yes { self?.close(.leave) }

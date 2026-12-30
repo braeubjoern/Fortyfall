@@ -299,6 +299,7 @@ test('player page in the app: one menu button on every screen, clear of the rest
   await call(gm, 'admin:start');
   await f.waitForSelector('#gameScreen:not(.hidden)');
   assert.deepEqual((await menus(f)).map((m) => [m.in, m.text, m.covers]), [['g-head', '', []]]);
+  assert.equal(await f.$eval('#gameScreen .g-head > :first-child', (el) => el.getAttribute('data-app-menu')), 'start', 'on the left, as on the other pages');
   // The page of one seat of the table has it in its bar.
   const seat = await open([{ token: 'a' }, { token: 'b' }], { path: '/play?seat=2' });
   await seat.f.waitForSelector('#seatBar .app-menu');

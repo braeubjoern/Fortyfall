@@ -531,7 +531,6 @@
   const TONES = ['#3b1822', '#0f3036', '#171c38', '#18301f', '#2d1838', '#33200f', '#1d2734', '#3a2c10', '#26122a', '#10292a'];
   const hashOf = (id) => { let h = 7; for (const ch of id) h = (h * 131 + ch.charCodeAt(0)) >>> 0; return h; };
   const bgOf = (id) => TONES[hashOf(id) % TONES.length];
-  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const GOLD = '#e7c06a';
   const INK = '#1f1915';
 

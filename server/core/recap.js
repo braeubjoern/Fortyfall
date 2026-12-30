@@ -16,9 +16,10 @@ const recap = { now: () => Date.now() };
 const lives = () => Object.fromEntries(store.state.players.map((p) => [p.id, p.life]));
 
 // history: { startedAt, endedAt (null while undecided), points: [{ t, life: { [player id]: n } }],
-// changes: [score changes that can cost life, as in state.recent], outs: [{ pid, by, how, t }] }; t = ms since the start.
+// changes: [score changes that can cost life, as in state.recent], outs: [{ pid, by, how, t }],
+// game: the id of its record in the archive once it is won }; t = ms since the start.
 recap.start = () => {
-  store.state.history = { startedAt: recap.now(), endedAt: null, points: [{ t: 0, life: lives() }], changes: [], outs: [] };
+  store.state.history = { startedAt: recap.now(), endedAt: null, points: [{ t: 0, life: lives() }], changes: [], outs: [], game: null };
 };
 
 recap.clear = () => { store.state.history = null; };
@@ -113,6 +114,13 @@ function biggestHit(h, known) {
   const top = lifeEvents(h, known).reduce((a, b) => (a && a.n >= b.n ? a : b), null);
   return top && { pid: top.pid, by: top.by, n: top.n };
 }
+
+// The most life one attack or drain of each player cost another one: { [player id]: n }.
+recap.hits = () => {
+  const best = {};
+  for (const { by, n } of lifeEvents(store.state.history, isPlayer)) if (by) best[by] = Math.max(best[by] || 0, n);
+  return best;
+};
 
 const isPlayer = (id) => store.state.players.some((p) => p.id === id);
 

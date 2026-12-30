@@ -5,7 +5,7 @@
   const $ = (id) => document.getElementById(id);
   // Several players on this device: /play is the table (table.js).
   if (VLShared.table) return;
-  const socket = io({ auth: { v: VL.clientVersion() } });
+  const socket = io({ auth: { v: VL.clientVersion(), page: 'play', touch: matchMedia('(pointer: coarse)').matches } });
   const t = I18N.t;
   // Seat page (/play?seat=<id>): joining or editing one seat of a shared device in full size;
   // everything else happens at the table.
@@ -18,11 +18,16 @@
     $('seatBarText').textContent = t('seat.banner', { n: VLShared.seatNo });
   }
   if (SEAT) VL.appMenu($('seatBar'), { place: 'start' });
-  else { VL.appMenu(document.body, { place: 'corner' }); VL.appMenu(document.querySelector('#gameScreen .g-head'), { symbol: true }); }
+  else { VL.appMenu(document.body, { place: 'corner' }); VL.appMenu(document.querySelector('#gameScreen .g-head'), { place: 'start', symbol: true }); }
   let state = null;
-  const rollView = VLRoll.attach({ state: () => state, offset: () => clockOffset, light: true, busy: () => drawView.running });
+  const rollView = VLRoll.attach({ state: () => state, offset: () => clockOffset, light: true, busy: () => drawView.running || startRoll.running });
   // The draw of the starting player; the question about the seating order waits for it.
   const drawView = VLDraw.attach({ state: () => state, onStart: () => rollView.stop(), onEnd: () => { rollView.flush(); render(); } });
+  // Everybody rolls for the start (settings.startMode 'roll').
+  const startRoll = VLStartRoll.attach({
+    state: () => (me() ? state : null), offset: () => clockOffset, mine: () => me(), roll: (cb) => socket.emit('player:startRoll', {}, cb),
+    leave: VL.shell() || VL.inServerView ? null : () => $('gameLeave').onclick(), onEnd: () => { rollView.flush(); render(); },
+  });
   let editing = !!SEAT && params.get('edit') === '1';
   let selectedColor = null;
   let selectedAvatar = null;
@@ -54,12 +59,16 @@
     onForget() { editing = false; selectedColor = null; selectedAvatar = null; },
   });
   const me = seat.me;
+  // Everybody with a seat or a place for the next game: their colours, avatars and names are taken.
+  const seated = () => [...state.players, ...(state.waiting || [])];
+  // The claim form of the closed screen, opened from the join form during a running game.
+  let claimOpen = false;
 
   // A QR code from the game master (?claim=…) lets this device take over an existing seat.
   let claimCode = new URLSearchParams(location.search).get('claim');
   if (claimCode) history.replaceState(null, '', location.pathname + (SEAT ? `?seat=${encodeURIComponent(SEAT)}` : ''));
 
-  const screens = ['connecting', 'joinScreen', 'closedScreen', 'waitScreen', 'gameScreen', 'noticeScreen', 'restoreScreen'];
+  const screens = ['connecting', 'joinScreen', 'closedScreen', 'waitScreen', 'waitingScreen', 'gameScreen', 'noticeScreen', 'restoreScreen'];
   function show(id) {
     const changed = $(id).classList.contains('hidden');
     screens.forEach((s) => $(s).classList.toggle('hidden', s !== id));
@@ -75,6 +84,11 @@
   // Players can switch it off; the choice is remembered on the device.
   // In the phone app the option is in the settings instead, under System.
   const awake = [...document.querySelectorAll('.awake-toggle')];
+  VL.infoButtons();
+  if (VL.shell() || VL.inServerView) { // there the system keeps the screen on, not the browser
+    const keys = VL.shell()?.hosting?.() ? 'awakeAppInfo awakeHostInfo' : 'awakeAppInfo';
+    document.querySelectorAll('.awake-row .info-btn').forEach((b) => { b.dataset.info = keys; });
+  }
   for (const el of awake) {
     el.parentElement.classList.toggle('hidden', !!VL.shell() || VL.inServerView);
     el.checked = VLKeepAwake.saved();
@@ -89,7 +103,7 @@
     // The hint "several players work best as an app" only once a phone has several players.
     document.body.classList.toggle('one-seat', VLShared.count() <= 1);
     // The version at the end of the page.
-    if (state) document.querySelectorAll('.app-ver').forEach((el) => { el.textContent = `v${state.version}`; });
+    if (state) document.querySelectorAll('.app-ver').forEach((el) => { el.textContent = `v${state.shownVersion || state.version}`; });
     if (state) nameConsole(!!state.app);
   }
 
@@ -131,6 +145,7 @@
     rollView.forget(); // a roll or a draw made while offline is not replayed
     drawView.forget();
     seat.helloDone = false;
+    known.load();
     if (claimCode) {
       const code = claimCode;
       claimCode = null;
@@ -168,19 +183,27 @@
   function takeSeat(code, failed) {
     socket.emit('player:claim', { code, device: VLShared.device() }, (r) => {
       if (!r.ok) return failed(r);
+      if (!r.id) { // the code was for a profile: this device knows the player from now on
+        known.add(r.key);
+        seat.notice = { title: 'known.movedTitle', text: 'known.moved' };
+        return seat.hello();
+      }
       seat.loggedIn(r.id, r.token);
       seat.helloDone = true;
       buzz(30);
       render();
     });
   }
-  $('claimForm').onsubmit = (e) => {
-    e.preventDefault();
-    const code = $('claimInput').value.trim();
+  function typedCode(input, err) {
+    const code = $(input).value.trim();
     if (!code) return;
-    $('claimErr').textContent = '';
-    takeSeat(code, (r) => { $('claimErr').textContent = I18N.err(r); });
-  };
+    $(err).textContent = '';
+    takeSeat(code, (r) => { $(err).textContent = I18N.err(r); });
+  }
+  $('claimForm').onsubmit = (e) => { e.preventDefault(); typedCode('claimInput', 'claimErr'); };
+  // In the join form, for a seat or a profile. Enter must not join.
+  $('codeBtn').onclick = () => typedCode('codeInput', 'codeErr');
+  $('codeInput').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); typedCode('codeInput', 'codeErr'); } };
 
   socket.on('disconnect', () => {
     quickBusy = false;
@@ -201,33 +224,50 @@
     state = s;
     clockOffset = s.serverNow - Date.now();
     drawView.seen(s);
+    startRoll.sync();
     if (s.phase === 'running') rollView.seen(s.roll); else rollView.hide();
     I18N.setLang(s.settings.language);
-    VLThemes.set(s.settings.theme); // saved; applyLook then shows the player's own
-    render();
-    syncDice();
+    document.body.classList.toggle('no-anim', s.settings.animations === false); // play.css: no fade
+    drawFading(() => {
+      VLThemes.set(state.settings.theme); // saved; applyLook then shows the player's own
+      render();
+      syncDice();
+    });
   });
   // ---------------------------------------------------------------- render
   // The page has the look its player chose, in the form already while choosing.
-  function applyLook() {
+  const inForm = () => state.phase === 'lobby' && !state.restore && (!me() || editing);
+  function wantedLook() {
     const p = me();
-    const form = state.phase === 'lobby' && !state.restore && (!p || editing);
-    if (!form) selectedLook = null;
-    const own = state.settings.playerThemes && ((form && selectedLook) || (p && p.theme));
-    VLThemes.set(own || state.settings.theme, { save: false });
+    const own = state.settings.playerThemes && ((inForm() && selectedLook) || (p && p.theme));
+    return own || state.settings.theme;
+  }
+  function applyLook() {
+    if (!inForm()) selectedLook = null;
+    VLThemes.set(wantedLook(), { save: false });
     // The About link shows the look of this page (public/about.js reads it from the address).
     document.querySelectorAll('.about-link[href^="/about"]').forEach((a) => { a.href = `/about?from=/play&look=${VLThemes.current}`; });
+  }
+  // Draws the page with draw(). On the join form another look fades in instead of jumping.
+  function drawFading(draw) {
+    const fades = state && !$('joinScreen').classList.contains('hidden') && wantedLook() !== VLThemes.current;
+    if (fades) VLThemes.fade(draw, state.settings.animations !== false); else draw();
   }
 
   function render() {
     if (kept) return; // the game stays on screen until the state arrives again
     if (!state || !seat.helloDone || !socket.connected) return show('connecting');
+    if (state.phase === 'lobby' && !state.restore) known.prepare(me());
     applyLook();
     syncSeatButtons();
-    VLEnd.sync(state.phase === 'running' && !state.restore && !seat.notice && !SEAT && me() ? state : null, {
+    const live = state.phase === 'running' && !state.restore && !seat.notice && !SEAT && me() ? state : null;
+    VLEnd.sync(live, {
       all: false,
       send: (data, cb) => socket.emit('player:again', data, cb),
+      sendNext: (data, cb) => socket.emit('player:next', data, cb),
+      offset: () => clockOffset,
     });
+    VLClockAsk.sync(live, { all: false, answer: (goOn, cb) => socket.emit('player:clock', { goOn }, cb), offset: () => clockOffset });
     if (seat.notice) {
       $('noticeTitle').textContent = t(seat.notice.title);
       $('noticeText').textContent = t(seat.notice.text, seat.notice.params);
@@ -238,14 +278,21 @@
       document.documentElement.style.removeProperty('--c');
       return show('restoreScreen');
     }
+    // A guest for the next game sees the running game, read only, and the way out.
+    const w = seat.waiting();
+    if (w && !SEAT) return renderWaiting(w);
     const p = me();
     if (!p) {
-      const full = state.players.length >= state.maxPlayers;
-      if (state.phase !== 'lobby' || full) {
-        $('closedScreen').querySelector('h1').textContent = t(full && state.phase === 'lobby' ? 'closed.full' : 'closed.running');
-        return show('closedScreen');
-      }
-      return renderForm(null);
+      const full = seated().length >= state.maxPlayers;
+      // During a running game the join form reserves a place for the next game; the claim form is one tap away from it.
+      const reserve = state.phase === 'running' && !SEAT && !full;
+      if (!reserve) claimOpen = false;
+      if (reserve ? !claimOpen : state.phase === 'lobby' && !full) return renderForm(null);
+      // The claim form of a running game (reserve): a new device, not a game that is closed.
+      $('closedScreen').querySelector('h1').textContent = t(reserve ? 'closed.newDevice' : full && state.phase === 'lobby' ? 'closed.full' : 'closed.running');
+      $('closedText').classList.toggle('hidden', reserve);
+      $('closedBack').classList.toggle('hidden', !reserve); // back to the join form, only from there
+      return show('closedScreen');
     }
     // A seat page is only for joining and editing: the rest happens at the table.
     if (SEAT && !(state.phase === 'lobby' && editing)) return toTable();
@@ -311,30 +358,56 @@
   };
 
   // ---------- join / edit form
+  const known = VLKnown({
+    socket,
+    state: () => state,
+    redraw: () => drawFading(render),
+    // Colour and avatar only as long as nobody else has them; renderForm then takes free ones.
+    pick(x) {
+      const taken = (key) => seated().some((q) => q[key] === x[key]);
+      avatarChoices = null;
+      if (!x) {
+        selectedColor = selectedLook = null;
+        $('nameInput').value = defaultName();
+        return;
+      }
+      $('nameInput').value = x.name;
+      selectedAvatar = taken('avatar') ? null : x.avatar;
+      generatedName = VL.avatarName(x.avatar);
+      avatarPicked = !!selectedAvatar;
+      selectedColor = taken('color') ? null : x.color;
+      selectedLook = (state.settings.playerThemes && x.theme) || null;
+    },
+  });
   let generatedName = null; // the suggested name: the one of the selected avatar (see selectAvatar)
   function renderForm(p) {
     const wasHidden = $('joinScreen').classList.contains('hidden');
     show('joinScreen');
     document.documentElement.style.removeProperty('--c');
-    $('joinTitle').textContent = t(p ? 'join.editTitle' : 'join.title');
-    $('joinBtn').textContent = t(p ? 'join.save' : 'join.submit');
+    // A running game: this form reserves a place for the next one.
+    const running = !p && state.phase === 'running';
+    $('joinTitle').textContent = t(p ? 'join.editTitle' : running ? 'join.nextTitle' : 'join.title');
+    $('joinNext').classList.toggle('hidden', !running);
+    $('joinBtn').textContent = t(p ? 'join.save' : running ? 'join.reserve' : 'join.submit');
+    $('claimOpen').classList.toggle('hidden', !running);
     // Cancel is always there where the form has a page before it: the table, the app's start screen, the lobby.
     $('cancelEdit').classList.toggle('hidden', !(p || SEAT || VL.shell() || VL.inServerView));
-    // The footer (About, Console) only on the first page.
-    document.querySelector('#joinScreen .app-foot').classList.toggle('hidden', !!(p || SEAT));
+    // The footer (About, Console) only on the first page. Not in the app's shell: its menu has the settings, with About.
+    document.querySelector('#joinScreen .app-foot').classList.toggle('hidden', !!(p || SEAT || VL.shell()));
     if (wasHidden) {
       $('nameInput').value = p ? p.name : $('nameInput').value || defaultName();
       if (p) generatedName = VL.avatarName(p.avatar);
       selectedColor = p ? p.color : selectedColor;
-      avatarPicked = false;
+      avatarPicked = !p && known.picked();
       if (p) { selectedAvatar = p.avatar; avatarChoices = null; }
     }
     renderQuick();
+    known.render(p);
     renderLooks();
     $('nameInput').maxLength = state.maxName;
     updateCount();
 
-    const taken = new Set(state.players.filter((o) => !p || o.id !== p.id).map((o) => o.color));
+    const taken = new Set(seated().filter((o) => !p || o.id !== p.id).map((o) => o.color));
     if (selectedColor && taken.has(selectedColor)) selectedColor = null;
     // The first free colour is preselected, so a new player only has to tap "Join".
     if (!selectedColor) { const free = state.palette.find((c) => !taken.has(c.id)); if (free) selectedColor = free.id; }
@@ -346,13 +419,13 @@
         data-color="${c.id}" style="background:${c.hex};color:${VL.textOn(c.hex)}" ${taken.has(c.id) ? 'disabled' : ''}
         aria-label="${VL.colorName(c)}${taken.has(c.id) ? t('taken') : ''}">${c.id === selectedColor ? '✓' : taken.has(c.id) ? '✕' : ''}</button>`).join('');
     $('palette').querySelectorAll('.swatch').forEach((b) => {
-      b.onclick = () => { selectedColor = b.dataset.color; buzz(); renderForm(me()); };
+      b.onclick = () => { selectedColor = b.dataset.color; known.touched(); buzz(); renderForm(me()); };
     });
 
     // Avatars are unique like colours. 16 from the collection are offered, picked at random, the
     // suggested one (when editing: the player's own) first. They stay in place while picking, so
     // the first one can always be picked again.
-    const takenAv = new Set(state.players.filter((o) => !p || o.id !== p.id).map((o) => o.avatar));
+    const takenAv = new Set(seated().filter((o) => !p || o.id !== p.id).map((o) => o.avatar));
     const offered = (id) => !!avatarChoices && avatarChoices.includes(id);
     // The avatars come from the set of the look. In another look there are new ones; an avatar the player chose stays.
     const look = VLThemes.current;
@@ -380,7 +453,7 @@
       <button type="button" class="av-pick ${id === selectedAvatar ? 'sel' : ''}" data-avatar="${id}"
         aria-label="${VL.esc(VL.avatarName(id))}">${VL.avatarPic(id)}</button>`).join('');
     $('avatarGrid').querySelectorAll('.av-pick').forEach((b) => {
-      b.onclick = () => { selectAvatar(b.dataset.avatar, true); buzz(); renderForm(me()); };
+      b.onclick = () => { selectAvatar(b.dataset.avatar, true); known.touched(); buzz(); renderForm(me()); };
     });
   }
 
@@ -393,9 +466,12 @@
     const b = e.target.closest('[data-theme]');
     if (!b) return;
     selectedLook = b.dataset.theme;
+    known.touched();
     buzz();
-    render();
-    $('lookRow').querySelector('[aria-pressed="true"]').focus(); // the buttons are new
+    drawFading(() => {
+      render();
+      $('lookRow').querySelector('[aria-pressed="true"]')?.focus(); // the buttons are new
+    });
   };
 
   // Selects an avatar. Without an own name (field empty, suggested name or name of the avatar so
@@ -417,7 +493,7 @@
   // does not stand in the way: tapping the field empties it, and leaving it empty brings it back.
   // The suggested name brings its avatar along, and the die also deals new avatars to choose from.
   function defaultName() {
-    const others = state.players.filter((o) => !me() || o.id !== me().id);
+    const others = seated().filter((o) => !me() || o.id !== me().id);
     const pick = VL.randomPick(I18N.lang, others.map((o) => o.name), others.map((o) => o.avatar), state.maxName, VLThemes.current);
     generatedName = pick.name;
     selectedAvatar = pick.avatar;
@@ -427,6 +503,7 @@
   }
   $('rerollName').onclick = () => {
     $('nameInput').value = defaultName();
+    known.touched();
     buzz();
     updateCount();
     renderForm(me());
@@ -449,9 +526,10 @@
     $('nameCount').textContent = `${n}/${state ? state.maxName : 28}`;
   }
   $('nameInput').addEventListener('input', () => {
+    known.touched();
     updateCount();
     const match = VLAvatars.byName($('nameInput').value);
-    if (match && match !== selectedAvatar && !state.players.some((o) => o.avatar === match && (!me() || o.id !== me().id))) {
+    if (match && match !== selectedAvatar && !seated().some((o) => o.avatar === match && (!me() || o.id !== me().id))) {
       selectedAvatar = match;
       avatarPicked = true;
       generatedName = VL.avatarName(match);
@@ -476,8 +554,9 @@
         render();
       });
     } else {
-      socket.emit('player:join', { name, color: selectedColor, avatar: selectedAvatar, ...lookData(), device: VLShared.device() }, (r) => {
+      socket.emit('player:join', { name, color: selectedColor, avatar: selectedAvatar, ...lookData(), ...known.joinData(), device: VLShared.device() }, (r) => {
         if (r.error) return ($('joinError').textContent = I18N.err(r));
+        if (r.key) known.add(r.key);
         seat.loggedIn(r.id, r.token);
         buzz(30);
         if (SEAT) return toTable();
@@ -513,6 +592,28 @@
     $('meCard').innerHTML = `<div class="me-av">${VL.avatarSvg(state, p)}</div><div class="me-name">${VL.esc(p.name)}</div><div class="me-sub">${t('wait.me')}</div>`;
     $('waitCount').textContent = t('wait.count', { n: state.players.length, max: state.maxPlayers });
   }
+  // ---------- guest for the next game: the running game in view, read only
+  function renderWaiting(w) {
+    show('waitingScreen');
+    setPlayerColor(VL.hexOf(state, w));
+    $('nextMe').innerHTML = `<div class="me-av">${VL.avatarSvg(state, w)}</div><div class="me-name">${VL.esc(w.name)}</div>`;
+    $('nextOverview').innerHTML = state.players.map((o) => {
+      const oh = VL.hexOf(state, o);
+      return `<div class="ov-chip ro${VL.isDead(o, state) ? ' dead' : ''}" style="--oc:${oh};--ot:${VL.textOn(oh)}">
+        <span class="ov-name">${VL.esc(o.name)}</span><span class="ov-life">${o.life}</span></div>`;
+    }).join('');
+  }
+  $('waitLeave').onclick = () => {
+    $('nextError').textContent = '';
+    socket.emit('player:leave', {}, (r) => {
+      if (r && r.ok) { seat.forget(); return render(); } // the join form again
+      $('nextError').textContent = I18N.err(r);
+    });
+  };
+  // The join form of a running game: the claim form for a new device, and its way back.
+  $('claimOpen').onclick = () => { claimOpen = true; buzz(); render(); };
+  $('closedBack').onclick = () => { claimOpen = false; buzz(); render(); };
+
   // Out of a running game for good. The app has its menu for it.
   $('gameLeave').classList.toggle('hidden', !!VL.shell() || VL.inServerView);
   $('gameLeave').onclick = async () => {
@@ -532,7 +633,7 @@
 
   // ---------- dialogs of the game
   // From the lowest to the topmost, as in play.html. A question of the page (vlConfirm) lies above all of them.
-  const DIALOGS = ['confirmBox', 'atkSheet', 'drnSheet', 'diceSheet', 'blkBox'].map($);
+  const DIALOGS = ['chgSheet', 'confirmBox', 'atkSheet', 'drnSheet', 'diceSheet', 'blkBox'].map($); // chgSheet lowest: read only
   const questionOpen = () => !!document.querySelector('.vl-dialog[open]');
   // Opens or closes d; true when it has just been opened as the topmost. The browser puts what opens last on top, so dialogs that
   // belong above d are opened again. While a question of the page is open nothing new covers it.
@@ -551,9 +652,7 @@
   document.addEventListener('close', (e) => { if (e.target.matches('.vl-dialog') && state) render(); }, true);
   // Escape, the back button and a click beside the sheet close it.
   function dismissable(d, close) {
-    let pressed = null; // a press that began in the sheet does not count
-    d.addEventListener('pointerdown', (e) => { pressed = e.target; });
-    d.addEventListener('click', (e) => { if (e.target === d && pressed === d) close(); });
+    VL.onBackdrop(d, close);
     d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
     // Closed by the system without asking.
     d.addEventListener('close', () => { if (!d.open && !$('gameScreen').classList.contains('hidden')) close(); });
@@ -570,7 +669,7 @@
     show('gameScreen');
     const hex = VL.hexOf(state, p);
     setPlayerColor(hex);
-    $('gName').innerHTML = `<span class="g-av">${VL.avatarSvg(state, p)}</span>${VL.markIconsHtml(state, p)}<span class="g-name-text">${VL.esc(p.name)}</span>`;
+    $('gName').innerHTML = `<span class="g-av${VL.lowLife(p, state) ? ' low' : ''}">${VL.avatarSvg(state, p)}</span>${VL.markIconsHtml(state, p)}<span class="g-name-text">${VL.esc(p.name)}</span>`;
 
     const lifeEl = $('gLife');
     const steps = VL.stepsOf(state.settings).join();
@@ -582,7 +681,10 @@
       lifeEl.insertAdjacentHTML('beforebegin', VL.lifeBtnsHtml(state.settings, 'minus'));
       lifeEl.insertAdjacentHTML('afterend', VL.lifeBtnsHtml(state.settings, 'plus'));
     }
-    lifeEl.innerHTML = VL.lifeHtml(state, p);
+    // The sign shows that changes exist; it sits in its own box so the number does not move.
+    const hasChanges = VL.lastChanges(state, p.id, 1).length > 0;
+    lifeEl.innerHTML = VL.lifeHtml(state, p) + (hasChanges ? '<i class="ico ico-history life-sign" aria-hidden="true"></i>' : '');
+    lifeEl.setAttribute('aria-label', `${p.life}. ${t('last.open')}`);
     if (lastLife !== null && lastLife !== p.life) {
       lifeEl.classList.remove('down', 'up');
       void lifeEl.offsetWidth;
@@ -598,14 +700,14 @@
     const outHtml = openOut
       ? `${VL.esc(t('out.q'))} <button type="button" class="btn" data-out="1">${VL.esc(t('out.confirm'))}</button>`
       : dead ? `${VL.esc(VL.outLabel(p, state))}${back ? ` <button type="button" class="btn" data-out="0">${VL.esc(t('out.back'))}</button>` : ''}` : '';
-    if (gd.dataset.html !== outHtml) { gd.dataset.html = outHtml; gd.innerHTML = outHtml; }
+    VL.setHtml(gd, outHtml);
 
     const win = VL.winner(state);
     const iWon = !!win && win.players.some((o) => o.id === p.id);
     $('gWin').classList.toggle('hidden', !win);
     $('gWin').classList.toggle('me', iWon);
     const winHtml = win ? VLEnd.lineHtml(iWon ? t(win.team ? 'game.winTeam' : 'game.winYou') : t('game.winOther', { name: VL.sideName(win) })) : '';
-    if ($('gWin').dataset.html !== winHtml) { $('gWin').dataset.html = winHtml; $('gWin').innerHTML = winHtml; }
+    VL.setHtml($('gWin'), winHtml);
     if (win) $('gDead').classList.add('hidden');
 
     renderTurn(p, win);
@@ -622,7 +724,7 @@
     $('gOverview').innerHTML = order.map((o) => {
       const oh = VL.hexOf(state, o);
       const cls = ['ov-chip', o.id === p.id ? 'me' : '', VL.isDead(o, state) ? 'dead' : '', o.id === state.startPlayerId ? 'start' : '', active && active.id === o.id ? 'active' : ''].join(' ');
-      return `<div class="${cls}" style="--oc:${oh};--ot:${VL.textOn(oh)}">
+      return `<div class="${cls}" data-pid="${o.id}" role="button" tabindex="0" style="--oc:${oh};--ot:${VL.textOn(oh)}">
         <span class="ov-name">${teams && o.team ? `<b class="ov-team">T${o.team}</b>` : ''}${o.id === state.startPlayerId ? `<span role="img" aria-label="${t('tile.start')}" title="${t('tile.start')}">★</span> ` : ''}${VL.esc(o.name)}</span>
         <span class="ov-life">${o.life}</span>
       </div>`;
@@ -635,17 +737,15 @@
     $('ctrForm').classList.toggle('hidden', !on('counters'));
     $('diceBtn').classList.toggle('hidden', !on('dice'));
     $('diceLine').classList.toggle('hidden', !on('dice'));
-    $('gCmd').innerHTML = VL.cmdRowsHtml(state, p) || `<p class="cmd-hint">${t('game.noOpp')}</p>`;
-    $('gCmd').querySelectorAll('.cbtn').forEach((b) => {
-      b.onclick = () => seat.cmdTap(b);
-    });
+    VL.updateRows($('gCmd'), VL.cmdRowsHtml(state, p) || `<p class="cmd-hint">${t('game.noOpp')}</p>`);
     renderCounters(p);
+    syncChanges();
     syncUndo();
     seat.sync(p);
     syncAttack(p);
     syncDrain(p);
     const mkHtml = VL.markersHtml(state, p);
-    if ($('gMk').dataset.html !== mkHtml) { $('gMk').dataset.html = mkHtml; $('gMk').innerHTML = mkHtml; }
+    VL.setHtml($('gMk'), mkHtml);
     $('gMk').classList.toggle('hidden', !mkHtml);
     const help = VL.partsHelpHtml(state, helpOpen);
     if ($('gHelp').dataset.html !== help) { $('gHelp').dataset.html = help; VL.replaceKeepFocus($('gHelp'), help); }
@@ -662,13 +762,17 @@
   // Poison, commander tax and own counters.
   function renderCounters(p) {
     const html = VL.countersHtml(state, p);
-    if ($('gCtr').dataset.html !== html) { $('gCtr').dataset.html = html; $('gCtr').innerHTML = html; }
+    if ($('gCtr').dataset.html !== html) { $('gCtr').dataset.html = html; VL.updateRows($('gCtr'), html); }
     $('ctrForm').classList.toggle('hidden', (p.counters || []).length >= 3 || !VL.partOn(state, 'counters'));
   }
   // One listener for the out box: its buttons are redrawn with the state.
   $('gDead').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-out]');
     if (b) socket.emit('player:out', { on: b.dataset.out === '1' }, () => {}); // a refused change shows in the next state
+  });
+  $('gCmd').addEventListener('click', (e) => {
+    const b = e.target.closest('.cbtn');
+    if (b) seat.cmdTap(b);
   });
   $('gCtr').addEventListener('click', (e) => {
     const b = e.target.closest('.ctr-del, .cbtn');
@@ -698,20 +802,74 @@
     diceSheet(false);
     socket.emit('player:roll', { kind: b.dataset.roll }, (r) => {
       if (r && r.ok) return;
-      $('diceErr').textContent = I18N.err(r || {});
+      $('diceErr').textContent = I18N.err(r);
       setTimeout(() => { $('diceErr').textContent = ''; }, 3000);
     });
   });
   function syncDice() {
     const locked = !!state && VL.rollLocked(state, Date.now() + clockOffset);
     const btns = VL.diceHtml(locked ? 'disabled' : '');
-    $('diceBtn').disabled = locked;
-    if ($('diceBtns').dataset.html !== btns) { $('diceBtns').dataset.html = btns; $('diceBtns').innerHTML = btns; }
+    $('diceBtn').disabled = locked || kept;
+    VL.setHtml($('diceBtns'), btns);
     const roll = state && state.roll;
     const html = state ? VL.rollLineHtml(state, roll, Date.now() + clockOffset) : '';
-    if ($('diceResult').dataset.html !== html) { $('diceResult').dataset.html = html; $('diceResult').innerHTML = html; }
+    VL.setHtml($('diceResult'), html);
   }
   setInterval(syncDice, 100); // also the pace of the spinning faces
+
+  // Last changes of a player's scores: read only. Opened by the own life total or an overview chip; it follows
+  // new states, and closes when the game screen goes or the player is gone (show, syncChanges).
+  const chgSheet = $('chgSheet');
+  let chgPid = null; // whose changes the sheet shows
+  function openChanges(pid) {
+    chgPid = pid;
+    setDialog(chgSheet, true);
+    syncChanges();
+  }
+  function closeChanges() { setDialog(chgSheet, false); }
+  function syncChanges() {
+    if (!chgSheet.open) return;
+    const p = state && state.players.find((o) => o.id === chgPid);
+    if (!p) return void closeChanges();
+    $('chgTitle').textContent = t('last.title', { name: p.name });
+    const html = changesHtml(p);
+    const list = $('chgList');
+    VL.setHtml(list, html);
+  }
+  // The changes as rows, newest first; the time is the server's clock. Names are escaped by VL.changeLabel.
+  function changesHtml(p) {
+    const rows = VL.lastChanges(state, p.id);
+    if (!rows.length) return `<li class="chg-none">${VL.esc(t('last.none'))}</li>`;
+    const now = Date.now() + clockOffset;
+    return rows.map(({ e, life }) => {
+      const min = Math.floor((now - e.at) / 60000);
+      const when = min < 1 ? t('last.now') : t('last.min', { n: min });
+      return `<li class="chg-row"><span class="chg-what">${VL.changeLabel(state, e)}</span>`
+        + `<span class="chg-when">${VL.esc(when)}</span>${life !== null ? `<span class="chg-life">→ ${life}</span>` : ''}</li>`;
+    }).join('');
+  }
+  $('chgClose').onclick = closeChanges;
+  $('chgCancel').onclick = closeChanges;
+  dismissable(chgSheet, closeChanges);
+  const openOwn = () => { const p = me(); if (p) openChanges(p.id); };
+  $('gLife').addEventListener('click', openOwn);
+  $('gLife').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    openOwn();
+  });
+  const chipKey = (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    openChanges(e.target.dataset.pid);
+  };
+  $('gOverview').addEventListener('click', (e) => {
+    const c = e.target.closest('.ov-chip');
+    if (c) openChanges(c.dataset.pid);
+  });
+  $('gOverview').addEventListener('keydown', (e) => {
+    if (e.target.classList.contains('ov-chip')) chipKey(e);
+  });
   $('gMk').addEventListener('click', (e) => {
     const b = e.target.closest('.mk-chip');
     if (b) seat.markerTap(b);
@@ -804,7 +962,7 @@
     if (!on || tn.status !== 'confirm' || tn.order.indexOf(p.id) !== tn.confirmed) setDialog($('confirmBox'), false);
     panel.classList.remove('mine');
     if (!on) { wasMyTurn = false; return; }
-    const name = (id) => { const o = state.players.find((x) => x.id === id); return o ? VL.esc(o.name) : '?'; };
+    const name = (id) => VL.nameHtml(state, id);
 
     if (tn.status === 'seating') {
       panel.innerHTML = `<div class="t-msg">${t('pturn.seating')}</div>`;
@@ -813,7 +971,7 @@
       if (k === tn.confirmed) {
         $('confirmText').innerHTML = k === 0 ? t('pturn.first') : t('pturn.after', { name: name(tn.order[k - 1]) });
         $('confirmOrder').innerHTML = tn.order.map((id) => `<li class="${id === p.id ? 'me' : ''}">${name(id)}</li>`).join('');
-        if (!drawView.running && setDialog($('confirmBox'), true)) $('confirmBox').querySelector('.confirm-card').focus(); // no answer by a stray Enter
+        if (!drawView.running && !startRoll.running && setDialog($('confirmBox'), true)) $('confirmBox').querySelector('.confirm-card').focus(); // no answer by a stray Enter
         panel.innerHTML = `<div class="t-msg">${t('pturn.pleaseConfirm')}</div>`;
       } else {
         panel.innerHTML = `<div class="t-msg">${k >= 0 && k < tn.confirmed ? t('pturn.confirmed') : ''}${t('pturn.waitFor', { name: name(tn.order[tn.confirmed]), i: tn.confirmed + 1, n: tn.order.length })}</div>`;
@@ -853,7 +1011,7 @@
     }
     VL.tickTimers(state, clockOffset);
   }
-  setInterval(() => state && VL.tickTimers(state, clockOffset), 250);
+  setInterval(() => { if (state) { VL.tickTimers(state, clockOffset); syncChanges(); } }, 250); // the times of the changes age too
   $('confirmYes').onclick = () => seat.confirmOrder(true);
   $('confirmNo').onclick = () => seat.confirmOrder(false);
 

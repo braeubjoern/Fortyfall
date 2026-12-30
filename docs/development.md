@@ -13,43 +13,60 @@ server/
     gamemodes.js      checks the mode files (the host reads gamemodes/)
     state.js          game state: fresh session, players, seats, restore of a saved state
     game.js           game rules: turns, life, commander damage, poison, tax, counters, markers, dice, attacks
-    recent.js         the last score changes (dashboard badges) and undo
+    recent.js         the last score changes (dashboard badges, last changes on the phone) and undo
+    next.js           the countdown to the next game after a won one
+    quick.js          Quickplay: a game with random names, all players on one device
     recap.js          course of the game for the recap after it (life totals, who went out how, biggest hit)
     clients.js        connected players, one-time codes for "New device"
+    archive.js        saved players (profiles) and the games that were won
+    import.js         reads an exported history back in
     view.js           gameView(): the state the pages see, and settle() before each send
     connect.js        connect(): registers the events of one connection on the host's io and socket
     events/player.js  phone and dashboard events (player:*, display:hello)
     events/admin.js   console events (admin:*), except the PIN, log and host settings
     events/table.js   seats and turns (admin:seat, admin:seatPos, admin:table, admin:turn)
+    events/archive.js profiles of a phone, statistics, played games, export and import
   config.js           settings from the environment (see setup.md)
   gamemodes.js        reads gamemodes/ and hands the files to core/gamemodes.js
   state.js            saves and loads the state file; store.state itself is in core/state.js
+  archive.js          loads and saves archive.json (players and played games)
   broadcast.js        publicState() and broadcast() to all clients
   log.js              action log
   pin.js              admin PIN and login attempts
   network.js          allowed host names, LAN address, links for QR codes
+  phones.js           when a phone last opened the join page, for the help at the QR code
   mdns.js             local name <name>.local and DNS-SD
   update.js           asks GitHub for a newer release (hint in the console)
+  find.js             search for Fortyfall on ports 3000 to 3009 of the own network (only on request)
+  transfer.js         transfer PIN (6 digits, 10 minutes, void after 5 wrong tries) and the routes GET /api/transfer, POST /api/transfer/check, POST /api/transfer
   http.js             pages, /api/join-info, /healthz
   sockets/index.js    Socket.IO setup: logging, rate limit, admin check, player removal
   sockets/admin.js    console events that belong to the server (PIN, log, QR code, host settings)
-  sockets/quick.js    Quickplay from the join page (the game itself: core/quick.js, also for the phone app)
+  sockets/quick.js    Quickplay from the join page (the game itself: core/quick.js)
   sockets/tv.js       Play again on the TV that runs the server itself (Android TV app)
+  sockets/transfer.js transfer events: PIN, check, get and send of players and games
 gamemodes/            game modes (formats), one JSON file each, read at start; see gamemodes/README.md
 public/index.html     dashboard (/dash), console (/admin), dashboard with a link to the console (/)
   display.js          dashboard: lobby, tiles, change badges, draw and roll overlays
   console.js          game master console: login, status line, open attacks, tabs and what all tabs share
   console-game.js     tab Game: start, turn, dice, start over, addresses to join
-  console-players.js  tab Players: rows, avatar dialog, "New device"
-  console-seats.js    tab Seats: table editor, order of the turns
+  console-players.js  page Active players under Players: rows, avatar dialog, "New device"
+  console-seats.js    page Seats under Players: table editor, order of the turns
+  console-history.js  tab History: statistics of the saved players, the games that were won, export
+  console-transfer.js fold Import/Export in tab System: moving players and games to another device
   console-settings.js tabs Ruleset and System
+  connect-help.js     "Problems?" help for phones that cannot connect (console)
   morph.js            VLMorph and VLSet: update a page and keep the focus and typed text (see below)
   fx.js               life effects (blood, sparks)
   roll-view.js        the big dice and coin picture of a roll
   draw-view.js        the draw of the starting player, on the dashboard, the phones and the table
+  start-roll.js       everybody rolls a d20 for the start, on the same three
+  rules-summary.js    the rules of a closed group in short, for the tab Ruleset
   recap.js            winner and recap (chart and facts), on the dashboard and in end.js
   end.js              dialog at the end of a game on the phones and the table
+  clock-ask.js        dialog when time is up with no winner: keep playing or end as a draw
 public/play.html      phones (/play)
+  known.js            players this device knows, in the join form (only secret keys are kept here)
   play.js             join, waiting and game screen of one player
   table.js, shared.js several players on one phone (table view)
   seat.js             one player for both: login, attack, block, undo, conceding, without drawing
@@ -62,6 +79,7 @@ public/avatar-styles.js  the other three styles, browser only
 public/avatars/<set>.js  the shapes of the 100 avatars of a look, loaded only when a page shows one of them
 public/themes.js      the looks and their player colours
 public/dialog.js      questions of the pages (vlConfirm), as a <dialog>
+public/digits.js      digit wheels for number fields on touch screens
 public/keepawake.js   keep the screen on (Wake Lock, silent-video fallback; in the phone app the system does it)
 public/sw.js, manifest.webmanifest  web app manifest and service worker for "Install as app"
 public/about.html     about page (/about), logic in about.js; licenses.json/.txt are generated
@@ -100,6 +118,7 @@ flowchart TB
   subgraph disk["Data folder"]
     direction LR
     F["state.json<br/>game and settings"]
+    H["archive.json<br/>players and played games"]
     K["admin.json<br/>PIN as hash"]
     L["logs/<br/>action log"]
   end
@@ -112,6 +131,7 @@ flowchart TB
 
   G -- "read at start" --> S
   S <-- "saved after 300 ms,<br/>loaded at start" --> F
+  S <-- "saved after changes,<br/>loaded at start" --> H
   S <-- "PIN check" --> K
   S -- "one line per action" --> L
 ```
@@ -134,19 +154,23 @@ so other modules always read it through `store`. The main fields:
 | Field | Contents |
 |-------|----------|
 | `phase` | `'lobby'` or `'running'` |
-| `settings` | `format`, `startingLife`, `sharedLife`, `cmdAffectsLife`, `autoStart`, `animations`, `turnTimer` (`null` = off, `0` = no limit, else seconds), `combatPause`, `cmdLethal`, `parts`, `opts` (see `VL.OPTIONS`), `language`, `theme`, `playerThemes` (players may choose their own look), `quickplay`, `mdnsName`, `publicUrl` (own address for QR codes, missing = default) |
-| `players` | `id`, `token`, `device` (random id of the device, only on the server), `name`, `color`, `avatar`, `theme` (own look, `null` = the one of the game), `team`, `partner` (two commanders), `life`, `cmd`, `poison`, `tax`, `counters`, `energy`, `experience`, `conceded`, `out` (confirmed, `confirmOut` option) |
+| `startRoll` | The rolls for the start, `null` without them: `rolls` by player (`result`, `at`), `among` (still in the running), `open` (have to roll), `tie`, `since`, `doneAt` |
+| `settings` | `format`, `startingLife`, `sharedLife`, `cmdAffectsLife`, `startMode` (`roll`, `auto` or `manual`), `animations`, `turnTimer` (`null` = off, `0` = no limit, else seconds), `combatPause`, `goal` (score that wins, `null` = none), `steps` (life buttons), `cmdLethal`, `parts`, `opts` (see `VL.OPTIONS`), `ownModes`, `language`, `theme`, `playerThemes` (players may choose their own look), `quickplay`, `nextGame` (everybody may start the next game), `updateCheck`, `mdnsName`, `publicUrl` (own address for QR codes, missing = default) |
+| `players` | `id`, `token`, `device` (random id of the device), `profile` (id of the saved player, `null` = guest), `name`, `color`, `avatar`, `theme` (own look, `null` = the one of the game), `team`, `partner` (two commanders), `life`, `cmd`, `cmdFree` (commander damage that cost no life), `poison`, `tax`, `counters`, `energy`, `experience`, `blessing`, `conceded`, `out` (confirmed, `confirmOut` option) |
+| `waiting` | who joined during a running game and plays in the next one |
+| `goal` | goal of the running game, a new one in the settings counts from the next game |
 | `startPlayerId`, `round` | starting player; `round` counts the starts, so displays play the draw animation once |
 | `table` | `shape` and one seat per player (`x`, `y` from 0 to 1, `pid`) |
 | `turn` | `status` (`off`, `seating`, `confirm`, `running`), `order`, `confirmed`, `active`, `startedAt`, `combatAt`, `number`, `issue` |
 | `markers` | `monarch`, `initiative`: player id or `null` |
 | `shared` | `dayNight` (`null`, `day`, `night`) and `storm`, one value for the whole table |
-| `clock` | time limit of the game: `endsAt`, `extra` (`null`, extra turn 1 to 5, 6 = over), see `VL.clockState()` |
+| `clock` | time limit of the game: `endsAt`, `extra` (`null`, extra turn 1 to 5, 6 = over), `goOn` (keep playing after the time), see `VL.clockState()` |
 | `match` | `wins`: games won per side (`VL.sideKeyOf()`), the running game is added by `VL.matchWins()` |
-| `recent` | the last score changes, newest last: at least the last 20 and all of the past 10 s, up to 400 (see below) |
+| `recent` | the last score changes, newest last: the newest 5 of every player and all of about the past 10 s, up to 400 (see below) |
 | `attacks` | open attacks (Attack button) `{ id, from, to, dmg, cmd, slot, at, cancel }`, oldest first (see below) |
-| `roll` | the latest roll `{ id, kind, result, by, at }` or `null` |
+| `roll` | the latest roll `{ id, kind, result, by, at, until, name }` or `null` |
 | `history` | course of the running game for the recap, `null` in the lobby; the pages only get the summary `recap` (see below) |
+| `next` | countdown to the next game `{ by, at }` or `null` |
 
 Players:
 
@@ -161,8 +185,8 @@ Players:
 
 Sending and saving:
 
-- `publicState()` (`server/broadcast.js`) is sent as `state` to everyone: the fields above without
-  tokens (`publicPlayer()`), plus palette, formats, limits, server time, local name, own address,
+- `publicState()` (`server/broadcast.js`) is sent as `state` to everyone: the fields above, players without
+  `token`, `device`, `profile` and `cmdFree` (`publicPlayer()`), plus palette, formats, limits, server time, local name, own address,
   restore prompt and `pinSetup`.
 - Saving is debounced (300 ms). `flushSave()` writes immediately (on `SIGTERM`/`SIGINT` and when
   the desktop app quits).
@@ -170,17 +194,18 @@ Sending and saving:
   session starts and only the settings carry over, completed with defaults for missing ones. **When you change a field
   of the game or of a player, raise `SCHEMA`.** `test/core.test.js` reminds you. Settings need no new number.
 - Pages, scripts and styles are sent with `Cache-Control: no-cache`, so every load checks for a newer file.
-  A page that connects to another version or build fetches its files again and reloads once.
+  A page that connects to a server with another version, build or other files fetches its files again and reloads once.
 
 ### Changes and undo
 
-`server/core/recent.js` records every change of life, commander damage, poison, tax and own counters that a
+`server/core/recent.js` records every change of life, commander damage, poison, tax, energy, experience and own counters that a
 player or the console (`by: 'gm'`) made.
 
 - Taps of the same kind on the same target within 3 s merge into one entry. The dashboard shows an
   entry for 4 s.
 - `player:undo` reverts the player's own newest entry if it is at most 10 s old. The phone offers it
   for 8 s.
+- The newest 5 entries of every player stay for the whole game. The phone lists them (`VL.lastChanges()`).
 - Entries with the same `group` belong together. They never merge with taps, and undo reverts the
   whole group.
 
@@ -225,28 +250,36 @@ A player can roll once every 2 s.
 
 ### Events
 
+A `player:join` during a running game puts the guest into `state.waiting` and answers with `waiting: true`. `seatWaiting()`
+moves these guests to the players when the next game starts or the game goes back to the lobby. Until then they can only
+leave.
+
 Every client event answers `{ ok: true, … }` or `{ error: 'err.code', params }`.
 
-Events, as handled in `server/core/events/` (the console's PIN, log and settings events in `server/sockets/admin.js`, `player:quick` in `server/sockets/quick.js`):
+Events, as handled in `server/core/events/` (the console's PIN, log and settings events in `server/sockets/admin.js`, the others that need the server in `quick.js`, `tv.js` and `transfer.js` there):
 
 | Sender | Events |
 |--------|--------|
-| Phone | `player:hello`, `player:claim`, `player:join` (each also with `device`), `player:quick` (`format`, `count`), `player:startTable` (`format`, or `current` for the rules as they are set; `tokens` of everybody who joined), `player:again` (after a win: the next game, with `quit` back to an empty lobby; `tokens`, not needed on the phone that hosts), `player:update`, `player:leave`, `player:partner`; in the game: `player:life` (±1, ±5), `player:cmd` (±1, `slot` 2 = second commander), `player:poison` (±1), `player:tax` (± its step, `slot`), `player:energy` and `player:experience` (±1), `player:counter` (±1), `player:out` (`on`), `player:shared` (`kind`, `value`), `player:undo`, `player:drain` (`n`, `gain`), `player:concede` (`on`), `player:attack` (`to`, `dmg`, `cmd`, `slot`), `player:attackWithdraw` (`id`), `player:attackCancel` (`id`), `player:attackKeep` (`id`), `player:block` (`id`, `block`, `blockCmd`), `player:marker` (`kind`, `on`), `player:roll` (`d6`, `d20`, `coin`; also in the lobby); own counters (also in the lobby): `player:counterAdd`, `player:counterRemove`; turns: `player:confirmOrder`, `player:combat`, `player:endTurn` |
-| Dashboard | `display:hello` |
-| Game master | `admin:auth`, `admin:setupPin` (first start, local only); after the login: `admin:changePin`, `admin:log`, `admin:claimCode`, `admin:restore`, `admin:start`, `admin:restart`, `admin:rerollStart`, `admin:toLobby`, `admin:resetAll`, `admin:settings`, `admin:edit`, `admin:team`, `admin:kick`, `admin:life`, `admin:cmd`, `admin:poison`, `admin:tax`, `admin:energy`, `admin:experience`, `admin:counter`, `admin:out` (`id`, `on`), `admin:shared` (`kind`, `value`), `admin:partner`, `admin:concede` (`id`, `on`), `admin:marker` (`id` `null` = nobody), `admin:attackConfirm` (`id`), `admin:attackWithdraw` (`id`), `admin:roll`, `admin:seat`, `admin:seatPos`, `admin:table`, `admin:turn` |
-| Server | `state`, `claimed`, `replaced`, `kicked`, `resession`, `admin:revoked` |
+| Phone | `player:hello`, `player:claim`, `player:join` (each also with `device`), `player:quick` (`format`, `count`), `player:startRoll` (the d20 for the start of the game), `player:startTable` (`format`, or `current` for the rules as they are set; `tokens` of everybody who joined), `player:again` (after a win: the next game, with `quit` back to an empty lobby; with `stop` it ends a running game and everybody stays joined; `tokens`, not needed on the phone that hosts), `player:clock` (`goOn`: keep playing or end as a draw, when time is up; `tokens` as for `player:again`), `player:next` (`on`: start or stop the countdown to the next game), `player:update`, `player:leave`, `player:profiles` (`keys`), `player:profileForget` (`key`), `player:partner`; in the game: `player:life` (± a life button), `player:cmd` (±1, `slot` 2 = second commander), `player:poison` (±1), `player:tax` (± its step, `slot`), `player:energy` and `player:experience` (±1), `player:counter` (±1), `player:out` (`on`), `player:shared` (`kind`, `value`), `player:undo`, `player:drain` (`n`, `gain`), `player:concede` (`on`), `player:attack` (`to`, `dmg`, `cmd`, `slot`), `player:attackWithdraw` (`id`), `player:attackCancel` (`id`), `player:attackKeep` (`id`), `player:block` (`id`, `block`, `blockCmd`), `player:marker` (`kind`, `on`), `player:blessing` (`on`), `player:roll` (`d6`, `d20`, `coin`; also in the lobby); own counters (also in the lobby): `player:counterAdd`, `player:counterRemove`; turns: `player:confirmOrder`, `player:combat`, `player:endTurn` |
+| Dashboard | `display:hello`, `tv:again` (the next game after a win, only on the TV that runs the server) |
+| Game master | `admin:auth`, `admin:setupPin` (first start, local only); after the login: `admin:changePin`, `admin:log`, `admin:claimCode`, `admin:history` (`games`), `admin:historyExport`, `admin:importPart` (`n`, `text`), `admin:importCheck`, `admin:importRun`, `admin:gameDelete` (`id`), `admin:historyClear`, `admin:profileDelete` (`id`), `admin:restore`, `admin:start`, `admin:restart`, `admin:rerollStart`, `admin:toLobby`, `admin:clockGoOn`, `admin:resetAll`, `admin:settings`, `admin:edit`, `admin:team`, `admin:kick`, `admin:life`, `admin:cmd`, `admin:poison`, `admin:tax`, `admin:energy`, `admin:experience`, `admin:counter`, `admin:out` (`id`, `on`), `admin:shared` (`kind`, `value`), `admin:partner`, `admin:concede` (`id`, `on`), `admin:marker` (`id` `null` = nobody), `admin:blessing` (`id`, `on`), `admin:modeSave` (`name`), `admin:modeUpdate` (`id`), `admin:modeDelete` (`id`), `admin:attackConfirm` (`id`), `admin:attackWithdraw` (`id`), `admin:roll`, `admin:seat`, `admin:seatPos`, `admin:table`, `admin:turn`; transfer: `admin:transferOpen`, `admin:transferClose`, and only in the desktop app `admin:transferFind`, `admin:transferPrepare`, `admin:transferRun` |
+| Server | `state`, `claimed`, `replaced`, `kicked`, `resession`, `admin:revoked`, `transfer:end` |
 
 While a saved session waits for the restore decision, the console's game actions are refused with
-`err.restoreFirst`. Only `admin:restore` works, besides login, PIN change, log and `admin:claimCode`.
+`err.restoreFirst`. Only `admin:restore` and what does not touch the game work, such as login, PIN change,
+log and reading the history.
 
 Routes: `/`, `/dash`, `/admin` → `index.html`; `/play` → `play.html`; `/about` → `about.html`;
-`/api/join-info` (join URL, dashboard URL and console URL, with QR SVGs); `/healthz` (JSON with app, version and local name,
-used by the Android TV app to recognise a server); `/fonts/…` from `node_modules/@fontsource`; everything else from `public/`.
+`/api/join-info` (join URL, dashboard URL and console URL, with QR SVGs); `/healthz` (JSON with app, version, name and kind,
+used by the apps to recognise a server); `/api/transfer` and `/api/transfer/check` (history transfer, only with the PIN); `/fonts/…` from `node_modules/@fontsource`; everything else from `public/`.
 
 ## Build number
 
-A pull request sets `"build": <number>` in `package.json`. The System tab and About then show the
-version with it, such as `0.5.0pr75`. Without the field nothing is added. `/healthz`, tags and image names keep the plain version.
+A pull request sets `"build": <number>` in `package.json`. Every place in the app and the server log then
+shows the version with it, such as `0.5.0pr75`. Without the field nothing is added. Tags, image names and `version` in `/healthz`
+keep the plain version, `shownVersion` there has the number.
+The Android apps also carry it in their version name. iOS allows only digits and dots there, so on an iPhone it shows
+inside the app only.
 About reads `public/licenses.json`, so run `npm run licenses` after setting or changing the field.
 
 ## Security design
@@ -286,6 +319,8 @@ Server errors are keys, shown with `I18N.err()`. The desktop app has its own `TE
 keys fall back to English.
 
 ## CSS
+
+Every change to the interface follows the [design guide](design.md).
 
 Tailwind CSS v4. `styles/theme.css` (tokens, base components), `styles/themes/` (other themes),
 `styles/display.css` (dashboard, with the console from `styles/console/`), `styles/play.css`, `styles/about.css`.
@@ -420,7 +455,8 @@ node mobile/scripts/build.mjs [folder]   # the app root and lan/, the folder oth
 ```
 
 [mobile/README.md](../mobile/README.md) explains the Android and iOS builds. The workflows `mobile-android.yml` and
-`mobile-ios.yml` run them in GitHub Actions when started by hand.
+`mobile-ios.yml` test and build them in GitHub Actions when started by hand or by another workflow. The packages of a release
+come from `desktop.yml`.
 
 You can run the app in a browser on your computer. A network part in Node.js then takes the place of the native one:
 
@@ -428,7 +464,7 @@ You can run the app in a browser on your computer. A network part in Node.js the
 node mobile/dev/run.mjs                  # the shell on 127.0.0.1:8080, phones on ports 3000 to 3009
 ```
 
-Open `http://127.0.0.1:8080` and choose **Host a game**. Real phones on the same network can join. The terminal
+Open `http://127.0.0.1:8080` and choose **Open**. Real phones on the same network can join. The terminal
 prints their address. `--port` sets the first of the ten ports for the phones, `--shell-port` the port of the shell.
 With `0` the system chooses.
 
@@ -452,7 +488,7 @@ with a stand-in for the native part.
 
 ## Testing
 
-Needs Node.js 22 or newer, like the app itself.
+Needs Node.js 24, like the app itself.
 
 ```bash
 npm test                         # unit, server and security tests (Node test runner)
@@ -463,17 +499,19 @@ npm run test:all                 # both
 
 | Files in `test/` | Cover |
 |------|--------|
-| `game`, `attack`, `recap`, `rules`, `switch-*` | The rules, straight at the core (`core-host.js`) |
+| `game`, `attack`, `recap`, `rules`, `switch-*`, `start-roll`, `waiting`, `next`, `quick`, `random` | The rules, straight at the core (`core-host.js`) |
 | `core` | The core without Node.js: loads alone, plays a whole game, saves and restores |
 | `server`, `security`, `log`, `update`, `mdns`, `gamemodes` | The real server over Socket.IO |
 | `unit`, `themes`, `icons`, `avatar-styles`, `look-css` | Shared helpers, texts in both languages, looks and avatars complete |
+| `archive`, `import`, `transfer`, `transfer-events`, `find` | Saved players and played games, moving them to another device, the search in the network |
+| `known`, `connect-help`, `phones`, `console-*`, `rules-summary` | Single parts of the pages and the server, without a browser |
 | `runtime` | The app with only the shipped dependency files |
 | `mobile-*` | The phone app without a phone: build, game host, network part, native projects |
 | `e2e/*` | Everything in Chromium. A script error or CSP violation fails the test |
 
 Every test starts its own server (`test/helpers.js`) on a free port with a temporary state folder, so files can run at the
 same time. `launch()` in the helpers opens the browser without animations and taps the draw of the starting player away.
-`draw: true` keeps both. Wait for something to happen, not for a fixed time.
+`draw: true` keeps both. Tests start with the automatic draw, `startMode: 'roll'` lets the players roll. Wait for something to happen, not for a fixed time.
 `CHROMIUM_PATH` points the browser tests at another Chromium binary.
 
 Manual run:

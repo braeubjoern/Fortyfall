@@ -34,9 +34,9 @@ window.FortyfallNative = (function () {
 
   // The plugin rejects when a scan fails, the shell gets the reason as an answer. Only a camera that cannot be used
   // is told apart: then the settings help.
-  async function scan({ help, cancel }) {
+  async function scan({ help, cancel, color }) {
     try {
-      return await appUi.scan({ help, cancel });
+      return await appUi.scan({ help, cancel, color });
     } catch (e) {
       return { error: e && e.code === 'CAMERA' ? 'CAMERA' : 'SCAN' };
     }

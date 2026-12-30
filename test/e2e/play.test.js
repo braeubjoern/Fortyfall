@@ -188,6 +188,36 @@ test('turn timer: the active player pauses it for the combat phase', { skip }, (
   await other.waitForSelector('.t-combat', { state: 'detached' });
 }));
 
+test('commander damage: a click that spans an update counts, and the focus stays for the next key', { skip }, () => run(async () => {
+  const gm = await admin(srv);
+  const p = await phone('Anna'); await join(p, 'Anna');
+  const ben = await srv.connect();
+  assert.ok((await call(ben, 'player:join', { name: 'Ben', color: COLORS.at(-1), avatar: AVATARS.ids.at(-1) })).ok);
+  await call(gm, 'admin:start');
+  await p.waitForSelector('#gameScreen:not(.hidden)');
+  for (const [list, plus] of [['#gCmd', '#gCmd .cbtn[data-d="1"]'], ['#gCtr', '#gCtr .cbtn[data-k="poison"][data-d="1"]']]) {
+    const shows = (n) => p.waitForFunction(([q, v]) => document.querySelector(q + ' .cmd-val').textContent === v, [list, String(n)]);
+    await p.hover(plus);
+    await p.mouse.down();
+    await p.mouse.up();
+    await p.mouse.down(); // the second click starts before the answer to the first one
+    await shows(1);
+    await p.mouse.up();
+    await shows(2);
+    await p.mouse.down();
+    const life = 39 - (list === '#gCmd' ? 0 : 1);
+    await call(ben, 'player:life', { delta: -1 }); // somebody else's change
+    await p.waitForFunction((v) => [...document.querySelectorAll('#gOverview .ov-life')].some((e) => e.textContent === v), String(life));
+    await p.mouse.up();
+    await shows(3);
+    await p.focus(plus);
+    await p.keyboard.press('Enter');
+    await shows(4);
+    await p.keyboard.press('Enter');
+    await shows(5);
+  }
+}));
+
 test('counters: poison, commander tax and an own counter on the phone', { skip }, () => run(async () => {
   const gm = await console_();
   const a = await phone('Anna'); await join(a, 'Anna');
@@ -200,7 +230,7 @@ test('counters: poison, commander tax and an own counter on the phone', { skip }
   await a.waitForSelector('#gCtr .ctr-row:nth-child(2) .cmd-val:text("2")');
   // every -/+ says what it changes
   assert.match(await a.getAttribute('#gCtr .cbtn[data-k="poison"][data-d="-1"]', 'aria-label'), /^(Poison|Giftmarken): −1$/);
-  assert.match(await a.getAttribute('#gCtr .cbtn[data-k="tax"][data-d="2"]', 'aria-label'), /^Commander [Tt]ax: \+2$/);
+  assert.match(await a.getAttribute('#gCtr .cbtn[data-k="tax"][data-d="2"]', 'aria-label'), /^Tax: \+2$/);
   assert.match(await a.getAttribute('#gCmd .cbtn[data-d="1"]', 'aria-label'), /^(Commander-Schaden von|Commander damage from) Ben: \+1$/);
   // the starting player's star is a picture with a name
   await a.waitForSelector('#gOverview [role="img"]:has-text("★")');
@@ -488,6 +518,8 @@ test('device switch by typing the code of the console', { skip }, () => run(asyn
   assert.match(code, /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/);
   const fresh = await phone('new');
   await fresh.goto(srv.url + '/play');
+  await fresh.waitForSelector('#joinScreen:not(.hidden)');
+  await fresh.click('#claimOpen');
   await fresh.waitForSelector('#closedScreen:not(.hidden)');
   await fresh.fill('#claimInput', 'xxxx-xxxx');
   await fresh.click('#claimBtn');

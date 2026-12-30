@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const host = require('./core/host');
 const core = require('./core/state');
-const { STATE_FILE, VERSION, SHOWN_VERSION, mdnsName, ownUrl } = require('./config');
+const { STATE_FILE, VERSION, SHOWN_VERSION, FILES_VERSION, mdnsName, ownUrl } = require('./config');
 require('./gamemodes'); // fills host.formats, needed before the state is completed
 
 const { store } = core;
@@ -91,6 +91,7 @@ function flushSave() {
 // ---------- start
 host.version = VERSION;
 host.shownVersion = SHOWN_VERSION;
+host.filesVersion = FILES_VERSION;
 const saved = loadState();
 if (saved && !core.sameSchema(saved.state)) {
   console.log(`Saved session is from version ${saved.state.version || 'unknown'}, does not fit ${VERSION}: starting a new session.`);

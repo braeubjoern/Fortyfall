@@ -31,8 +31,7 @@ const VLRoll = (() => {
       const mine = ++run;
       const st = state();
       const txt = VL.rollText(st, roll);
-      const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const still = st.settings.animations === false || reduced;
+      const still = VL.noMotion(st);
       $('rollPic').innerHTML = VL.rollPicture(roll, still ? '' : 'toss');
       const done = () => {
         $('rollResult').textContent = txt.result;

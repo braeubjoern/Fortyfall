@@ -2,6 +2,77 @@
 
 Release notes are taken from the section of the version being released.
 
+## 0.6.1
+
+Players keep their profile, games end up in a history, and the phone app got a proper start screen. This is everything new since 0.5.1, there was no public 0.6.0. Coming from 0.4.5, read "Before you update" under [0.5.0](https://github.com/braeubjoern/Fortyfall/releases/tag/v0.5.0) first.
+
+**Before you update**
+
+- Finish your running game. It cannot be continued after the update. Your settings stay.
+- From source, Fortyfall now needs Node.js 24.
+
+### New features
+
+- **Profiles without an account:** phones are recognised. Name, avatar and colour are filled in the next time you join. You can still play as a guest, or delete your profile at any time.
+- **History:** a new tab in the console with the games you played and statistics for every player.
+- **Import/Export:** move players and games to another device, as a file or directly in the same network with a 6-digit transfer PIN. The phone app only does it by file.
+- **Roll for the start:** everybody rolls a d20 on their own device, the highest number starts. This is the new default. You can switch back to the automatic draw or draw by hand.
+- **Next game from the phone:** after a win every player can start the next game. A countdown of 10 seconds runs first and everybody can stop it. The game master can turn this off.
+- **Late guests:** whoever comes during a game reserves a place for the next one and sees everyone's life until then.
+- **Last changes:** tap your life to see your last 5 changes, or tap another player to see theirs.
+- **Time limit:** when the time is up and the five extra turns are over without a winner, Fortyfall asks whether to keep playing or call it a draw.
+- **Problems?** in the console helps when a phone cannot open the page, and shows when a phone has arrived.
+
+### Look and feel
+
+- Pages, looks, rulesets, players and messages open with a short, smooth animation. **Animations** switched off stops all of it.
+- The join page uses the space on tablets and computers: two columns, the avatars on the right, less scrolling. Nothing jumps any more when you change the look.
+- Ruleset: every group is a card that opens and closes. A closed one shows its rules in short, and a locked rule says why. On touch screens you set the numbers with wheels.
+- Console: all tabs use the same cards and rows. **Seats** is now a page under **Players**, and you can drag a player without a seat onto one.
+- The tab **System** explains every option.
+- A ring around the avatar shows low life. A lost connection is a symbol on the avatar.
+- Clearer words in many places, above all in German.
+
+### Bug fixes for everyone
+
+- **Damage each opponent** with the sum as gain gives only the life that was really lost when somebody stops at 0.
+- Commander damage that took no life, because life stopped at 0, gives none back when you count it down.
+- Players who are out or have conceded can no longer take Monarch or Initiative.
+- A rule change that would leave nobody in a running game is refused.
+- Removing the last player of a running game leads back to the lobby.
+- A name change that is refused because the colour is taken changes nothing.
+- Commander damage and counters: quick clicks all count.
+- The dice button is locked while the connection is lost.
+- The game master can draw the starting player again when dice are switched off, and is asked first.
+- Open pages load the new files after every update of the server.
+
+### By platform
+
+**Phone app, test version**
+
+- For the first time in the release: an APK for Android, and a package for iPhone and iPad that you install with SideStore or AltStore. How: [Phone app](https://github.com/braeubjoern/Fortyfall/blob/main/docs/mobile.md#install).
+- New start screen with two cards: **One phone for everybody** and **Everyone with their own phone**. The tabs are at the bottom, in landscape and on wide screens at the left side.
+- A phone that hosts a game can show the dashboard on other devices, for example a TV. Turn on **Activate dashboard** below the join code.
+- The menu, the questions and the QR code scanner have the look of the app. The frame of the scanner turns green when the code is read.
+- On tablets and in landscape the menu button sits at the left edge and the content is centred.
+- A tap on the join address opens the page in the app, not in the browser.
+- iPhone: **More**, the questions and the start roll fill the panel down to the edge of the screen.
+
+**Desktop app**
+
+- The game goes on while the app asks whether to close. On Windows all phones used to hang until you answered.
+- Windows: the window and the tray show the Fortyfall icon, and the firewall question says Fortyfall instead of Bun.
+- The window is never larger than the screen.
+
+**TV and dashboard**
+
+- The **Fullscreen** button is gone. In a browser on a computer F11 does the same.
+- **Animations** switched off also stops the flashing life totals, the glow of the active player and the entrance of the winner.
+
+**Container and reverse proxy**
+
+- The server search of the apps shows the domain you set as own address, not only the IP.
+
 ## 0.5.1
 
 Fixes the Windows download. Everything new since 0.4.5 is listed under [0.5.0](https://github.com/braeubjoern/Fortyfall/releases/tag/v0.5.0). Coming from 0.4.5, read "Before you update" there first.

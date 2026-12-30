@@ -198,6 +198,27 @@ test("menu button on a server's page: asks the app by its address, the page stay
   assert.match(p.url(), /\/t\/page$/);
 }));
 
+// With the first state the page draws the menu itself; while the game runs, a phone that hosts has only the seat.
+test("menu button on a server's page: after the first state the page draws the menu itself, a phone that hosts has only the seat", { skip }, () => run('server', async (p, f) => {
+  const asked = [];
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('Page.enable');
+  cdp.on('Page.frameRequestedNavigation', (e) => asked.push(e.url));
+  const items = () => f.evaluate(() => [...document.querySelectorAll('#menu .sheet-item')].map((b) => b.textContent));
+  await f.evaluate(() => { VL.pageState = { phase: 'lobby' }; VL.appMenu(document.getElementById('head')); });
+  await p.tap('.app-menu');
+  assert.deepEqual(await items(), ['My seat', 'Dashboard', 'Settings', 'To the start screen', 'Cancel']);
+  await p.keyboard.press('Escape');
+  await p.locator('#menu').waitFor({ state: 'detached' });
+  await f.evaluate(() => { VL.pageState = { phase: 'running', app: true }; });
+  await p.tap('.app-menu');
+  assert.deepEqual(await items(), ['Back to the game', 'To the start screen', 'Cancel']);
+  await p.click('#menu [data-id="leave"]');
+  assert.match(await f.locator('.vl-dialog-text').textContent(), /^Leave this server\?/);
+  await p.click('[data-answer="no"]');
+  assert.deepEqual(asked, [], 'no address was asked');
+}));
+
 test('swipe up from the bottom edge opens the menu once, and the button under it does nothing', { skip }, () => run('shell', async (p, f) => {
   await f.evaluate(() => { VL.appMenu(document.getElementById('head')); VL.appMenu(document.getElementById('head')); });
   await finger(p, UP);

@@ -11,7 +11,7 @@ window.VLConsoleTabs.game = (ctx) => {
   }, 250);
   const MAX_CHIPS = 8; // two rows of four
   const show = (el, on) => el.classList.toggle('hidden', !on);
-  const pname = (s, id) => { const p = s.players.find((x) => x.id === id); return VL.esc(p ? p.name : '?'); };
+  const pname = (s, id) => VL.nameHtml(s, id);
 
   // The turn, or what is missing before the first one. '' in the lobby and without turns.
   function turnHtml(s) {
@@ -63,7 +63,7 @@ window.VLConsoleTabs.game = (ctx) => {
     }
     if (VL.winner(s)) return act(0, 'again', t('act.restart'), 'primary');
     const starter = s.players.find((p) => p.id === s.startPlayerId);
-    if (!starter) return act(0, 'draw', t('act.draw'), 'primary');
+    if (!starter) return (s.startRoll ? `<p class="hint">${t('start.wait')}</p>` : '') + act(0, 'draw', t('act.draw'), s.startRoll ? '' : 'primary');
     // Without turns nothing else says who starts.
     return VL.turnsOn(s) ? '' : `<p class="hint">${t('status.running', { n: s.players.length, name: VL.esc(starter.name) })}</p>`;
   }
@@ -73,7 +73,7 @@ window.VLConsoleTabs.game = (ctx) => {
   let goFrom = null; // the round before the start
   function go(s) {
     if (goFrom === null || s.round === goFrom || s.phase !== 'running') return;
-    if (!s.startPlayerId || (VL.turnsOn(s) && s.turn.status === 'seating')) return;
+    if ((!s.startPlayerId && !s.startRoll) || (VL.turnsOn(s) && s.turn.status === 'seating')) return;
     goFrom = null;
     if (!playsHere()) return;
     setTimeout(() => $('toGame').click()); // a link that the app's shell opens
@@ -95,7 +95,7 @@ window.VLConsoleTabs.game = (ctx) => {
     else if (b.dataset.shared) send('admin:shared', VL.sharedData(b));
     else if (b.dataset.goto) ctx.openTab(b.dataset.goto);
     else if (b.dataset.open) ctx.openTab('players', { focus: b.dataset.open });
-    else if (b.id === 'gameReroll') send('admin:rerollStart', {});
+    else if (b.id === 'gameReroll') send('admin:rerollStart', {}, t('act.rerollQ'));
     else if (b.id === 'lobbyPlayers') ctx.openTab('players');
     else if (b.id === 'modeRules') ctx.openTab('rules');
   });
@@ -145,8 +145,8 @@ window.VLConsoleTabs.game = (ctx) => {
       VLMorph($('turnPanel'), turn);
       show($('modeBox'), !running);
       VLMorph($('lobbyFormatBox'), VL.formatSelectHtml(s, 'lobbyFormat').replace('<select ', VL.modeLocked(s) ? '<select disabled ' : '<select '));
-      show($('lobbyModeLife'), s.settings.format === 'custom'); // the other modes name both in the select
-      $('lobbyModeLife').textContent = VL.lifeGoalText(s.settings.startingLife, s.settings.goal);
+      const mode = s.formats.find((f) => f.id === s.settings.format);
+      VLSet($('lobbyModeLife'), 'textContent', `${mode ? VL.formatName(mode) + ' – ' : ''}${VL.lifeGoalText(s.settings.startingLife, s.settings.goal)}`);
       const main = mainHtml(s);
       show($('adminActions'), main);
       VLMorph($('adminActions'), main);
@@ -156,7 +156,11 @@ window.VLConsoleTabs.game = (ctx) => {
       VLMorph($('lobbyPlayers'), s.players.slice(0, chips).map((p) => `<span class="lobby-chip" data-key="${p.id}">${ctx.avatar(p, 'ap-av')}<span>${VL.esc(p.name)}</span></span>`).join('')
         + (s.players.length > chips ? `<span class="lobby-chip lobby-more" data-key="more">${t('con.more', { n: s.players.length - chips })}</span>` : ''));
 
-      show($('rollBox'), running && VL.partOn(s, 'dice'));
+      // Without the dice part only the reroll is left (when a starting player is set).
+      const dice = VL.partOn(s, 'dice');
+      show($('rollBox'), running && (dice || !!s.startPlayerId));
+      show($('rollTitle'), dice);
+      show($('rollBtns'), dice);
       show($('gameReroll'), running && !!s.startPlayerId); // before that the big button draws
       show($('againBox'), running);
       VLMorph($('rollBtns'), VL.diceHtml(VL.rollLocked(s, Date.now() + ctx.clockOffset) ? 'disabled' : ''));

@@ -106,14 +106,18 @@ test('the user guide: ports, player limits and screen size agree with the code',
   assert.equal(maxSeats, maxPlayers, 'the large screen should show every player the game allows');
 });
 
-test('the user guide: platform versions and the facts it states', () => {
+test('the user guide: platform versions and the facts it states', async () => {
   const guide = read('docs/mobile.md');
   assert.match(guide, /Android 8/);
   assert.match(guide, /WebView 111/);
   assert.match(guide, /iOS 16\.4/);
   assert.match(guide, /Android 17/);
   assert.match(guide, /hotspot/i);
-  assert.match(guide, /not (yet )?released/i);
+  assert.match(guide, /test version/i);
+  assert.match(guide, /-android\.apk/);
+  assert.match(guide, /-ios\.ipa/);
+  const { SOURCE } = await import('../mobile/scripts/altstore.mjs');
+  assert.ok(guide.includes(SOURCE));
   assert.doesNotMatch(guide, /app store|google play|play store/i, 'the guide promises no store');
   assert.doesNotMatch(guide, /192\.168\./);
 });

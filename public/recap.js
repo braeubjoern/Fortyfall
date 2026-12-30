@@ -78,21 +78,7 @@
     </div>`;
   }
 
-  // Everybody from the winner down, the last one out first. Players who went out together, a shared
-  // team and the winning team hold one place.
-  function places(state) {
-    const win = VL.winner(state);
-    const won = (p) => !!win && (win.team ? p.team === win.team : win.players.some((q) => q.id === p.id));
-    const rows = state.players.map((p) => ({ p, won: won(p), out: state.recap.outs.find((o) => o.pid === p.id) || null }));
-    rows.sort((a, b) => (b.won - a.won) || ((b.out ? b.out.t : Infinity) === (a.out ? a.out.t : Infinity) ? 0 : (b.out ? b.out.t : Infinity) - (a.out ? a.out.t : Infinity)));
-    let place = 0;
-    rows.forEach((x, i) => {
-      const prev = rows[i - 1];
-      if (!prev || x.won !== prev.won || (!x.won && (x.out && x.out.t) !== (prev.out && prev.out.t))) place += 1;
-      x.place = place;
-    });
-    return rows;
-  }
+  const places = (state) => VL.places(state, state.recap.outs);
 
   function html(state) {
     const rec = state.recap;

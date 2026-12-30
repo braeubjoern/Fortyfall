@@ -14,7 +14,9 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 // The version name is the server's (package.json of the repository root). The version code is a property
 // of the build, -PversionCode=<n>, so that each release can be a newer install.
-def serverVersion = new JsonSlurper().parse(file('../../../package.json')).version
+def pkg = new JsonSlurper().parse(file('../../../package.json'))
+// Show the pull request number when there is one: 0.6.1pr98.
+def serverVersion = pkg.version + (pkg.build != null ? "pr${pkg.build}" : "")
 def releaseKeystore = System.getenv('FORTYFALL_ANDROID_KEYSTORE')?.trim()
 
 android {

@@ -5,9 +5,12 @@
 @import "./themes/collective.css";
 @import "./themes/underwater.css";
 @import "./icons.css";
+@import "./info.css";
+@import "./motion.css";
 @import "./roll.css";
 @import "./recap.css";
 @import "./draw.css";
+@import "./start-roll.css";
 @source "../public/play.html";
 @source "../public/play.js";
 @source "../public/dialog.js";
@@ -16,6 +19,7 @@
 @source "../public/recap.js";
 @source "../public/end.js";
 @source "../public/draw-view.js";
+@source "../public/start-roll.js";
 @source "../public/common.js";
 
 @layer base {
@@ -70,6 +74,21 @@
   /* 16 colours in two rows; Join stays at the bottom of the screen */
   .palette { @apply grid grid-cols-8 gap-2; }
   .palette .swatch { @apply text-sm; }
+  /* players this device knows (known.js) */
+  .known-list { @apply grid gap-2; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); }
+  .known-chip { @apply flex min-h-14 min-w-0 items-center justify-start gap-3 px-3 py-1.5 text-left tracking-normal; }
+  .known-chip[aria-pressed="true"] { outline: 3px solid var(--color-ink-50); outline-offset: 2px; }
+  .known-chip > span:last-child { @apply flex min-w-0 flex-col leading-tight; }
+  .known-chip b { @apply truncate; }
+  .known-chip small { @apply font-sans text-[0.85rem] font-normal opacity-80; }
+  .known-av svg { @apply block size-10 rounded-full; }
+  #knownBox .link-btn { min-height: 2.75rem; }
+  #knownForget { @apply max-w-full self-center truncate; }
+  #knownForget.keep-place { visibility: hidden; }
+  .remember .awake-opt { @apply min-h-11; }
+  .remember .muted { @apply text-center text-[0.9rem] leading-snug; }
+  #rememberText { min-height: 2lh; } /* one or two lines, depending on the font of the look */
+  .code-input { @apply box-border min-h-12 rounded-xl px-4 text-center font-heading text-xl; width: calc(100% - 2rem); }
   .look-row { @apply grid gap-2; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }
   .look-row .btn { @apply min-h-12 min-w-0 px-2; }
   .look-row .btn[aria-pressed="true"] { outline: 3px solid var(--color-ink-50); outline-offset: 2px; }
@@ -78,6 +97,17 @@
   .join-bar::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: color-mix(in oklab, var(--color-surface-950) 70%, transparent); backdrop-filter: blur(6px); -webkit-mask: linear-gradient(180deg, transparent, #000 55%); mask: linear-gradient(180deg, transparent, #000 55%); }
   .join-bar { @apply flex gap-3; }
   .join-bar .btn { @apply min-w-0 flex-1; }
+  /* Narrow: one column in the order of the page. Wide: avatars on the right, everything else on the left. */
+  .join-cols, .join-who, .join-more { display: contents; }
+  @media (min-width: 700px) {
+    #joinScreen { --av: clamp(18rem, 100dvh - 15rem, 36rem); max-width: 68rem; }
+    .join-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(50%, var(--av))); grid-template-rows: auto 1fr; justify-content: center; column-gap: clamp(1.5rem, 4vw, 3.5rem); row-gap: 1.25rem; }
+    .join-who, .join-more { @apply flex min-w-0 flex-col gap-5; grid-column: 1; }
+    .join-avatars { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+    #joinScreen .join-bar .btn { max-width: 32rem; }
+    #joinScreen .join-bar { justify-content: center; }
+  }
+  .claim-open { @apply w-full; }
   .swatch {
     @apply relative aspect-square rounded-full border-0 transition-transform duration-100;
     box-shadow: inset 0 -6px 10px rgb(0 0 0 / 0.35), inset 0 6px 10px rgb(255 255 255 / 0.25), 0 0 0 2px var(--color-accent-700), 0 4px 10px rgb(0 0 0 / 0.5);
@@ -110,6 +140,7 @@
   /* ================================================================ game */
   .game { @apply relative flex flex-col gap-3.5; }
   .overview { @apply grid gap-1.5; grid-template-columns: repeat(auto-fit, minmax(4.6rem, 1fr)); }
+  #nextOverview { @apply w-full; }
   .ov-chip {
     @apply flex min-w-0 flex-col items-center rounded-lg px-1.5 pt-1 pb-1.5;
     border: 1px solid var(--color-accent-700);
@@ -127,6 +158,7 @@
 
   .g-head { @apply flex items-center gap-2.5; }
   .g-name { @apply flex min-w-0 flex-1 items-center gap-2.5 font-heading text-[1.3rem] font-bold text-ink-50; text-shadow: 0 2px 8px rgb(0 0 0 / 0.7); }
+  .g-name > .g-av { @apply m-2; } /* room for the low-life ring, always reserved */
   .g-av { @apply size-10 shrink-0 overflow-hidden rounded-full; box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 4px var(--color-accent-400); }
   .mk-ind { @apply inline-flex shrink-0 items-center gap-1 text-accent-300; }
   .mk-i .ico { @apply size-[1.15em]; vertical-align: -0.2em; }
@@ -137,19 +169,34 @@
   .life-area[data-n="1"] .lbtn { @apply py-9; }
   .g-life {
     @apply text-center font-heading font-bold tabular-nums text-ink-50;
-    grid-area: life; font-size: min(32vw, 28dvh); line-height: 1.08;
+    grid-area: life; font-size: min(32vw, 28dvh); line-height: 1.08; position: relative;
     display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: 0.12em; /* the goal drops below a long life total */
     text-shadow: 0 0.02em 0 var(--color-accent-700), 0 0.05em 0.1em rgb(0 0 0 / 0.9), 0 0 0.35em color-mix(in oklab, var(--c) 85%, transparent);
   }
   .g-life.down { animation: down 0.45s ease-out; }
   .g-life.up { animation: up 0.45s ease-out; }
+  .g-life:focus-visible, .ov-chip:focus-visible { outline: 2px solid var(--color-accent-300); outline-offset: 3px; }
+  .ov-chip { cursor: pointer; }
+  .ov-chip.ro { cursor: default; } /* the guest's view of the running game: no taps */
+  /* Under the life total: out of the flow, so the number and the buttons do not move. */
+  .life-sign { @apply absolute left-1/2 text-ink-300 opacity-70; font-size: 0.12em; bottom: -0.1em; translate: -50% 0; text-shadow: none; }
+
+  /* Last changes: read only, newest first. */
+  .chg-card { @apply gap-2.5; }
+  .chg-hint { @apply m-0 text-[0.85rem] text-ink-300; }
+  .chg-list { @apply m-0 flex max-h-[60dvh] list-none flex-col gap-1.5 overflow-y-auto p-0; }
+  .chg-row { @apply flex flex-wrap items-baseline gap-x-3 rounded-lg px-3 py-2 font-heading text-[1rem] text-ink-100; background: --alpha(var(--color-surface-950) / 55%); }
+  .chg-what { @apply min-w-0 flex-1 font-bold break-words; }
+  .chg-when { @apply text-[0.8rem] text-ink-500 tabular-nums; }
+  .chg-life { @apply font-bold tabular-nums text-ink-50; }
+  .chg-none { @apply px-1 py-2 text-ink-300; }
   .shared-row { @apply flex flex-wrap items-center gap-x-4 gap-y-2; }
   .shared-row > :is(.mk-row, .ctr-row) { @apply w-full; }
   .shared-row .ctr-row:has(.cbtn + .cbtn) { grid-template-columns: minmax(0, 1fr) 3rem 2.6rem 3rem 3rem; }
   :is(.game-match, .game-clock) { @apply font-heading font-bold text-ink-300 tabular-nums; }
   .game-clock.low { @apply text-harm-300; }
   .mk-row { @apply flex flex-wrap gap-2; }
-  .mk-chip { @apply flex flex-1 items-center justify-center gap-1.5 rounded-pill border border-accent-700/70 px-3 py-2 font-heading text-[0.9rem] text-ink-300 select-none; background: --alpha(var(--color-surface-950) / 55%); }
+  .mk-chip { @apply flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-pill border border-accent-700/70 px-3 py-2 font-heading text-[0.9rem] text-ink-300 select-none; background: --alpha(var(--color-surface-950) / 55%); }
   .dice-open { @apply grid size-11 shrink-0 place-items-center rounded-pill border border-accent-700/70 p-0 text-[1.1rem] text-accent-100 select-none; background: --alpha(var(--color-surface-950) / 55%); }
   .dice-open:active { filter: brightness(1.25); }
   .dice-line { @apply flex min-h-6 flex-wrap items-center justify-center gap-x-3 text-center; }
@@ -171,6 +218,7 @@
   .end-card .win-members .win-chip { @apply text-[1.05rem]; }
   .end-card .win-team { @apply text-[1.3rem]; }
   .end-card .recap { @apply mt-3 flex flex-col gap-2.5 text-left text-ink-100 text-[0.95rem]; }
+  .end-next { @apply mt-3 text-center font-heading text-[1.05rem] font-bold text-accent-100; }
   .end-card .rec-course { @apply h-60 flex-none; }
   .end-card .rec-side { @apply w-full gap-2.5; }
   .end-card .rec-stats { @apply gap-2.5; }
@@ -222,6 +270,7 @@
   .undo-btn { position: relative; overflow: hidden; }
   .undo-btn:not(.off)::after { content: ''; position: absolute; left: 0; bottom: 0; height: 4px; width: calc(var(--left, 0) * 100%); background: var(--color-accent-300); transition: width 0.25s linear; }
   .parts-help { @apply mt-3 text-center; }
+  .parts-help .link-btn { @apply inline-flex min-h-11 items-center; }
   .parts-help dl { @apply m-0 mt-1 text-left text-[0.9rem] leading-snug; }
   .parts-help dt { @apply mt-2 font-bold text-ink-100; }
   .parts-help dd { @apply m-0 text-ink-300; }
@@ -320,6 +369,7 @@
   .ctr-add { @apply shrink-0 px-3.5 py-2.5; }
   /* opponent: a label with a colour dot, not a button */
   .cmd-who { @apply flex min-w-0 items-center gap-2.5 overflow-hidden py-2 pl-1 font-bold text-ink-100; }
+  .cmd-name { @apply min-w-0 truncate; }
   .cmd-dot { @apply size-3 shrink-0 rounded-full; background: var(--oc); box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 3px color-mix(in oklab, var(--oc) 60%, transparent); }
   .cbtn { @apply h-11 rounded-lg border border-accent-700 font-heading text-[1.4rem] font-bold text-accent-100; background: linear-gradient(180deg, var(--color-surface-600), var(--color-surface-700)); }
   .cbtn:active { filter: brightness(1.3); }
@@ -339,6 +389,8 @@
     .cmd-row.partner .cmd-who { @apply px-2; }
   }
   .awake-opt { @apply flex items-center justify-center gap-2.5 py-2 text-[0.95rem] text-ink-300 cursor-pointer select-none; }
+  .info-row { @apply flex flex-wrap items-center justify-center gap-x-2.5; }
+  .info-row > .info-panel { @apply mb-2 basis-full; }
   .cmd-hint { @apply mt-2.5 mb-0 text-[0.95rem] leading-snug text-ink-400; }
 
   /* seating confirmation */
@@ -713,6 +765,19 @@ body.one-seat .pwa-hint { display: none !important; }
 
 /* overlays inside a panel: commander damage, questions, seating confirmation */
 .seat-ov { @apply absolute inset-0 z-20 flex flex-col overflow-y-auto p-2; background: --alpha(var(--color-scrim) / 88%); backdrop-filter: blur(3px); -webkit-overflow-scrolling: touch; }
+
+/* The content of a panel ends above the home indicator and beside the camera (--side-*), what lies over it goes on to the
+   edge of the panel. The border keeps its own content clear. A turned panel has its bottom at the top.
+   :where: the borders at the bar in the middle stay stronger. */
+.seat-in > :where(.seat-ov, .start-roll.in-seat) {
+  --b: var(--side-b, 0px);
+  inset: 0 calc(-1 * var(--side-r)) calc(-1 * var(--b)) calc(-1 * var(--side-l));
+  border: 0 solid transparent; border-width: 0 var(--side-r) var(--b) var(--side-l);
+}
+:where(.seat.rot) > .seat-in > :where(.seat-ov, .start-roll.in-seat) {
+  inset: calc(-1 * var(--b)) calc(-1 * var(--side-l)) 0 calc(-1 * var(--side-r));
+  border-width: var(--b) var(--side-l) 0 var(--side-r);
+}
 .seat-card { @apply m-auto flex w-full max-w-[420px] flex-col gap-2.5 text-center frame; --pad: 0.875rem; padding: var(--pad) var(--pad) var(--below, var(--pad)); background: linear-gradient(180deg, var(--color-surface-800), var(--color-surface-900)) border-box; }
 .seat-card h2 { @apply m-0 gilded text-[1.2rem]; }
 .seat-card p { @apply m-0 leading-snug text-ink-300; }
@@ -759,7 +824,7 @@ body.one-seat .pwa-hint { display: none !important; }
 .seat-card .blk-text { @apply text-[1rem] text-ink-100; }
 .seat :is(.blk-card, .atk-sheet) .atk-row .cbtn { @apply h-10; }
 .seat :is(.blk-card, .atk-sheet) .atk-row .ctr-name { @apply py-0 leading-tight; }
-.seat-card .seat-row .btn { @apply flex-1; min-height: var(--tap); }
+.seat-card .seat-row .btn { @apply min-w-0 flex-1; min-height: var(--tap); }
 .seat :is(.blk-acts, .confirm-acts) { @apply gap-1.5; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .seat .blk-acts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .seat :is(.blk-acts, .atk-actions, .confirm-acts) > button { @apply min-w-0 px-2 py-1 text-[0.9rem] leading-tight; min-height: var(--tap); }
@@ -841,3 +906,8 @@ body.one-seat .pwa-hint { display: none !important; }
 /* −5 −1 value +1 +5: five things in a row, so the label goes above them (last: it wins over the rows of the table view) */
 .atk-row.atk-steps, .seat .seat-sheet .atk-row.atk-steps { grid-template-columns: 1fr 1fr 2.4rem 1fr 1fr; }
 .atk-steps > .ctr-name, .seat .seat-sheet .atk-steps > .ctr-name { grid-column: 1 / -1; }
+
+/* A quick fade when the screen changes. Off with the setting Animations. */
+.screen:not(.hidden), .table:not(.hidden) { animation: page-in 150ms ease-out; }
+body.no-anim :is(.screen, .table) { animation: none; }
+@media (prefers-reduced-motion: reduce) { .screen, .table { animation: none !important; } }

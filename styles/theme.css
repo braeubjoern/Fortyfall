@@ -324,13 +324,21 @@
     :is(.switch, input[role=switch]):checked::before { background: Highlight; }
   }
 
-  /* avatar portrait with a gold rim; red = not connected */
+  /* avatar portrait with a gold rim; not connected: a symbol over it; low life: an outline (.low, see the looks) */
   .av {
     @apply inline-block shrink-0 overflow-hidden rounded-full;
     width: 2.4em; height: 2.4em;
     box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 3px var(--color-accent-600);
   }
-  .av.off { box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 4px var(--color-harm-400), 0 0 12px --alpha(var(--color-harm-400) / 45%); }
+  .av.off { position: relative; }
+  .av.off svg { opacity: 0.4; }
+  .av.off::after {
+    content: ''; position: absolute; left: 50%; top: 50%; width: 58%; height: 58%; translate: -50% -50%;
+    background: var(--color-ink-50);
+    -webkit-mask: var(--ico-offline) center / contain no-repeat; mask: var(--ico-offline) center / contain no-repeat;
+  }
+  .av.low, .g-av.low, .seat-av.low { outline: 0.25em double var(--color-harm-400); outline-offset: 0.32em; }
+  .tile-av.low { outline: 0.4em double var(--color-harm-400); outline-offset: 0.25em; }
   .av svg { @apply block size-full; }
 
   .spinner {
@@ -348,3 +356,8 @@ dialog:not([open]) { display: none; }
 
 @keyframes sheet-in { from { transform: translateY(100%); } }
 @keyframes blink { 50% { opacity: 0.45; } }
+
+/* Another look blends in (VLThemes.fade). Taps go through to the page meanwhile. */
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 200ms; }
+@keyframes page-in { from { opacity: 0; } }

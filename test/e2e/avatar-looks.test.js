@@ -5,6 +5,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { startServer, admin, call, joinPlayers, nextState, PIN, AVATARS, launch } = require('../helpers');
+const { tab } = require('./browser-kit');
 
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* not installed: the tests are skipped */ }
@@ -83,7 +84,7 @@ async function login(p) {
   await p.fill('#pinInput', PIN);
   await p.press('#pinInput', 'Enter');
   await p.waitForSelector('#adminView:not(.hidden)');
-  await p.click('#tab-players');
+  await tab(p, 'players');
 }
 
 test('avatar looks: players keep their avatar and its style, the join form offers the set of the look', { skip }, () => run(async ({ srv, gm, open }) => {

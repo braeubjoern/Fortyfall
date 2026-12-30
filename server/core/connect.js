@@ -7,7 +7,7 @@ const { store, findPlayer } = require('./state');
 const game = require('./game');
 const { sockets, dropClaims } = require('./clients');
 
-const CORE = [require('./events/player'), require('./events/admin'), require('./events/table')];
+const CORE = [require('./events/player'), require('./events/admin'), require('./events/table'), require('./events/archive')];
 
 function connect({ io, socket, on, broadcast, logEvent = () => {}, hostSettings = () => ({ apply() {} }), handlers = [] }) {
   const ack = (cb, payload) => typeof cb === 'function' && cb(payload);

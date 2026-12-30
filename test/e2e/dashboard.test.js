@@ -264,7 +264,7 @@ test('update: a page from another version reloads once with fresh files', { skip
   const p = await phone('phone');
   await p.goto(srv.url + '/play');
   await p.waitForSelector('#joinScreen:not(.hidden)');
-  const version = require('../../server/config').SHOWN_VERSION;
+  const version = require('../../server/config').FILES_VERSION;
   assert.equal(await p.evaluate(() => localStorage.getItem('vl-version')), version, 'first visit: no reload');
   let loads = 0;
   p.on('load', () => { loads += 1; });
@@ -313,6 +313,11 @@ test('recap: the dashboard shows the course of the game under the winner', { ski
     await waitFor(async () => !(out = await dash.evaluate(outside)).length)
       .catch(() => assert.fail(`not on the screen at ${width}×${height}: ${JSON.stringify(out)}`));
   }
+  // Animations off: the dashboard gets the class that stops the winner's entrance and the other loops, and back on again.
+  await call(gm, 'admin:settings', { parts: { attack: true }, animations: false });
+  await dash.waitForFunction(() => document.body.classList.contains('no-anim'));
+  await call(gm, 'admin:settings', { parts: { attack: true }, animations: true });
+  await dash.waitForFunction(() => !document.body.classList.contains('no-anim'));
   await call(gm, 'admin:restart');
   await dash.waitForSelector('#winner', { state: 'hidden' });
 }));

@@ -8,7 +8,8 @@ const { quickGame } = require('../core/quick');
 module.exports = ({ on, ack, broadcast }) => {
   on('player:quick', (data, cb) => {
     const off = !store.pendingRestore && !store.state.settings.quickplay;
-    const r = off ? { error: 'err.quickOff' } : quickGame(data);
+    // 'current' is for the phone app's start screen only: the join page starts with the defaults of a mode.
+    const r = off ? { error: 'err.quickOff' } : data && data.format === 'current' ? { error: 'err.formatUnknown' } : quickGame(data);
     ack(cb, r);
     if (r.ok) broadcast();
   });

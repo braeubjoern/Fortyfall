@@ -1,7 +1,7 @@
 // Fortyfall desktop app: starts the bundled Fortyfall server inside the app and
 // shows the game master console in a native window. A tray icon keeps the
 // server reachable after the window is closed (phones and the TV still need it).
-import { ApplicationMenu, BrowserWindow, Tray, Utils } from "electrobun/main";
+import { ApplicationMenu, BrowserWindow, Screen, Tray, Utils } from "electrobun/main";
 import Electrobun from "electrobun/main";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
@@ -108,6 +108,8 @@ if (port === null) {
 }
 process.env.PORT = String(port);
 process.env.OPEN_BROWSER = "0";
+// The server knows it runs in the desktop app (server/config.js: KIND).
+process.env.FORTYFALL_DESKTOP = "1";
 
 const require = createRequire(import.meta.url);
 const server = require(join(import.meta.dir, "..", "server", "server.js"));
@@ -118,6 +120,48 @@ const lanUrl = () => server.baseUrl(`localhost:${port}`);
 
 let win: BrowserWindow | null = null;
 
+// The window fits the work area of the main display, centred in it; 0 values mean unknown.
+function windowFrame() {
+	const area = Screen.getPrimaryDisplay().workArea;
+	const width = Math.min(1180, area.width);
+	const height = Math.min(860, area.height);
+	if (width <= 0 || height <= 0) return { width: 1180, height: 860, x: 120, y: 80 };
+	return { width, height, x: area.x + Math.floor((area.width - width) / 2), y: area.y + Math.floor((area.height - height) / 2) };
+}
+
+// Windows window icon: Electrobun does not set one, so post WM_SETICON via bun:ffi.
+async function setWinIcon() {
+	try {
+		const { dlopen, ptr, FFIType } = await import("bun:ffi");
+		const user32 = dlopen("user32.dll", {
+			FindWindowW: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.ptr },
+			LoadImageW: { args: [FFIType.ptr, FFIType.ptr, FFIType.u32, FFIType.i32, FFIType.i32, FFIType.u32], returns: FFIType.ptr },
+			PostMessageW: { args: [FFIType.ptr, FFIType.u32, FFIType.u64, FFIType.ptr], returns: FFIType.bool },
+		});
+		// Win32 strings are UTF-16LE, null terminated.
+		const wstr = (s: string) => Buffer.from(s + "\0", "utf16le");
+		const title = wstr(T.windowTitle);
+		const iconFile = wstr(join(import.meta.dir, "..", "views", "assets", "app.ico"));
+		const IMAGE_ICON = 1;
+		const LR_LOADFROMFILE = 0x10;
+		const WM_SETICON = 0x80;
+		// The window may not exist yet: retry briefly.
+		for (let i = 0; i < 20; i++) {
+			const hwnd = user32.symbols.FindWindowW(null, ptr(title));
+			if (hwnd) {
+				for (const [size, which] of [[16, 0], [32, 1]] as const) {
+					const hIcon = user32.symbols.LoadImageW(null, ptr(iconFile), IMAGE_ICON, size, size, LR_LOADFROMFILE);
+					if (hIcon) user32.symbols.PostMessageW(hwnd, WM_SETICON, which, hIcon);
+				}
+				break;
+			}
+			await new Promise((r) => setTimeout(r, 250));
+		}
+	} catch (e) {
+		console.warn("Could not set the window icon:", e);
+	}
+}
+
 function openConsole() {
 	if (win) {
 		win.activate();
@@ -126,8 +170,9 @@ function openConsole() {
 	win = new BrowserWindow({
 		title: T.windowTitle,
 		url: `${localUrl}/admin`,
-		frame: { width: 1180, height: 860, x: 120, y: 80 },
+		frame: windowFrame(),
 	});
+	if (isWin) void setWinIcon();
 	// Closing the console stops the whole app and with it the server, after asking.
 	// will-close must be answered right away, so the close is refused first and the app
 	// quits once the dialog is confirmed.
@@ -138,6 +183,22 @@ function openConsole() {
 	win.on("close", () => {
 		win = null;
 	});
+	// The console page answers the close question (see confirmQuit).
+	win.webview.on("host-message", (event: any) => {
+		let d = event?.data?.detail;
+		if (typeof d === "string") {
+			try {
+				d = JSON.parse(d);
+			} catch {}
+		}
+		if (d?.fortyfall === "asking") {
+			pageAsked = true;
+			return;
+		}
+		if (d?.fortyfall !== "quit") return;
+		asking = false;
+		quitApp();
+	});
 	// Links that open a new window (the dashboard and player addresses): open them in the
 	// system browser instead of a second app window.
 	win.webview.on("new-window-open", (event: any) => {
@@ -147,30 +208,58 @@ function openConsole() {
 	});
 }
 
-let asking = false;
+let asking = false; // an ask is running: page first, native box only as fallback
+let pageAsked = false; // the page answered "asking": no native box
+
 async function confirmQuit() {
 	if (asking) return;
 	asking = true;
+	pageAsked = false;
 	try {
-		const { response } = await Utils.showMessageBox({
-			type: "warning",
-			title: "Fortyfall",
-			message: T.closeTitle,
-			detail: T.closeDetail,
-			buttons: [T.closeQuit, T.closeCancel],
-			defaultId: 1,
-			cancelId: 1,
-		});
-		if (response === 0) quitApp();
+		// Ask in the console page: the native message box would block the process, and
+		// phones would hang while it is open.
+		if (win) {
+			if (win.isMinimized()) win.unminimize(); // closed from the taskbar: the question must be seen
+			win.webview.executeJavascript(`(() => {
+				if (typeof window.vlConfirm !== "function" || typeof window.__electrobunSendToHost !== "function") return;
+				window.__electrobunSendToHost({ fortyfall: "asking" });
+				if (window.__fortyfallAsking) return;
+				window.__fortyfallAsking = true;
+				window.vlConfirm(${JSON.stringify(T.closeTitle + "\n\n" + T.closeDetail)}, {
+					ok: ${JSON.stringify(T.closeQuit)},
+					cancel: ${JSON.stringify(T.closeCancel)},
+					danger: true,
+				}).then((yes) => {
+					window.__fortyfallAsking = false;
+					if (yes) window.__electrobunSendToHost({ fortyfall: "quit" });
+				});
+			})()`);
+		}
+		await new Promise((r) => setTimeout(r, 1500));
+		if (!pageAsked) {
+			// Page not loaded or hanging: fall back to the native box.
+			const { response } = await Utils.showMessageBox({
+				type: "warning",
+				title: "Fortyfall",
+				message: T.closeTitle,
+				detail: T.closeDetail,
+				buttons: [T.closeQuit, T.closeCancel],
+				defaultId: 1,
+				cancelId: 1,
+			});
+			if (response === 0) quitApp();
+		}
 	} finally {
 		asking = false;
 	}
 }
 
 // macOS menu bar: monochrome template icon; Windows/Linux trays get the coloured one.
+// Windows needs an .ico for the tray.
 const isMac = process.platform === "darwin";
+const isWin = process.platform === "win32";
 const tray = new Tray({
-	image: isMac ? "views://assets/tray.png" : "views://assets/tray-color.png",
+	image: isMac ? "views://assets/tray.png" : isWin ? "views://assets/tray.ico" : "views://assets/tray-color.png",
 	template: isMac,
 	width: isMac ? 18 : 24,
 	height: isMac ? 18 : 24,

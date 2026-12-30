@@ -4,6 +4,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { startServer, admin, call, joinPlayers, waitFor, PIN, launch } = require('../helpers');
+const { tab } = require('./browser-kit');
 
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* not installed: the tests are skipped */ }
@@ -41,7 +42,6 @@ async function login(p) {
   await p.waitForSelector('#adminView:not(.hidden)');
   return p;
 }
-const tab = (p, name) => p.click('#tab-' + name);
 // The server drops more than 20 messages per second of one page, a script is quicker than a hand.
 const pace = () => new Promise((r) => setTimeout(r, 60));
 const SIZES = [[390, 844], [360, 640], [844, 390], [820, 1180], [1440, 900], [1920, 1080]];
@@ -150,7 +150,7 @@ test('console game: the combat phase moves no button, and words carry icons inst
 
 test('console game: with turns, but before the starting player is drawn, only the button for the draw shows', { skip }, () => run(async ({ srv, on, open }) => {
   await joinPlayers(srv, 2);
-  await call(on, 'admin:settings', { turnTimer: 120, autoStart: false });
+  await call(on, 'admin:settings', { turnTimer: 120, startMode: 'manual' });
   await call(on, 'admin:table', { action: 'autofill' });
   await call(on, 'admin:start');
   const p = await login(await open());
@@ -185,7 +185,13 @@ test('console game: in the lobby two rows of players at most, and the addresses 
   for (const [width, height] of [[390, 844], [820, 1180], [1280, 900], [1920, 1080]]) {
     await p.setViewportSize({ width, height });
     const [code, button] = [await box(p, '#consoleQr'), await box(p, ':has(> [data-do="restart"])')]; // the row of both buttons
-    assert.ok(Math.abs(code.x - button.x) < 2 && Math.abs(code.right - button.right) < 2, `${width}: the code is as wide as the buttons`);
+    assert.ok(code.w <= button.w + 1, `${width}: the code is no wider than the buttons`);
+    const card = await box(p, '#consoleHead');
+    assert.ok(Math.abs((code.x + code.right) / 2 - (card.x + card.right) / 2) < 2, `${width}: in the middle of the card`);
+    const title = await box(p, '#consoleHead > h4');
+    assert.ok(title.bottom <= code.y, `${width}: its heading above it`);
+    const [name, info] = [await box(p, '#consoleHead > h4 span'), await box(p, '#consoleHead > h4 .info-btn')];
+    assert.ok(Math.abs((name.x + info.right) / 2 - (card.x + card.right) / 2) < 2, `${width}: the heading in the middle`);
     assert.ok(Math.abs(code.w - code.h) < 1, `${width}: square`);
   }
 }));
@@ -212,6 +218,8 @@ test('console game: sharing the address in the app and in the browser', { skip }
   const button = f.locator('#shareBtn');
   await button.waitFor();
   const url = await f.locator('#consoleJoinUrl').textContent();
+  assert.equal(await f.locator('#consoleJoinUrl a').getAttribute('href'), '/play');
+  assert.equal(await f.locator('#consoleJoinUrl a').getAttribute('target'), null);
   const marked = () => f.locator('body').evaluate(() => getSelection().toString().trim());
   const press = async (answer) => {
     await p.evaluate((x) => { window.answer = x; window.asked = null; document.querySelector('iframe').contentWindow.getSelection().removeAllRanges(); }, answer);
@@ -246,13 +254,38 @@ test('console game: the game mode is chosen in the lobby, the rules open from it
   const p = await login(await open());
   await tab(p, 'game');
   await p.waitForSelector('#modeBox:not(.hidden)');
+  await p.setViewportSize({ width: 1280, height: 900 });
+  assert.ok(Math.abs((await box(p, '#lobbyFormat')).y - (await box(p, '#modeRules')).y) <= 2, 'choose and edit stand side by side');
   await p.selectOption('#lobbyFormat', 'brawl');
   await waitFor(() => on.last.settings.format === 'brawl');
-  assert.match(await p.textContent('#lobbyModeLife'), new RegExp(`${on.last.settings.startingLife}`));
+  // The page draws the new state a moment after the other client has it.
+  await p.waitForFunction((life) => document.querySelector('#lobbyModeLife').textContent.includes(life), String(on.last.settings.startingLife));
   await p.click('#modeRules');
   await p.waitForSelector('#tabRules:not([hidden])');
   assert.equal(await p.inputValue('#setFormat'), 'brawl');
   await tab(p, 'game');
   await p.click('[data-do="start"]');
   await p.waitForSelector('#modeBox.hidden', { state: 'attached' });
+}));
+
+test('console game: without the dice part the starting player can still be drawn again', { skip }, () => run(async ({ srv, on, open }) => {
+  await joinPlayers(srv, 2);
+  await call(on, 'admin:settings', { parts: { dice: false }, startMode: 'auto' });
+  await call(on, 'admin:start');
+  const p = await login(await open());
+  await tab(p, 'game');
+  await p.waitForSelector('#gameReroll:not(.hidden)');
+  assert.equal(await p.isVisible('#rollBox'), true);
+  assert.equal(await p.isVisible('#rollTitle'), false, 'no heading for the dice');
+  assert.equal(await p.isVisible('#rollBtns'), false, 'no dice buttons');
+}));
+
+test('console: when the last player leaves, the focus leaves the Players tabs', { skip }, () => run(async ({ srv, on, open }) => {
+  const [a] = await joinPlayers(srv, 1);
+  const p = await login(await open());
+  await tab(p, 'players');
+  await p.focus('#tab-players');
+  await call(on, 'admin:kick', { id: a.id });
+  await p.waitForFunction(() => document.querySelector('#tab-people').disabled);
+  await p.waitForFunction(() => document.activeElement && document.activeElement.id === 'tab-game');
 }));

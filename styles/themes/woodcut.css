@@ -137,7 +137,7 @@
   /* A line is one cut that runs out to a point. */
   & :is(.rune-heading, .lobby-players h2)::before { height: 6px; background: var(--color-accent-500); clip-path: polygon(0 42%, 100% 0, 98% 100%); }
   & :is(.rune-heading, .lobby-players h2)::after { height: 6px; background: var(--color-accent-500); clip-path: polygon(2% 0, 100% 55%, 0 100%); }
-  & .form h1::after { height: 7px; background: var(--color-accent-500); clip-path: polygon(0 45%, 34% 0, 72% 20%, 100% 60%, 58% 78%, 29% 100%); }
+  & .form h1::after { height: 7px; margin-bottom: -6px; background: var(--color-accent-500); clip-path: polygon(0 45%, 34% 0, 72% 20%, 100% 60%, 58% 78%, 29% 100%); } /* as high as the 1px line of the other looks */
 
   /* ================================================================ blocks: buttons and everything that is pressed
      The block lies behind the text (::before), so that the outline of the focus is never cut off.
@@ -256,8 +256,7 @@
   & .av { box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 4px var(--color-surface-500); }
   & .tile-av { box-shadow: 0 0 0 0.18rem var(--color-surface-950), 0 0 0 0.42rem var(--c); } /* the ground of the pictures is the night of the tile */
   & :is(.me-av, .g-av, .seat-av, .win-av, .rec-av) { box-shadow: 0 0 0 0.16em var(--color-surface-950), 0 0 0 0.3em var(--c); }
-  & .av.off { box-shadow: 0 0 0 2px var(--color-surface-950), 0 0 0 5px var(--color-harm-400); }
-  & .tile-av.off { box-shadow: none; outline: 0.28rem dashed var(--color-harm-400); outline-offset: 0.16rem; } /* a broken ring: a red player has a red one too */
+  & :is(.av, .tile-av, .g-av, .seat-av).low { outline-style: dashed; } /* a broken ring: low life */
   & .rec-mark.won .rec-av { box-shadow: 0 0 0 0.16em var(--color-accent-300); }
   & .atk-av { box-shadow: 0 0 0 2px var(--color-ink-300); }
   & .dot { box-shadow: 0 0 0 1.5px var(--color-ink-300); }

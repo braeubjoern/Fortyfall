@@ -1,4 +1,4 @@
-Fortyfall 0.5.1
+Fortyfall 0.6.1
 License notices
 
 ==============================================================================
@@ -680,6 +680,14 @@ may consider it more useful to permit linking proprietary applications with
 the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <https://www.gnu.org/licenses/why-not-lgpl.html>.
+
+
+==============================================================================
+Wizards of the Coast — Fan Content Policy
+https://company.wizards.com/en/legal/fancontentpolicy
+==============================================================================
+
+Fortyfall is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
 
 
 ==============================================================================

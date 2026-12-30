@@ -15,7 +15,7 @@ const { MAX_NAME, TABLE_SHAPES, AVATAR_IDS } = require('./limits');
 // Number of the saved game's structure. Raise it when an older saved game would no longer work: a field of the
 // game or of a player is added, removed or changes its meaning (a test compares the fields). Settings do not
 // count, completeState() fills them in.
-const SCHEMA = 2;
+const SCHEMA = 6;
 
 function freshState() {
   return {
@@ -23,14 +23,19 @@ function freshState() {
     version: host.version, // server version that wrote this state, for the log
     phase: 'lobby', // 'lobby' | 'running'
     // turnTimer: null = no turn tracking, 0 = turns without time limit, otherwise seconds per turn
-    settings: { format: 'commander', startingLife: 40, sharedLife: false, cmdAffectsLife: true, autoStart: true, animations: true, turnTimer: null, combatPause: true, language: 'en', theme: THEMES.ids[0], playerThemes: true, updateCheck: true, quickplay: true,
+    settings: { format: 'commander', startingLife: 40, sharedLife: false, cmdAffectsLife: true, startMode: 'roll', animations: true, turnTimer: null, combatPause: true, language: 'en', theme: THEMES.ids[0], playerThemes: true, updateCheck: true, quickplay: true, nextGame: true,
       // Rules of the mode (see core/gamemodes.js): goal = score that wins (null = none), steps = amounts of the life
       // buttons, cmdLethal = commander damage that loses, parts = what is on in a game, ownModes = the modes the game master saved.
       goal: null, steps: [1, 5], cmdLethal: 21, parts: Object.fromEntries(VL.PARTS.map((x) => [x, !VL.PARTS_OFF.includes(x)])),
       opts: Object.fromEntries(Object.entries(VL.OPTIONS).map(([k, o]) => [k, o.def])), ownModes: [] }, // opts: see VL.OPTIONS
     players: [], // see newPlayer
+    waiting: [], // who joined during a running game: players of the next one (seatWaiting)
     goal: null, // of the running game: a new goal in the settings counts from the next one (VL.goalOf)
     startPlayerId: null,
+    // Everybody rolls for the start (settings.startMode 'roll'), else null: rolls = { [player id]: { result, at } },
+    // among = ids that can still win, open = those of them who have to roll, tie = they roll again because of a tie,
+    // since = when this round of rolls began, doneAt = when the starting player was found, or null.
+    startRoll: null,
     round: 0, // increments on every start, lets displays play the draw animation once
     // One seat per player; x/y = position (0..1) around the table, pid = player sitting there.
     table: { shape: 'square', seats: [] },
@@ -50,21 +55,26 @@ function freshState() {
     attacks: [],
     // The course of the running game for the recap after it, null in the lobby (see recap.js).
     history: null,
+    // The countdown to the next game after a won one { by: player id, at: when it starts } or null (see next.js).
+    next: null,
     turn: freshTurn(),
   };
 }
 
 // A player who just joined. partner = plays two commanders. cmd = commander damage received,
 // { [opponent id]: [from their first commander, from their second] } (the second only counts while
-// that opponent has partner = true); an opponent without damage has no entry. tax = commander tax
+// that opponent has partner = true); an opponent without damage has no entry. cmdFree = the part of the
+// damage in cmd that took no life (life stopped at its minimum), same shape, no entry when there is none. tax = commander tax
 // per own commander. counters = own counters { id, name, value }. token logs the device in and is
-// never sent to the pages (view.publicPlayer), and neither is device, the random id of the device the player uses.
+// never sent to the pages (view.publicPlayer), and neither are
+// device, the random id of the device the player uses, profile, and cmdFree.
 // theme: the look the player chose, null = the one of the game (settings.theme).
 function newPlayer({ name, color, avatar, theme = null, life }) {
   return {
     id: random.uuid().slice(0, 8),
     token: random.uuid(),
     device: null,
+    profile: null, // the id of the profile (see archive.js), null = a guest
     name,
     color,
     avatar,
@@ -73,6 +83,7 @@ function newPlayer({ name, color, avatar, theme = null, life }) {
     partner: false,
     life,
     cmd: {},
+    cmdFree: {},
     poison: 0,
     tax: [0, 0],
     counters: [],
@@ -114,21 +125,29 @@ function completeState(s) {
   if (!I18N.ids.includes(settings.language)) settings.language = base.settings.language;
   if (!THEMES.ids.includes(settings.theme)) settings.theme = base.settings.theme;
   settings.sharedLife = !!settings.sharedLife;
-  settings.autoStart = settings.autoStart !== false;
+  // Up to 0.5.1 there was only the automatic draw, on or off.
+  if (settings.autoStart === false) settings.startMode = 'manual';
+  delete settings.autoStart;
+  if (!VL.START_MODES.includes(settings.startMode)) settings.startMode = base.settings.startMode;
   settings.combatPause = settings.combatPause !== false;
   settings.playerThemes = settings.playerThemes !== false;
   settings.updateCheck = settings.updateCheck !== false;
   settings.quickplay = settings.quickplay !== false;
+  settings.nextGame = settings.nextGame !== false;
   delete settings.seatsPerDevice; // old setting: players now add seats on their phone themselves
   const st = { ...base, ...s, settings };
+  st.next = null; // a countdown does not go on after a restart
+  st.waiting = Array.isArray(s.waiting) ? s.waiting : [];
   // An avatar that no longer exists becomes a free one of the player's look. The name stays.
-  const used = st.players.map((p) => p.avatar);
-  st.players = st.players.map((p) => {
+  const used = [...st.players, ...st.waiting].map((p) => p.avatar);
+  const fixAvatars = (list) => list.map((p) => {
     if (AVATAR_IDS.has(p.avatar)) return p;
     const [avatar] = VL.randomAvatars(1, used, (settings.playerThemes && p.theme) || settings.theme);
     used.push(avatar);
     return { ...p, avatar };
   });
+  st.players = fixAvatars(st.players);
+  st.waiting = fixAvatars(st.waiting);
   syncSeats(st);
   return st;
 }
@@ -182,6 +201,18 @@ function findPlayer(id) {
   return store.state.players.find((p) => p.id === id);
 }
 
+// A guest who joined while a game runs (see waiting in freshState).
+function findWaiting(id) {
+  return store.state.waiting.find((p) => p.id === id);
+}
+
+// The guests of the next game take their seats now, at the end of the players.
+function seatWaiting(st = store.state) {
+  st.players.push(...st.waiting);
+  st.waiting = [];
+  syncSeats(st);
+}
+
 function cleanName(name) {
   if (typeof name !== 'string') return null;
   const n = name.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim();
@@ -189,9 +220,12 @@ function cleanName(name) {
   return Array.from(n).slice(0, MAX_NAME).join('');
 }
 
+// The players and the guests who wait for the next game: a name, a colour and an avatar are taken by both.
+const everyone = () => [...store.state.players, ...store.state.waiting];
+
 // The name, or it with " 2", " 3" … appended when another player has it (case ignored); the base is cut so the length holds.
 function uniqueName(name, exceptId) {
-  const taken = (n) => store.state.players.some((p) => p.id !== exceptId && p.name.toLowerCase() === n.toLowerCase());
+  const taken = (n) => everyone().some((p) => p.id !== exceptId && p.name.toLowerCase() === n.toLowerCase());
   let n = name;
   for (let k = 2; taken(n); k++) {
     const suffix = ` ${k}`;
@@ -201,11 +235,11 @@ function uniqueName(name, exceptId) {
 }
 
 function colorTaken(color, exceptId) {
-  return store.state.players.some((p) => p.color === color && p.id !== exceptId);
+  return everyone().some((p) => p.color === color && p.id !== exceptId);
 }
 
 function avatarTaken(avatar, exceptId) {
-  return store.state.players.some((p) => p.avatar === avatar && p.id !== exceptId);
+  return everyone().some((p) => p.avatar === avatar && p.id !== exceptId);
 }
 
 function clampInt(n, min, max) {
@@ -216,5 +250,5 @@ function clampInt(n, min, max) {
 
 module.exports = {
   store, freshState, freshTurn, newPlayer, newSession, syncSeats, completeState, initialState, sameSchema, SCHEMA,
-  findPlayer, cleanName, uniqueName, colorTaken, avatarTaken, clampInt,
+  findPlayer, findWaiting, seatWaiting, cleanName, uniqueName, colorTaken, avatarTaken, clampInt,
 };

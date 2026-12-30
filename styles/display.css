@@ -5,18 +5,26 @@
 @import "./themes/collective.css";
 @import "./themes/underwater.css";
 @import "./icons.css";
+@import "./info.css";
+@import "./motion.css";
 @import "./roll.css";
 @import "./recap.css";
 @import "./draw.css";
+@import "./start-roll.css";
 @import "./console/frame.css";
 @import "./console/game.css";
 @import "./console/players.css";
 @import "./console/seats.css";
+@import "./console/history.css";
+@import "./console/transfer.css";
 @import "./console/settings.css";
+@import "./console/digits.css";
 @source "../public/index.html";
 @source "../public/display.js";
 @source "../public/recap.js";
+@source "../public/start-roll.js";
 @source "../public/dialog.js";
+@source "../public/digits.js";
 @source "../public/common.js";
 @source "../public/console*.js";
 
@@ -89,6 +97,8 @@
   .local-url { @apply -mt-1 text-[0.9em] opacity-80; }
   .lobby-players h2 { @apply rune-heading m-0 mb-5 text-[clamp(1.2rem,2.1vw,1.9rem)]; }
   .lobby-players h2 span { @apply font-sans font-normal normal-case tracking-normal text-ink-500; }
+  /* in the top bar beside the format name: one line, the tiles keep their place */
+  .next-game { @apply m-0 min-w-0 truncate font-heading font-bold leading-none text-ink-300; font-size: clamp(1rem, 1.6vw, 2.2rem); }
   #lobbyList { @apply m-0 grid list-none grid-cols-2 gap-3 p-0; }
   #lobbyList li {
     @apply plate flex min-h-[3.8rem] items-center gap-3.5 px-4 py-3 font-heading text-[clamp(1rem,1.55vw,1.5rem)] font-bold text-ink-50 animate-rise-in;
@@ -275,6 +285,7 @@
   .win-label::before, .win-label::after { content: var(--ornament); @apply mx-[0.4em] align-middle text-[0.35em]; }
   /* Recap: the winner moves to the top, the course of the game takes the rest. */
   .recap { @apply hidden; }
+  .win-next { @apply mt-[1.5vh] text-center font-heading font-bold text-accent-100; font-size: clamp(1.2rem, 3.6vh, 2.6rem); }
   .winner.has-recap {
     background:
       radial-gradient(70% 45% at 50% 0%, --alpha(var(--color-accent-500) / 34%), transparent 75%),
@@ -311,17 +322,20 @@
   /* ================================================================ avatars */
   .tile-av {
     width: clamp(2.2rem, 17cqmin, 6rem); height: clamp(2.2rem, 17cqmin, 6rem);
-    /* gold rim; only a lost connection is marked (red) */
+    margin: 0.65em; /* room for the low-life ring, always there so nothing moves */
+    /* gold rim */
     box-shadow: 0 0 0 0.18rem var(--color-surface-950), 0 0 0 0.3rem var(--color-accent-600);
   }
-  .tile-av.off { box-shadow: 0 0 0 0.18rem var(--color-surface-950), 0 0 0 0.4rem var(--color-harm-400), 0 0 1.2rem --alpha(var(--color-harm-400) / 55%); }
 
   /* ================================================================ modes: /dash (display only), /admin (console), / (both) */
-  #fsBtn { display: none; }
   body.mode-dash #adminBtn { display: none !important; }
-  body.mode-dash #fsBtn { display: inline-flex; transition: opacity 0.4s; }
   body.mode-dash.idle, body.mode-dash.idle * { cursor: none !important; }
-  body.mode-dash.idle #fsBtn { opacity: 0; }
+
+  /* the phone app's dashboard is off, seen from another device (display.js): one text, no game */
+  body.dash-off #lobby, body.dash-off #board, body.dash-off #nextGame,
+  body.dash-off #turnInfo, body.dash-off #gameBar, body.dash-off #formatName { display: none !important; }
+  #dashOff { display: none; }
+  body.dash-off #dashOff { display: flex; flex: 1; align-items: center; justify-content: center; text-align: center; padding: 4vh 4vw; font-size: 1.2rem; }
 }
 
 @media (max-width: 800px) {
@@ -340,6 +354,8 @@
 @keyframes hitdown { 0% { transform: scale(1.18); color: #fff; text-shadow: 0 0 0.3em var(--color-fx-hit-glow), 0 0 0.6em var(--color-harm-500); } 100% { transform: none; } }
 @keyframes hitup { 0% { transform: scale(1.18); color: #fff; text-shadow: 0 0 0.3em var(--color-heal-400), 0 0 0.6em var(--color-heal-600); } 100% { transform: none; } }
 @keyframes activeglow { 50% { opacity: 0.45; } }
+/* animations off (the setting): the end state of each one is the normal look. !important, because the woodcut look sets the names with a higher specificity */
+body.no-anim :is(.tile.down, .tile.up) .life, body.no-anim .tile.active::after, body.no-anim .winner.pop :is(.win-inner, .rec-plot > svg, .rec-dot, .rec-mark) { animation: none !important; }
 
 /* ================================================================ blood splatter / life gain (unchanged effects) */
 .fx { position: fixed; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
@@ -388,3 +404,8 @@ body.tv-app .heal-spark, body.tv-app .heal-plus { box-shadow: none; text-shadow:
 :is(.in-app .server-only, body:not(.in-app) .app-only) { display: none !important; }
 /* "Keep screen on" is for touch devices: a desktop (mouse, no touch screen) has no use for it. */
 @media not all and (any-pointer: coarse) { .awake-row { display: none !important; } }
+
+/* A quick fade when the dashboard changes between lobby and game, and the console after the login. */
+:is(.lobby, .board, .con, .con-login):not(.hidden) { animation: page-in 150ms ease-out; }
+body.no-anim :is(.lobby, .board, .con, .con-login) { animation: none; }
+@media (prefers-reduced-motion: reduce) { .lobby, .board, .con, .con-login { animation: none !important; } }

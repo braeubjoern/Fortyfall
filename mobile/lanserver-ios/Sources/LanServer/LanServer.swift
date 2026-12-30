@@ -36,7 +36,7 @@ public enum LanServerError: Error, Equatable, Sendable {
 // The state of the server is in this actor; the connections are on the event loops, and events
 // reach the listener from there, in order.
 public actor LanServer {
-    public static let defaultRoutes = ["/play": "play.html", "/about": "about.html"]
+    public static let defaultRoutes = ["/play": "play.html", "/about": "about.html", "/dash": "dashboard.html"]
 
     private struct Running {
         let group: MultiThreadedEventLoopGroup

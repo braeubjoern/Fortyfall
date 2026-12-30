@@ -4,9 +4,9 @@
 'use strict';
 
 const { ENV_PIN, MDNS_LOCKED, mdnsName, ownUrl } = require('../config');
-const { store, findPlayer } = require('../state');
+const { store } = require('../state');
 const { pinMissing, setPin, tryPin } = require('../pin');
-const { claimLink } = require('../core/clients');
+const { claimTarget, claimLink } = require('../core/clients');
 const { isLocalRequest, pinFromEnvOnly, plainIp, clientAddress, learnProxy, joinUrl } = require('../network');
 const { readLogTail } = require('../log');
 const { broadcast } = require('../broadcast');
@@ -98,9 +98,9 @@ module.exports = ({ io, socket, on, ack }) => {
   // Not via adminOn: it answers with data and changes no shared state.
   on('admin:claimCode', async (data, cb) => {
     if (!socket.data.isAdmin) return ack(cb, { error: 'err.noAdmin' });
-    const p = findPlayer(data && data.id);
-    if (!p) return ack(cb, { error: 'err.playerNotFound' });
-    ack(cb, await claimLink(p.id, joinUrl(socket.handshake.headers.host), qrSvg));
+    const target = claimTarget(data);
+    if (!target) return ack(cb, { error: 'err.playerNotFound' });
+    ack(cb, await claimLink(target, joinUrl(socket.handshake.headers.host), qrSvg));
   });
 };
 

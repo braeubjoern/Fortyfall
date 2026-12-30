@@ -120,8 +120,9 @@
       linear-gradient(180deg, color-mix(in oklab, var(--water) 96%, var(--color-sheen)) 22%, var(--water) 45%, color-mix(in oklab, var(--water) 55%, var(--color-scrim)));
     background-clip: border-box; background-origin: border-box;
   }
+  & :is(.av, .tile-av, .g-av, .seat-av).low { outline-style: dotted; } /* bubbles */
   & .tile.active::after { box-shadow: inset 0 0 0 0.45vmin var(--color-accent-300), inset 0 0 4vmin --alpha(var(--color-accent-300) / 40%); border-radius: var(--radius-rune); }
   & .tile { border-radius: 0.9rem; }
-  & :is(.tile-av:not(.off), .me-av, .g-av, .seat-av) { box-shadow: 0 0 0 0.16rem var(--color-ink-50), 0 0 0 0.3rem var(--color-accent-600); }
+  & :is(.tile-av, .me-av, .g-av, .seat-av) { box-shadow: 0 0 0 0.16rem var(--color-ink-50), 0 0 0 0.3rem var(--color-accent-600); }
   & .btn:not(.primary, .danger, :disabled) { border-color: var(--color-accent-600); }
 }

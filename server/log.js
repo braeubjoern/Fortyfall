@@ -5,12 +5,12 @@
 
 const fs = require('fs');
 const path = require('path');
-const { LOG_DIR, LOG_MAX_BYTES, LOG_FILES, VERSION } = require('./config');
+const { LOG_DIR, LOG_MAX_BYTES, LOG_FILES, SHOWN_VERSION } = require('./config');
 const { findPlayer } = require('./state');
 const { sockets } = require('./core/clients');
 
 const LOG_FILE = path.join(LOG_DIR, 'fortyfall.log');
-const SECRET_KEYS = new Set(['pin', 'current', 'token', 'tokens', 'claim', 'code']);
+const SECRET_KEYS = new Set(['pin', 'current', 'token', 'tokens', 'claim', 'code', 'key', 'text']);
 let logSize = -1; // -1: not opened yet; null: file logging off after an error
 
 function logPath(n) {
@@ -45,7 +45,7 @@ function writeLog(line) {
 
 // Server events (start, new or restored session) with the server version.
 function logEvent(text) {
-  writeLog(`${new Date().toISOString()} server ${text} (server v${VERSION}, Node ${process.version})`);
+  writeLog(`${new Date().toISOString()} server ${text} (server v${SHOWN_VERSION}, Node ${process.version})`);
 }
 
 // The end of the current log file for the console's "View log" (at most maxBytes, whole lines).

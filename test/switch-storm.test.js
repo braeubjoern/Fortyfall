@@ -14,7 +14,7 @@ before(() => { srv = startCore(); });
 async function reset(gm, storm = true) {
   await call(gm, 'admin:resetAll');
   await call(gm, 'admin:toLobby');
-  await call(gm, 'admin:settings', { format: 'commander', cmdAffectsLife: true, autoStart: true, turnTimer: null, parts: { attack: false, storm } });
+  await call(gm, 'admin:settings', { format: 'commander', cmdAffectsLife: true, startMode: 'auto', turnTimer: null, parts: { attack: false, storm } });
 }
 
 test('storm: players and the game master count up and down, never below 0 or above 999', async () => {

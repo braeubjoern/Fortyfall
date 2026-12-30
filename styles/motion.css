@@ -1,0 +1,20 @@
+/* What opens or appears does so quickly and smoothly. Off with the setting "Animations" (body.no-anim) and with reduced motion. */
+@keyframes open-down { from { height: 0; opacity: 0; overflow: clip; } to { overflow: clip; } }
+@keyframes pop-in { from { opacity: 0; scale: 0.96; } }
+@keyframes fade-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.no-anim) {
+    interpolate-size: allow-keywords; /* heights to auto; browsers without it only fade */
+    & details::details-content { opacity: 0; transition: height 160ms ease-out, opacity 160ms ease-out, content-visibility 160ms allow-discrete; }
+    & details[open]::details-content { opacity: 1; }
+    @supports (interpolate-size: allow-keywords) {
+      & details::details-content { height: 0; overflow: clip; overflow-clip-margin: 8px; }
+      & details[open]::details-content { height: auto; }
+    }
+    & :is(.ap-body, .info-panel) { animation: open-down 160ms ease-out; }
+    & .con-note:not(:has(#adminError:empty)) { animation: open-down 160ms ease-out; }
+    & dialog.vl-dialog { animation: fade-in 120ms ease-out; }
+    & .vl-dialog-box, & dialog .claim-box { animation: pop-in 140ms ease-out; }
+    & :is(.notice, .offline-note, .con-warn, .error:not(:empty), .undo-err:not(:empty)) { animation: fade-in 160ms ease-out; }
+  }
+}

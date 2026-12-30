@@ -1,6 +1,6 @@
 {
   "name": "fortyfall",
-  "version": "0.5.1",
+  "version": "0.6.1",
   "description": "Life tracker for Commander games with phone sign-in via QR code",
   "main": "server.js",
   "scripts": {
