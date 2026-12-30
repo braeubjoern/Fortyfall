@@ -47,7 +47,7 @@ Forgot the PIN: tray → **Open data folder**, delete `admin.json`, restart.
 ## Build
 
 You need Node.js 22+ and [Hutch](https://docs.electrobun.dev/electrobun/guides/hutch/)
-(`curl -fsSL https://hutch.blackboard.sh/hutch/install.sh | sh`). Linux also needs `zstd`, `patchelf`,
+(`curl -fsSL https://hutch.blackboard.sh/hutch/install.sh | sh`). Linux also needs `patchelf`,
 [appimagetool](https://github.com/AppImage/appimagetool) and the WebKitGTK 4.1, GTK 3 and Ayatana
 AppIndicator development packages.
 
