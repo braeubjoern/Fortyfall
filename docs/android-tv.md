@@ -108,8 +108,8 @@ change. The release workflow uses it.
 **Signing:** released APKs are signed with a private release key from the repository secrets. Android
 only installs an update signed with the same key as the installed app.
 
-- **Releases** need the secrets `FORTYFALL_KEYSTORE_BASE64` (the keystore, base64),
-  `FORTYFALL_KEYSTORE_PASSWORD` and `FORTYFALL_KEY_ALIAS`. Without them the release workflow stops. It also
+- **Releases** need the secrets `VIBELIFE_KEYSTORE_BASE64` (the keystore, base64),
+  `VIBELIFE_KEYSTORE_PASSWORD` and `VIBELIFE_KEY_ALIAS`. Without them the release workflow stops. It also
   checks that the APK is not signed with the debug key.
 - **Local and test builds** without a key use the debug key in `android-tv/debug.keystore`. That key is
   public: anyone can sign an APK with it, so use it only for your own testing.

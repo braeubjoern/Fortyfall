@@ -151,7 +151,7 @@ test('mobile-android.yml: builds, tests, runs the conformance suite and signs or
     'assembleRelease',
     'bundleRelease',
   ]) assert.ok(src.includes(step), `step: ${step}`);
-  for (const secret of ['FORTYFALL_KEYSTORE_BASE64', 'FORTYFALL_KEYSTORE_PASSWORD', 'FORTYFALL_KEY_ALIAS']) {
+  for (const secret of ['VIBELIFE_KEYSTORE_BASE64', 'VIBELIFE_KEYSTORE_PASSWORD', 'VIBELIFE_KEY_ALIAS']) {
     assert.ok(src.includes(`secrets.${secret}`), `uses ${secret}`);
   }
   assert.match(src, /RUNNER_TEMP/);

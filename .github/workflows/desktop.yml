@@ -217,16 +217,16 @@ jobs:
           # Release signing key (repository secrets); a release needs it: the debug key in the
           # repository is public, so an APK signed with it proves nothing about who built it.
           # Runs without a release (tests) fall back to the debug key.
-          FORTYFALL_KEYSTORE_BASE64: ${{ secrets.FORTYFALL_KEYSTORE_BASE64 }}
-          FORTYFALL_KEYSTORE_PASSWORD: ${{ secrets.FORTYFALL_KEYSTORE_PASSWORD }}
-          FORTYFALL_KEY_ALIAS: ${{ secrets.FORTYFALL_KEY_ALIAS }}
+          FORTYFALL_KEYSTORE_BASE64: ${{ secrets.VIBELIFE_KEYSTORE_BASE64 }}
+          FORTYFALL_KEYSTORE_PASSWORD: ${{ secrets.VIBELIFE_KEYSTORE_PASSWORD }}
+          FORTYFALL_KEY_ALIAS: ${{ secrets.VIBELIFE_KEY_ALIAS }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           if [ -n "$FORTYFALL_KEYSTORE_BASE64" ] && [ -n "$FORTYFALL_KEYSTORE_PASSWORD" ] && [ -n "$FORTYFALL_KEY_ALIAS" ]; then
             echo "$FORTYFALL_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
             export FORTYFALL_KEYSTORE="$RUNNER_TEMP/release.keystore"
           elif [ -n "$TAG" ]; then
-            echo "::error::Releases need the signing key: set the repository secrets FORTYFALL_KEYSTORE_BASE64, FORTYFALL_KEYSTORE_PASSWORD and FORTYFALL_KEY_ALIAS (see docs/android-tv.md)."
+            echo "::error::Releases need the signing key: set the repository secrets VIBELIFE_KEYSTORE_BASE64, VIBELIFE_KEYSTORE_PASSWORD and VIBELIFE_KEY_ALIAS (see docs/android-tv.md)."
             exit 1
           else
             echo "::warning::No signing key in the secrets: this test build is signed with the public debug key."
@@ -297,9 +297,9 @@ jobs:
         env:
           # The release signing key, the same as for the Android TV app.
           # Runs without a release (tests) fall back to the debug key.
-          FORTYFALL_KEYSTORE_BASE64: ${{ secrets.FORTYFALL_KEYSTORE_BASE64 }}
-          FORTYFALL_KEYSTORE_PASSWORD: ${{ secrets.FORTYFALL_KEYSTORE_PASSWORD }}
-          FORTYFALL_KEY_ALIAS: ${{ secrets.FORTYFALL_KEY_ALIAS }}
+          FORTYFALL_KEYSTORE_BASE64: ${{ secrets.VIBELIFE_KEYSTORE_BASE64 }}
+          FORTYFALL_KEYSTORE_PASSWORD: ${{ secrets.VIBELIFE_KEYSTORE_PASSWORD }}
+          FORTYFALL_KEY_ALIAS: ${{ secrets.VIBELIFE_KEY_ALIAS }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
@@ -311,7 +311,7 @@ jobs:
             export FORTYFALL_ANDROID_KEYSTORE_PASSWORD="$FORTYFALL_KEYSTORE_PASSWORD"
             export FORTYFALL_ANDROID_KEY_ALIAS="$FORTYFALL_KEY_ALIAS"
           elif [ -n "$TAG" ]; then
-            echo "::error::Releases need the signing key: set the repository secrets FORTYFALL_KEYSTORE_BASE64, FORTYFALL_KEYSTORE_PASSWORD and FORTYFALL_KEY_ALIAS (see docs/android-tv.md)."
+            echo "::error::Releases need the signing key: set the repository secrets VIBELIFE_KEYSTORE_BASE64, VIBELIFE_KEYSTORE_PASSWORD and VIBELIFE_KEY_ALIAS (see docs/android-tv.md)."
             exit 1
           else
             echo "::warning::No signing key in the secrets: this test build is signed with the public debug key."
