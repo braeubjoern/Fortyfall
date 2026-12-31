@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Card search sheet – demo</title>
+<!-- Only for looking at the sheet (cards.js) with made-up data. No server needed. -->
+<link rel="stylesheet" href="../css/play.css">
+<link rel="stylesheet" href="cards.css">
+</head>
+<body>
+<main style="max-width:32rem;margin:0 auto;padding:2rem 1rem;display:flex;flex-direction:column;gap:1rem">
+  <h1>Card search sheet</h1>
+  <p>A demo with made-up cards. The pictures are drawn here, so nothing is loaded from the internet.</p>
+  <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+    <button type="button" id="openCards" class="btn primary">Open card search</button>
+    <button type="button" id="langEn" class="btn">English</button>
+    <button type="button" id="langDe" class="btn">Deutsch</button>
+  </div>
+  <p id="demoStatus" role="status"></p>
+</main>
+<script src="../i18n.js"></script>
+<script src="source.js"></script>
+<script src="texts.js"></script>
+<script src="keywords-1.js"></script>
+<script src="keywords-2.js"></script>
+<script src="keywords-3.js"></script>
+<script src="keywords-4.js"></script>
+<script src="cards.js"></script>
+<script>
+// Made-up data in the shape of /api/cards/search and /api/cards/card/<id>.
+const pic = (word, bg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680" viewBox="0 0 488 680">`
+  + `<rect width="488" height="680" fill="${bg}"/><text x="244" y="350" font-family="Georgia" font-size="34" fill="#f6f1e4" text-anchor="middle">${word}</text></svg>`);
+
+const DEMO = {
+  'demo-dragon': {
+    card: {
+      id: 'demo-dragon', name: 'Example Dragon',
+      faces: [{
+        name: 'Example Dragon', mana: '{3}{R}', type: 'Creature — Dragon',
+        text: 'Flying\n{R}: Example Dragon gets +1/+0 until end of turn.\n{T}: It deals 1 damage <anywhere>.',
+        de: {
+          name: 'Beispiel-Drache', type: 'Kreatur — Drache',
+          text: 'Flug\n{R}: Beispiel-Drache erhält +1/+0 bis zum Ende des Zuges.\n{T}: Er fügt 1 Schadenspunkt <irgendwo> zu.',
+        },
+        power: '3', toughness: '3', loyalty: '', defense: '', artist: 'Demo Artist', image: pic('Example Dragon', '#7a3b18'),
+      }],
+    },
+    source: 'scryfall',
+    words: ['flying', 'haste', 'unknown-demo'],
+    rulings: [
+      { date: '2024-01-01', text: 'Example ruling: the damage is dealt before blockers are chosen.' },
+      { date: '2024-06-15', text: 'Another example ruling, with <markup> that must stay text.' },
+    ],
+  },
+  'demo-plane': {
+    card: {
+      id: 'demo-plane', name: 'Example Plane',
+      faces: [{
+        name: 'Example Plane', mana: '', type: 'Plane — Example',
+        text: 'Whenever you roll the planar die, draw a card.\n{CHAOS}: Example text, printed sideways.',
+        power: '', toughness: '', loyalty: '', defense: '', artist: 'Demo Artist', image: pic('Example Plane', '#274156'),
+      }],
+    },
+    rulings: [],
+  },
+  'demo-two': {
+    card: {
+      id: 'demo-two', name: 'Example // Other Choice',
+      faces: [
+        {
+          name: 'Example', mana: '{1}{G}', type: 'Creature — Example', text: 'Example enters the battlefield.',
+          power: '2', toughness: '2', loyalty: '', defense: '', artist: 'First Artist', image: pic('Example', '#2f5527'),
+        },
+        {
+          name: 'Other Choice', mana: '{W/U}', type: 'Instant', text: 'Prevent all damage this turn.\nNo picture for this face in the demo.',
+          power: '', toughness: '', loyalty: '', defense: '', artist: 'Second Artist', image: false,
+        },
+      ],
+    },
+    rulings: [{ date: '2023-03-03', text: 'Both faces belong to the same card.' }],
+  },
+  'demo-nopic': {
+    // Like a card from MTGJSON: German texts, no picture at all (image '').
+    card: {
+      id: 'demo-nopic', name: 'Example Otter',
+      faces: [{
+        name: 'Example Otter', mana: '{1}{U}', type: 'Creature — Otter',
+        text: 'When Example Otter enters, draw a card.',
+        de: {
+          name: 'Beispiel-Otter', type: 'Kreatur — Otter',
+          text: 'Wenn Beispiel-Otter ins Spiel kommt, ziehe eine Karte.',
+        },
+        power: '1', toughness: '1', loyalty: '', defense: '', artist: 'Demo Artist', image: '',
+      }],
+    },
+    source: 'mtgjson',
+    rulings: [],
+  },
+  'demo-walker': {
+    card: {
+      id: 'demo-walker', name: 'Example Walker',
+      faces: [{
+        name: 'Example Walker', mana: '{2}{U}{U}', type: 'Legendary Planeswalker — Example',
+        text: '+1: Draw a card.\n−2: Example Walker deals 2 damage to any target.',
+        power: '', toughness: '', loyalty: '4', defense: '', artist: 'Demo Artist', image: pic('Example Walker', '#3a2f63'),
+      }],
+    },
+    rulings: [],
+  },
+};
+
+const list = Object.values(DEMO).map(({ card }) => ({
+  id: card.id, name: card.name, type: card.faces[0].type,
+  de: card.faces[0].de ? card.faces[0].de.name : undefined,
+}));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const DEMO_WORDS = [
+  { id: 'flying', name: 'Flying', de: 'Fliegend' },
+  { id: 'haste', name: 'Haste', de: 'Eile' },
+];
+const load = {
+  async search(text) {
+    await wait(260);
+    const q = text.toLowerCase();
+    return {
+      cards: list.filter((c) => (c.name + ' ' + c.type).toLowerCase().includes(q)),
+      words: DEMO_WORDS.filter((w) => (w.name + ' ' + w.de).toLowerCase().includes(q)).map((w) => w.id),
+    };
+  },
+  async card(id) {
+    await wait(120);
+    return DEMO[id] || { card: { id, name: id, faces: [] }, rulings: [] };
+  },
+};
+
+let demoShown = null;
+document.getElementById('openCards').onclick = () => VLCards.open({
+  load,
+  action: {
+    label: (item) => {
+      const id = item.kind === 'word' ? item.id : item.id;
+      return demoShown === id ? VLCardTexts.t('cards.hide') : VLCardTexts.t('cards.showOnDashboard');
+    },
+    run: (item) => {
+      const id = item.id;
+      demoShown = demoShown === id ? null : id;
+      document.getElementById('demoStatus').textContent = demoShown
+        ? `${VLCardTexts.t('cards.onDashboard', { name: item.name })}`
+        : '';
+      VLCards.update({});
+    },
+  },
+});
+document.getElementById('langEn').onclick = () => I18N.setLang('en');
+document.getElementById('langDe').onclick = () => I18N.setLang('de');
+</script>
+</body>
+</html>

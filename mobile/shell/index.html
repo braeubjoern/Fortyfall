@@ -44,7 +44,7 @@
           </div>
         </div>
         <div id="quickCount" class="counts" role="group" data-i18n-aria="app.quickPlayers"></div>
-        <label class="mode"><span data-i18n="app.quickMode">Game mode</span><select id="quickMode"></select></label>
+        <div class="info-row"><label class="mode"><span data-i18n="app.quickMode">Game mode</span><select id="quickMode"></select></label> <button type="button" class="info-btn" id="quickInfo" aria-expanded="false">i</button></div>
         <button id="quickGo" type="button" class="btn big" data-i18n="app.quickStart" data-i18n-params='{"n":4}'></button>
         <button id="device" type="button" class="btn">
           <i class="ico ico-device" aria-hidden="true"></i>
@@ -90,10 +90,14 @@
     <div class="conn">
       <div class="info-row"><label class="mode"><span data-i18n="set.language">Language</span><select id="prefLang"></select></label> <button type="button" class="info-btn" data-info="set.languageInfo" aria-expanded="false">i</button></div>
       <div class="info-row"><label class="mode"><span data-i18n="set.theme">Look</span><select id="prefTheme"></select></label> <button type="button" class="info-btn" data-info="set.themeInfo" aria-expanded="false">i</button></div>
+      <div class="info-row"><label class="pref-switch"><span data-i18n="set.playerThemes">Players choose their own look</span><input id="prefPlayerThemes" type="checkbox" role="switch" switch></label> <button type="button" class="info-btn" data-info="set.playerThemesInfo" aria-expanded="false">i</button></div>
       <div class="info-row"><label class="pref-switch"><span data-i18n="set.anim">Animations enabled</span><input id="prefAnim" type="checkbox" role="switch" switch></label> <button type="button" class="info-btn" data-info="set.animInfo" aria-expanded="false">i</button></div>
       <div id="prefBarRow" class="info-row" hidden><label class="pref-switch"><span data-i18n="app.hideBar">Hide the status bar in a game</span><input id="prefBar" type="checkbox" role="switch" switch></label> <button type="button" class="info-btn" data-info="app.hideBarInfo" aria-expanded="false">i</button></div>
       <div class="info-row"><label class="pref-switch"><span data-i18n="awake">Keep screen on</span><input id="prefAwake" type="checkbox" role="switch" switch></label> <button type="button" class="info-btn" data-info="awakeAppInfo awakeHostInfo" aria-expanded="false">i</button></div>
+      <!-- Only where this phone can open a game for others; before a game is open there is no link to show -->
+      <div id="prefDashRow" class="info-row" hidden><label class="pref-switch"><span data-i18n="set.dash">Activate dashboard</span><input id="prefDash" type="checkbox" role="switch" switch></label> <button type="button" class="info-btn" data-info="set.dashInfo" aria-expanded="false">i</button></div>
       <div class="info-row"><label class="pref-switch"><span data-i18n="app.vibrate">Vibration</span><input id="prefVibrate" type="checkbox" role="switch" switch></label> <button type="button" class="info-btn" data-info="app.vibrateInfo" aria-expanded="false">i</button></div>
+      <div class="info-row"><label class="mode"><span data-i18n="set.lifeLayout">Life buttons</span><select id="prefLifeLayout"><option value="sign" data-i18n="set.lifeLayoutSign">Minus left, plus right</option><option value="value" data-i18n="set.lifeLayoutValue">Same number on one side</option></select></label> <button type="button" class="info-btn" data-info="set.lifeLayoutInfo" aria-expanded="false">i</button></div>
       <button id="prefReset" type="button" class="btn" data-i18n="reset.btn">Reset everything</button>
     </div>
   </div>

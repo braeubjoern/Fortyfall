@@ -1,6 +1,6 @@
 // Writes altstore.json, the source that AltStore Classic reads (https://faq.altstore.io/developers/make-a-source).
 // Texts come from altstore.md in this folder, versions and permissions from the Xcode project, so nothing is typed twice.
-// The file belongs into the GitHub release next to the .ipa: its address, SOURCE below, always leads to the newest release.
+// The releases contain no iPhone package at the moment. This script stays for people who build the package themselves.
 //   node mobile/scripts/altstore.mjs <ipa> [out file, default altstore.json beside the ipa]
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';

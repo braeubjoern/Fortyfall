@@ -2,6 +2,10 @@
 @keyframes open-down { from { height: 0; opacity: 0; overflow: clip; } to { overflow: clip; } }
 @keyframes pop-in { from { opacity: 0; scale: 0.96; } }
 @keyframes fade-in { from { opacity: 0; } }
+/* the cast panel (extras/cast.js): it grows out of the board edge and fades in; the board is laid out again while it moves (display.js) */
+@keyframes cast-in { from { opacity: 0; } }
+/* the heart in the card section beats while the cards load: waiting loops, nothing else does */
+@keyframes heart-beat { 0%, 100% { transform: scale(1); } 25% { transform: scale(1.18); } 45% { transform: scale(1.04); } 60% { transform: scale(1); } }
 @media (prefers-reduced-motion: no-preference) {
   body:not(.no-anim) {
     interpolate-size: allow-keywords; /* heights to auto; browsers without it only fade */
@@ -16,5 +20,15 @@
     & dialog.vl-dialog { animation: fade-in 120ms ease-out; }
     & .vl-dialog-box, & dialog .claim-box { animation: pop-in 140ms ease-out; }
     & :is(.notice, .offline-note, .con-warn, .error:not(:empty), .undo-err:not(:empty)) { animation: fade-in 160ms ease-out; }
+    /* the radial menu of the table (radial.js): the items grow from the centre button, the dimming follows */
+    & .radial-on { transition: opacity 160ms ease-out, transform 160ms ease-out; }
+    & .radial-on.radial-pre { opacity: 0; transform: translate(-50%, -50%) scale(0.7); }
+    & .table-bar.radial-closing .radial-on { opacity: 0; transform: translate(-50%, -50%) scale(0.7); }
+    & .radial-backdrop { transition: opacity 160ms ease-out; }
+    & .radial-backdrop.radial-pre { opacity: 0; }
+    & .con-cards-heart.beating { animation: heart-beat 1.2s ease-in-out infinite; }
+    /* only the first showing moves (and the going): a new card in the open panel changes nothing of its size */
+    & .cast-dash { transition: flex-basis 200ms ease-out; }
+    & .cast-dash.cast-open { animation: cast-in 200ms ease-out; }
   }
 }

@@ -1,4 +1,4 @@
-package io.github.braeubjoern.vibelife.tv;
+package io.github.braeubjoern.fortyfall.tv;
 
 /** A Fortyfall server: its base address (http://host:port), name and version as it reported them. */
 final class Server {

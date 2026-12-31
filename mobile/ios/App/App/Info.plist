@@ -70,7 +70,7 @@
 	<!-- The search for servers (ServerSearchPlugin): the service they announce. -->
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_vibelife._tcp</string>
+		<string>_fortyfall._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan the QR code of a game to join it.</string>

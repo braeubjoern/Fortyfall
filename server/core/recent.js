@@ -76,6 +76,7 @@ recent.undo = (pid) => {
   let i = list.length - 1;
   while (i >= 0 && !VL.canUndo(list[i], pid)) i--;
   if (i < 0 || now - list[i].at > UNDO_MS) return false;
+  if (VL.undoBlocked(list, i, store.state)) return false; // the game master corrected it since: no falling back
   const game = require('./game'); // required here: game.js requires this module
   const e = list[i];
   const gone = e.group ? list.filter((x) => x.group === e.group && VL.canUndo(x, pid)) : [e];

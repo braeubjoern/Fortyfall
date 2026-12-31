@@ -44,7 +44,7 @@ test('the defaults of a Commander game: the seven strings', () => {
     commander: 'sum.lethal:21, sum.tax:2',
     titles: 'part.monarch, part.initiative, part.blessing',
     counters: 'sum.poison:10/15, part.energy, part.experience, part.counters',
-    table: 'part.dayNight, part.storm',
+    table: 'part.dayNight, part.storm, part.planechase',
     actions: 'sum.on:4',
   });
   for (const v of Object.values(out)) assert.equal(typeof v, 'string');
@@ -61,8 +61,15 @@ test('a goal, a timer of 120 s, a time limit of 60 and best of 3', () => {
   assert.equal(out.commander, 'sum.lethal:21, sum.tax:2');
   assert.equal(out.titles, 'part.monarch, part.initiative, part.blessing');
   assert.equal(out.counters, 'sum.poison:10/15, part.energy, part.experience, part.counters');
-  assert.equal(out.table, 'part.dayNight, part.storm');
+  assert.equal(out.table, 'part.dayNight, part.storm, part.planechase');
   assert.equal(out.actions, 'sum.on:4');
+});
+
+test('planechase alone: the table summary names only it', () => {
+  const parts = { ...noParts(), planechase: true };
+  assert.equal(summary(stateWith({ parts })).table, 'part.planechase');
+  const withStorm = { ...noParts(), storm: true, planechase: true };
+  assert.equal(summary(stateWith({ parts: withStorm })).table, 'part.storm, part.planechase');
 });
 
 test('everything off: sum.off for commander, titles, counters, table, actions', () => {

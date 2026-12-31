@@ -130,8 +130,8 @@ class ServerRulesTest {
         assertFalse(ServerRules.isFortyfall(200, "text/plain", page))
         assertFalse(ServerRules.isFortyfall(200, null, page))
         assertFalse(ServerRules.isFortyfall(200, "text/html", "<title>Router</title>"))
-        assertTrue(ServerRules.isFullServer(200, """{"ok":true,"app":"vibelife","version":"1"}"""))
-        assertFalse(ServerRules.isFullServer(404, """{"app":"vibelife"}"""))
+        assertTrue(ServerRules.isFullServer(200, """{"ok":true,"app":"fortyfall","version":"1"}"""))
+        assertFalse(ServerRules.isFullServer(404, """{"app":"fortyfall"}"""))
         assertFalse(ServerRules.isFullServer(200, """{"app":"other"}"""))
     }
 

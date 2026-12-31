@@ -163,3 +163,56 @@ test('server: a new phone takes a profile over with a code, and all of it surviv
     await server.stop();
   }
 });
+
+// A profile code while the profile sits in the game: the new device takes over the seat (new token, the old
+// device is replaced) and gets the profile's new key in the same answer.
+test('profile code: with a seat it takes the seat over and brings the new key along', async () => {
+  const server = await startServer();
+  try {
+    const console_ = await admin(server);
+    const anna = await join('Anna', 0, {}, server);
+    const { players: [profile] } = await call(console_, 'admin:history');
+    const code = await call(console_, 'admin:claimCode', { profile: profile.id });
+    const replaced = new Promise((res) => anna.socket.once('replaced', res));
+    const phone = await server.connect();
+    const r = await call(phone, 'player:claim', { code: code.code });
+    assert.equal(r.ok, true);
+    assert.equal(r.id, anna.id, 'the seat');
+    assert.notEqual(r.token, anna.token, 'a new token');
+    assert.ok(r.key && r.key !== anna.key, 'the new key, in the same answer');
+    assert.equal(r.waiting, undefined);
+    await replaced;
+    assert.deepEqual(await call(await server.connect(), 'player:hello', { token: anna.token }), { ok: false }, 'the old device is out');
+    assert.equal((await call(await server.connect(), 'player:hello', { token: r.token })).id, anna.id, 'the new device is in');
+    assert.deepEqual((await call(phone, 'player:profiles', { keys: [anna.key] })).profiles, [null], 'the old key no longer works');
+    const { profiles } = await call(phone, 'player:profiles', { keys: [r.key] });
+    assert.deepEqual([profiles[0].name, profiles[0].playing], ['Anna', true]);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('profile code: on the waiting list it takes that place over', async () => {
+  const server = await startServer();
+  try {
+    const console_ = await admin(server);
+    await join('Anna', 0, {}, server);
+    await join('Ben', 1, {}, server);
+    await call(console_, 'admin:start');
+    const cara = await join('Cara', 2, {}, server);
+    assert.equal(cara.waiting, true, 'she waits for the next game');
+    const { players } = await call(console_, 'admin:history');
+    const code = await call(console_, 'admin:claimCode', { profile: players.find((x) => x.name === 'Cara').id });
+    const replaced = new Promise((res) => cara.socket.once('replaced', res));
+    const phone = await server.connect();
+    const r = await call(phone, 'player:claim', { code: code.code });
+    assert.deepEqual([r.ok, r.id, r.waiting], [true, cara.id, true]);
+    assert.notEqual(r.token, cara.token);
+    assert.ok(r.key && r.key !== cara.key);
+    await replaced;
+    assert.deepEqual(await call(await server.connect(), 'player:hello', { token: cara.token }), { ok: false });
+    assert.ok(console_.last.waiting.some((x) => x.id === cara.id), 'still on the waiting list, on the new device');
+  } finally {
+    await server.stop();
+  }
+});

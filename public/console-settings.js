@@ -24,10 +24,13 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
       setCmdLethal: (el) => ({ cmdLethal: Number(el.value) }),
       setCmdLife: (el) => ({ cmdAffectsLife: el.checked }),
       setDirectAttack: (el) => ({ parts: { attack: el.checked } }),
+      setPlanechase: (el) => ({ parts: { planechase: el.checked } }),
       setGoal: (el) => ({ goal: el.value.trim() === '' ? '' : Number(el.value) }),
       setStep1: steps,
       setStep2: steps,
       setShared: (el) => ({ sharedLife: el.checked }),
+      setCardShowSec: (el) => ({ cardShowSec: Number(el.value) }),
+      setCardCommonWords: (el) => ({ cardCommonWords: el.checked }),
     }, send);
     // On a screen with room the fold "flow" is open too.
     if (window.matchMedia('(min-width: 700px) and (min-height: 500px)').matches) $('tabRules').querySelector('[data-sum=flow]').open = true;
@@ -113,6 +116,7 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
         const set = s.settings;
         const locked = VL.modeLocked(s);
         VLMorph($('formatBox'), VL.formatSelectHtml(s, 'setFormat').replace('<select ', locked ? '<select disabled aria-describedby="modeHint" ' : '<select '));
+        VL.setInfo($('formatInfo'), VL.modeInfoKey(s.formats.find((f) => f.id === s.settings.format)));
         VLSet($('setGoal'), 'disabled', locked);
         $('modeHint').classList.toggle('hidden', !locked);
         VLSet($('setLife'), 'value', set.startingLife);
@@ -135,6 +139,20 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
         for (const el of $('tabRules').querySelectorAll('[data-opt]')) VLSet(el, el.type === 'checkbox' ? 'checked' : 'value', el.type === 'checkbox' ? VL.optOf(s, el.dataset.opt) : String(VL.optOf(s, el.dataset.opt)));
         for (const id of ['optPoisonOut', 'optPoisonTeam']) VLSet($(id), 'disabled', !VL.partOn(s, 'poison'));
         VLSet($('optTaxStep'), 'disabled', !VL.partOn(s, 'tax'));
+        // The Magic fold: only where this server can have cards, and not in other games. Its settings are
+        // no rules of a mode, so they never make the mode custom and get no summary.
+        const cardMode = (s.formats || []).find((f) => f.id === set.format);
+        const cardsFeature = s.features ? s.features.cards : undefined;
+        const magicOn = cardsFeature !== undefined && !(cardMode && cardMode.game === 'other');
+        $('magicFold').classList.toggle('hidden', !magicOn);
+        // Planechase (in Whole table): shown like the Magic fold, but the switch works only with loaded cards.
+        VLSet($('setPlanechase'), 'checked', VL.partOn(s, 'planechase'));
+        VLSet($('setPlanechase'), 'disabled', cardsFeature !== true);
+        $('planechaseSwitch').classList.toggle('hidden', !magicOn);
+        $('planechaseHint').classList.toggle('hidden', !magicOn || cardsFeature === true);
+        const showSec = Number(set.cardShowSec);
+        VLSet($('setCardShowSec'), 'value', String([30, 60, 120, 300, 0].includes(showSec) ? showSec : 120));
+        VLSet($('setCardCommonWords'), 'checked', !!set.cardCommonWords);
         const own = ownNow();
         if (set.format !== 'custom') lastMode = set.format;
         const from = set.format === 'custom' && lastMode ? (s.formats || []).find((f) => f.id === lastMode) : null;
@@ -152,7 +170,7 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
         $('sharedHint').classList.toggle('hidden', !solo.length);
         VLSet($('sharedHint'), 'textContent', solo.length ? t('set.sharedHint', { names: solo.map((p) => p.name).join(', ') }) : '');
         const sums = VLRuleSummary(s, t);
-        for (const el of $('tabRules').querySelectorAll('[data-sum]')) VLSet(el.querySelector('.rule-sum'), 'textContent', sums[el.dataset.sum]);
+        for (const el of $('tabRules').querySelectorAll('[data-sum]')) VLSet(el.querySelector('.rule-sum'), 'textContent', sums[el.dataset.sum] || '');
         if (window.VLDigits && VLDigits.sync) VLDigits.sync();
       },
     };
@@ -172,6 +190,7 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
       setTheme: (el) => ({ theme: el.value }),
       setPlayerThemes: (el) => ({ playerThemes: el.checked }),
       setAnim: (el) => ({ animations: el.checked }),
+      setLifeLayout: (el) => ({ lifeLayout: el.value }),
       setQuick: (el) => ({ quickplay: el.checked }),
       setUpdate: (el) => ({ updateCheck: el.checked }),
       setMdnsOn: (el) => (el.checked ? nameNow() : { mdnsName: '' }),
@@ -210,10 +229,13 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
     $('logView').ontoggle = () => { if ($('logView').open) loadLog(); };
 
     const transfer = window.VLTransfer(ctx); // the fold of the transfer, console-transfer.js
+    const cards = window.VLConsoleCards(ctx); // the Magic cards, console-cards.js
 
     return {
       // openTab(System, { focus: 'transfer' }) from the History tab: the fold opens and gets the focus.
+      // openTab(System, { focus: 'cards' }) from the tab Game: the section of the cards gets the focus.
       focus(id) {
+        if (id === 'cards') return cards.focus(id);
         if (id !== 'transfer') return false;
         $('transferBox').open = true;
         const summary = $('transferBox').querySelector('summary');
@@ -229,12 +251,14 @@ window.VLConsoleTabs = window.VLConsoleTabs || {};
         if (dashOk) document.querySelectorAll('.set-dash').forEach((el) => VLSet(el, 'checked', !!shell.dashboard.on()));
       },
       render(s) {
+        cards.render(s);
         transfer.render(s);
         const set = s.settings;
         VLMorph($('languageBox'), select('setLanguage', I18N.LANGS.map((l) => option(l.id, l.id === set.language, l.name))));
         VLMorph($('themeBox'), select('setTheme', VLThemes.ids.map((id) => option(id, id === set.theme, t('theme.' + id)))));
         VLSet($('setPlayerThemes'), 'checked', set.playerThemes !== false);
         VLSet($('setAnim'), 'checked', set.animations !== false);
+        VLSet($('setLifeLayout'), 'value', set.lifeLayout === 'value' ? 'value' : 'sign');
         VLSet($('setQuick'), 'checked', !!set.quickplay);
         VLSet($('setUpdate'), 'checked', set.updateCheck !== false && !s.updateFromEnv);
         VLSet($('setUpdate'), 'disabled', !!s.updateFromEnv);

@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const ROOT = process.env.VIBELIFE_ROOT || path.join(__dirname, '..');
+const ROOT = process.env.FORTYFALL_ROOT || path.join(__dirname, '..');
 const CORE = path.join(ROOT, 'server', 'core');
 const SHARED = ['rules.js', 'i18n.js', 'avatars.js', 'themes.js'].map((f) => path.join(ROOT, 'public', f));
 

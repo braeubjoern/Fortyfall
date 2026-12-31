@@ -677,3 +677,53 @@ test('saving: a change during a write that fails is written without waiting for 
   assert.equal(storage.attempts, 2);
   assert.equal(JSON.parse(storage.writes.at(-1).text).state.players[0].name, 'Z');
 });
+
+test('saving: flush reports a failed write, and the next flush writes the newest state', async () => {
+  const storage = memoryStorage(null, { fail: 1 });
+  const h = await startHost({ storage });
+  const a = connect(h, 'a');
+  await joinPlayer(h, a, 0);
+  await assert.rejects(() => h.app.flush(), /disk full/);
+  assert.equal(storage.writes.length, 0, 'nothing was written');
+  await h.app.flush();
+  assert.equal(storage.writes.length, 1, 'the failed write is tried again');
+  assert.equal(JSON.parse(storage.writes.at(-1).text).state.players[0].name, 'Player 1');
+});
+
+// The shell replaces a stale save with a fresh game: there is no saved game to answer, so it
+// sends the host's state once (refresh) and writes it at once (flush). Only then is the old
+// text in the storage really gone; a failed write leaves it there.
+test('saving: refresh and flush replace a saved game of another version, and a failed write keeps it', async () => {
+  const first = await startHost();
+  const local = connect(first, 'L', { local: true });
+  await local.ask('admin:auth', { pin: PIN });
+  await local.ask('admin:settings', { playerThemes: false, lifeLayout: 'value', animations: false });
+  await joinPlayer(first, connect(first, 'a'), 0);
+  await first.app.flush();
+  const saved = JSON.parse(first.storage.writes.at(-1).text);
+  saved.state.schema = 0; // a game of another version, with its settings
+  const tampered = JSON.stringify(saved);
+
+  const storage = memoryStorage(tampered, { fail: 1 }); // the first write fails
+  const h = await startHost({ storage });
+  const master = connect(h, 'L2', { local: true });
+  await master.ask('admin:auth', { pin: PIN });
+  assert.equal(lastState(master).players.length, 0, 'the host started fresh from the old game');
+  assert.equal(storage.current, tampered, 'connecting and signing in write nothing');
+
+  h.app.refresh(); // a state goes out: the host marks the fresh session dirty
+  await assert.rejects(() => h.app.flush(), /disk full/);
+  assert.equal(storage.current, tampered, 'the old save is still there after the failed write');
+
+  h.app.refresh();
+  await h.app.flush();
+  assert.equal(storage.writes.length, 1, 'the retry writes at once');
+  const written = JSON.parse(storage.current);
+  assert.equal(written.state.schema, h.core.SCHEMA, 'the fresh session has this version');
+  assert.deepEqual(written.state.players, [], 'no players of the old game');
+  assert.deepEqual(
+    [written.state.settings.playerThemes, written.state.settings.lifeLayout, written.state.settings.animations],
+    [false, 'value', false],
+    'the settings of the old save stay',
+  );
+});

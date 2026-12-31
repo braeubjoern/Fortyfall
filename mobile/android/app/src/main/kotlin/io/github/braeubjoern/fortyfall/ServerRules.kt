@@ -83,9 +83,9 @@ internal object ServerRules {
         contentType.orEmpty().trim().startsWith("text/html", ignoreCase = true) &&
         body.contains("<title>Fortyfall")
 
-    // The id of the server software; it kept its first name (server/http.js).
+    // The id of the server software (server/http.js).
     fun isFullServer(status: Int, body: String): Boolean =
-        status == 200 && Regex(""""app"\s*:\s*"vibelife"""").containsMatchIn(body)
+        status == 200 && Regex(""""app"\s*:\s*"fortyfall"""").containsMatchIn(body)
 
     // The name a server gives itself in /healthz, null without one.
     fun nameOf(body: String): String? = Regex(""""name"\s*:\s*"([^"\\]{1,60})""").find(body)?.groupValues?.get(1)

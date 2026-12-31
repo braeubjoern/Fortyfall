@@ -2,9 +2,8 @@
 // Drawn in a fixed layer (#fx) above the board, so re-rendering the tiles doesn't cut them off.
 // Limits keep the dashboard smooth when life changes come in quickly.
 (() => {
-  // Lighter effects in the Android TV app (weak GPUs), which adds VibeLifeTV/<version> to its user agent.
-  // keeps the old name: the token of the TV app's user agent, see DashActivity.java
-  const TV_APP = /\bVibeLifeTV\//.test(navigator.userAgent);
+  // Lighter effects in the Android TV app (weak GPUs), which adds FortyfallTV/<version> to its user agent.
+  const TV_APP = /\bFortyfallTV\//.test(navigator.userAgent);
   const $ = (id) => document.getElementById(id);
   const FX_MAX = 6; // effects of one kind on screen at once
   const FX_PER_TILE = 2; // effects of one kind per player at once
@@ -33,12 +32,30 @@
     const box = tile.getBoundingClientRect();
     const base = Math.min(box.width, box.height);
     const count = Math.min(1 + Math.floor(lost / 5), 2);
+    // The digits and the name must stay free at every moment: measured from the .life box (its first text)
+    // and the name in the head; VL.splatSpot puts the splat box in the free area at the tile's edges.
+    const textRect = (el) => {
+      if (!el) return null;
+      const node = [...el.childNodes].find((x) => x.nodeType === 3 && x.textContent.trim());
+      if (node) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const r = range.getBoundingClientRect();
+        if (r.width && r.height) return r;
+      }
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, height: Math.max(r.height, parseFloat(getComputedStyle(el).fontSize) || 0) };
+    };
+    const blocked = [textRect(tile.querySelector('.life')), textRect(tile.querySelector('.tile-name'))];
     for (let n = 0; n < count; n++) {
-      // Bigger hits make bigger splats.
-      const R = base * Math.min(0.07 + lost * 0.008, 0.12) * rnd(0.75, 1.15);
-      const cx = box.left + box.width * rnd(0.2, 0.8);
-      const cy = box.top + box.height * rnd(0.25, 0.75);
-      const size = R * 8;
+      // Bigger hits make bigger splats; where there is no room it gets smaller, or is left out.
+      const want = base * Math.min(0.07 + lost * 0.008, 0.12) * rnd(0.75, 1.15) * 8;
+      const spot = VL.splatSpot(box, blocked, want);
+      if (!spot) continue;
+      const size = spot.size;
+      const R = size / 8;
+      const cx = spot.left + size / 2;
+      const cy = spot.top + size / 2;
       const svg = document.createElementNS(SVGNS, 'svg');
       svg.setAttribute('class', 'splat');
       svg.setAttribute('viewBox', `${-size / 2} ${-size / 2} ${size} ${size}`);
@@ -64,7 +81,7 @@
       const drops = TV_APP ? 4 + Math.floor(Math.random() * 3) : 7 + Math.floor(Math.random() * 6);
       for (let i = 0; i < drops; i++) {
         const a = rnd(0, Math.PI * 2), d = R * rnd(1.4, 3.6);
-        dot(0, 0, Math.max(4, R * rnd(0.12, 0.28)), 'drop', rnd(0, 80), { '--dx': `${Math.cos(a) * d}px`, '--dy': `${Math.sin(a) * d}px` });
+        dot(0, 0, Math.max(1, R * rnd(0.12, 0.28)), 'drop', rnd(0, 80), { '--dx': `${Math.cos(a) * d}px`, '--dy': `${Math.sin(a) * d}px` });
       }
       // A few drips running down.
       for (let i = 0; i < 3; i++) {

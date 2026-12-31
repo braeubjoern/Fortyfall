@@ -1,6 +1,7 @@
 // Builds the phone app's files into <out> (default mobile/www):
-//   the app root: the shell (index.html), the pages of public/ (index.html becomes dashboard.html), the
-//   host bundle (host.js), socket.io/, css/ and fonts/;
+//   the app root: the shell (index.html), the pages of public/ (index.html becomes dashboard.html,
+//   public/extras/ included), the host bundle (host.js), the card download worker (cards-worker.js,
+//   for the host of this phone only), socket.io/, css/ and fonts/;
 //   lan/: the pages other phones may load (routes.json, "lan"), with what they need, and nothing else.
 //   node mobile/scripts/build.mjs [out dir]
 //   node mobile/scripts/build.mjs --native capacitor [out dir]: the Android app's native part (native.capacitor.js
@@ -31,7 +32,7 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 // Files of public/ that the app root does not get: the service worker and manifest belong to the lan pages.
 const NOT_IN_ROOT = ['index.html', 'sw.js', 'manifest.webmanifest'];
 // Other phones load only these kinds of files by script (the pages' own references are followed too).
-const SCRIPT_FILES = /(['"`])(\/[\w./-]+\.(?:js|json|txt|mp4|png|svg|webp|jpg|woff2|webmanifest))\1/g;
+const SCRIPT_FILES = /(['"`])(\/[\w./-]+\.(?:js|css|json|txt|mp4|png|svg|webp|jpg|woff2|webmanifest))\1/g;
 // The links lan/ leaves out on purpose (see test/mobile-build.test.js).
 const LAN_EXCLUDED = ['/admin', '/'];
 
@@ -54,7 +55,8 @@ function copyPublic() {
     recursive: true,
     filter: (src) => {
       const rel = relative(pub, src);
-      return !(rel.split(sep).length === 1 && NOT_IN_ROOT.includes(rel));
+      const parts = rel.split(sep);
+      return !(parts.length === 1 && NOT_IN_ROOT.includes(rel));
     },
   });
   copy(join(pub, 'index.html'), join(out, 'dashboard.html'));
@@ -111,6 +113,23 @@ async function buildHost() {
   });
 }
 
+// The card download worker of the host (mobile/host/cards/worker.js), started by the host of this
+// phone as /cards-worker.js. It stays in the app root only: other phones never start a download.
+async function buildWorker() {
+  await esbuild({
+    entryPoints: [join(mobile, 'host', 'cards', 'worker.js')],
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    target: 'es2022',
+    minify: true,
+    sourcemap: false,
+    legalComments: 'none',
+    logLevel: 'warning',
+    outfile: join(out, 'cards-worker.js'),
+  });
+}
+
 // The served path ('/x/y.css') of a reference in file (a path below out), or null for external ones.
 function servedOf(file, ref) {
   if (/^(data:|https?:|\/\/|mailto:|javascript:|#)/.test(ref) || ref === '') return null;
@@ -149,7 +168,10 @@ function buildLan() {
     for (const ref of refs) {
       const p = servedOf(file, ref);
       if (!p) continue;
-      if (LAN_EXCLUDED.includes(p.split(/[?#]/)[0])) continue;
+      const target = p.split(/[?#]/)[0];
+      if (LAN_EXCLUDED.includes(target)) continue;
+      // The download worker belongs to the host of this phone (see buildWorker), never to lan/.
+      if (target === '/cards-worker.js') continue;
       const route = routes.lan[p.split('?')[0]];
       queue.push(route || p.slice(1));
     }
@@ -171,5 +193,6 @@ buildCss();
 copy(join(mobile, 'client', 'socket.io.js'), join(out, 'socket.io', 'socket.io.js'));
 copyFonts();
 await buildHost();
+await buildWorker();
 const lanFiles = buildLan();
 console.log(`Phone app built in ${out} (${lanFiles.length} files in lan/)`);

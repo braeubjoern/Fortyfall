@@ -1,5 +1,6 @@
 {
   "name": "Commander (EDH)",
+  "game": "mtg",
   "life": 40,
   "sharedLife": false,
   "order": 10

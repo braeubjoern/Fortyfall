@@ -14,9 +14,11 @@ const ROOT = path.join(__dirname, '..');
 const BUILD = path.join(ROOT, 'mobile', 'scripts', 'build.mjs');
 const ROUTES = JSON.parse(fs.readFileSync(path.join(ROOT, 'mobile', 'routes.json'), 'utf8'));
 
-// Files other phones must never get: the app's shell and its own code. The dashboard (/dash) is the console's
-// HTML file, so its scripts (console*.js, display.js) are in lan/ too; /admin itself is not served.
-const FORBIDDEN_IN_LAN = ['index.html', 'host.js', 'shell.js', 'native.js', 'menu.js', 'connect.js', 'address.js'];
+// Files other phones must never get: the app's shell, its own code and the card download worker
+// (the host of the hosting phone starts downloads; other phones only read over the socket).
+// The dashboard (/dash) is the console's HTML file, so its scripts (console*.js, display.js) are
+// in lan/ too; /admin itself is not served.
+const FORBIDDEN_IN_LAN = ['index.html', 'host.js', 'cards-worker.js', 'shell.js', 'native.js', 'menu.js', 'connect.js', 'address.js'];
 // Links that lan/ does not serve on purpose: /admin is the game master (PIN), / is the app's start screen.
 const LAN_EXCLUDED = ['/admin', '/'];
 // play.html links its manifest, which the app root does not have (the manifest is for the lan/ pages only).
@@ -113,9 +115,14 @@ test('the network parts of Android and iOS serve the lan pages of routes.json', 
 
 test('app root: the shell is index.html, the dashboard is dashboard.html, no service worker or manifest', () => {
   const files = tree(out);
-  for (const f of ['index.html', 'shell.js', 'menu.js', 'connect.js', 'address.js', 'native.js', 'host.js', 'css/shell.css', 'dashboard.html', 'play.html', 'about.html', 'socket.io/socket.io.js']) {
+  for (const f of ['index.html', 'shell.js', 'menu.js', 'connect.js', 'address.js', 'native.js', 'host.js', 'cards-worker.js', 'css/shell.css', 'dashboard.html', 'play.html', 'about.html', 'socket.io/socket.io.js']) {
     assert.ok(files[f], `${f} is in the app root`);
   }
+  // The card extras are in the app (the pages read through source.js there, too).
+  for (const f of ['extras/source.js', 'extras/texts.js', 'extras/cards.js', 'extras/cards.css', 'extras/cast.js', 'extras/cast.css', 'extras/planes.js', 'extras/planes.css']) {
+    assert.ok(files[f], `${f} is in the app root`);
+  }
+  assert.equal(fs.readFileSync(path.join(out, 'extras/source.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'public/extras/source.js'), 'utf8'));
   assert.ok(!files['sw.js'] && !files['manifest.webmanifest'], 'sw.js and the manifest are not for the app root');
   const shell = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
   assert.match(shell, /shell\.js/);
@@ -133,6 +140,31 @@ test('host.js: the game host is bundled for the browser, without a source map, w
     assert.ok(host.includes(JSON.stringify(f)), `game mode ${f} is built in`);
   }
   assert.ok(!/require\(\s*['"]fs['"]\s*\)|require\(\s*['"]express['"]\s*\)|require\(\s*['"]socket\.io['"]\s*\)/.test(host), 'no Node module in the host');
+});
+
+test('cards-worker.js: the download worker is built for the app root only, never for lan/', () => {
+  const worker = path.join(out, 'cards-worker.js');
+  assert.ok(fs.existsSync(worker), 'cards-worker.js is in the app root');
+  const code = fs.readFileSync(worker, 'utf8');
+  assert.ok(code.length > 1000, 'the worker is bundled, not empty');
+  assert.match(code, /message/, 'the worker listens for its messages');
+  execFileSync(process.execPath, ['--check', worker]);
+  assert.ok(!fs.existsSync(path.join(out, 'lan', 'cards-worker.js')), 'other phones get no worker');
+});
+
+test('lan/: the card extras are there for the other phones, source.js first', () => {
+  const lan = path.join(out, 'lan');
+  for (const f of ['extras/source.js', 'extras/texts.js', 'extras/cards.js', 'extras/cards.css', 'extras/cast.js', 'extras/cast.css', 'extras/planes.js', 'extras/planes.css', 'extras/keywords-1.js']) {
+    assert.ok(fs.existsSync(path.join(lan, f)), `${f} is in lan/`);
+  }
+  assert.equal(fs.readFileSync(path.join(lan, 'extras/source.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'public/extras/source.js'), 'utf8'));
+  // No page for other phones names a download address of the card sources;
+  // the only outside addresses in lan/ are the tapped source links of i18n.js.
+  for (const f of Object.keys(tree(lan))) {
+    if (!/\.(js|html|css)$/.test(f)) continue;
+    const text = fs.readFileSync(path.join(lan, f), 'utf8');
+    assert.doesNotMatch(text, /api\.scryfall\.com|data\.scryfall\.io|cards\.scryfall\.io|mtgjson\.com\/api/, `${f} names a card source address`);
+  }
 });
 
 test('every src, href and css url() of the root pages and styles resolves to a file or a route of routes.json', () => {

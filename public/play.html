@@ -41,7 +41,7 @@
       <details id="quickBox" class="quick hidden">
         <summary><b data-i18n="app.quick">Quickplay</b> <span data-i18n="quick.sub">everyone on this device</span></summary>
         <div id="quickCount" class="counts" role="group" data-i18n-aria="app.quickPlayers"></div>
-        <label class="mode"><span data-i18n="app.quickMode">Game mode</span><select id="quickMode"></select></label>
+        <div class="info-row"><label class="mode"><span data-i18n="app.quickMode">Game mode</span><select id="quickMode"></select></label> <button type="button" class="info-btn" id="quickInfo" aria-expanded="false">i</button></div>
         <button id="quickGo" type="button" class="btn primary big-btn" data-i18n="app.quickGo">Start now</button>
         <p class="muted" data-i18n="quick.text">Random names and avatars. The game settings go back to their defaults, and nobody else can join until the game master ends the game.</p>
         <p id="quickError" class="error" role="alert"></p>
@@ -71,7 +71,11 @@
       </div>
       <div id="lookField" class="field hidden">
         <span id="lookLabel" data-i18n="join.look">Look</span>
-        <div id="lookRow" class="look-row" role="group" aria-labelledby="lookLabel"></div>
+        <div id="lookRow" class="look-stepper" role="group" aria-labelledby="lookLabel">
+          <button id="lookPrev" type="button" class="btn" aria-label="Previous look" data-i18n-aria="join.lookPrev"><i class="ico ico-chevron" aria-hidden="true"></i></button>
+          <span id="lookName" class="look-now-name" aria-live="polite">Woodcut</span>
+          <button id="lookNext" type="button" class="btn" aria-label="Next look" data-i18n-aria="join.lookNext"><i class="ico ico-chevron" aria-hidden="true"></i></button>
+        </div>
       </div>
       <div id="rememberBox" class="remember">
         <label class="awake-opt"><input type="checkbox" id="remember" aria-describedby="rememberText"> <span data-i18n="known.remember">Remember me here</span></label>
@@ -168,7 +172,9 @@
   <div id="gOverview" class="overview" data-i18n-aria="game.overview"></div>
   <div class="g-head">
     <span id="gName" class="g-name"></span>
+    <button type="button" id="cardsBtn" class="dice-open hidden" data-i18n-aria="cards.title" data-i18n-title="cards.title" aria-label="Cards" title="Cards"><i class="ico ico-cards" aria-hidden="true"></i></button>
     <button type="button" id="diceBtn" class="dice-open" data-i18n-aria="dice.title" data-i18n-title="dice.title" aria-label="Roll" title="Roll"><i class="ico ico-d6" aria-hidden="true"></i></button>
+    <button type="button" id="planeBtn" class="dice-open hidden" data-i18n-aria="planar.title" data-i18n-title="planar.title" aria-label="Planechase" title="Planechase"><i class="ico ico-plane" aria-hidden="true"></i></button>
   </div>
   <div id="gTurn" class="g-turn hidden"></div>
   <div id="lifeArea" class="life-area">
@@ -209,6 +215,8 @@
   <button id="concedeBtn" type="button" class="atk-btn concede-btn hidden"></button>
   <a class="atk-btn concede-btn lead-btn" href="/admin" target="_blank" rel="noopener" data-i18n="game.toConsole">To the console</a>
   <button id="gameLeave" type="button" class="atk-btn concede-btn" data-i18n="game.leave">Leave the game</button>
+  <!-- On the dashboard, and this page may hide it: one quiet line at the lower edge (play.js) -->
+  <div id="castLine" class="cast-line hidden" role="status"><span id="castText"></span><button type="button" id="castHide" class="btn" data-i18n="cards.hideDash">Hide</button></div>
   <!-- The dialogs. Their order here is the order they lie in, the last one on top (setDialog in play.js, VL.closeLayer).
        Seating order: asked of one player after the other. This and the block question must be answered. -->
   <dialog id="confirmBox" class="confirm-box" closedby="none" aria-labelledby="confirmTitle">
@@ -230,6 +238,13 @@
       <div class="sheet-head"><h2 id="diceTitle" data-i18n="dice.title">Roll</h2><button type="button" class="sheet-close" id="diceClose" data-i18n-aria="dlg.cancel" aria-label="Cancel">✕</button></div>
       <div id="diceBtns"></div>
       <button type="button" id="diceCancel" class="dice-btn dice-cancel" data-i18n="dlg.cancel">Cancel</button>
+    </div>
+  </dialog>
+  <dialog id="planeSheet" class="dice-sheet" aria-labelledby="planeTitle">
+    <div class="dice-card">
+      <div class="sheet-head"><h2 id="planeTitle" data-i18n="planar.title">Planechase</h2><button type="button" class="sheet-close" id="planeClose" data-i18n-aria="dlg.cancel" aria-label="Cancel">✕</button></div>
+      <div id="planeGroup"></div>
+      <button type="button" id="planeCancel" class="dice-btn dice-cancel" data-i18n="dlg.cancel">Cancel</button>
     </div>
   </dialog>
   <!-- The last changes of a player's scores (play.js): read only -->
@@ -281,6 +296,7 @@
 <script src="/avatar-styles.js"></script>
 <script src="/rules.js"></script>
 <script src="/common.js"></script>
+<script src="/extras-load.js"></script>
 <script src="/dialog.js"></script>
 <script src="/keepawake.js"></script>
 <script src="/pwa.js"></script>
@@ -294,6 +310,7 @@
 <script src="/seat.js"></script>
 <script src="/known.js"></script>
 <script src="/play.js"></script>
+<script src="/radial.js"></script>
 <script src="/table.js"></script>
 </body>
 </html>

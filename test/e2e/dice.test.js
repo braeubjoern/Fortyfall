@@ -29,9 +29,12 @@ test('dice: a roll from the phone shows on the dashboard', { skip }, () => run(a
     return !ov.classList.contains('hidden') && ov.querySelector('.roll-by').textContent.includes(w) ? ov.querySelector('.roll-result').textContent : false;
   }, who, { timeout: 5000 }).then((h) => h.jsonValue());
 
+  // No Planechase in this mode: no plane button, and no planar group in the dice sheet.
+  assert.equal(await anna.isHidden('#planeBtn'), true);
   // Anna rolls a d20 through the sheet, which closes afterwards.
   await anna.click('#diceBtn');
   await anna.waitForSelector('#diceSheet[open]');
+  assert.equal(await anna.locator('#diceSheet .plane-group').count(), 0);
   await anna.click('#diceSheet [data-roll="d20"]');
   await anna.waitForSelector('#diceSheet:not([open])', { state: 'attached' });
   // The die turns on her phone too, which then shows the same result as the dashboard.
@@ -132,6 +135,7 @@ test('dice: a shared phone has one button for the table', { skip }, () => run(as
   await p.click('.seat:nth-child(2) [data-act="cmd"]');
   assert.equal(await p.locator('.seat [data-roll]').count(), 0, 'none in the panels');
   await p.click('.seat:nth-child(2) .sheet-close');
+  if (await p.locator('.radial-centre:visible').count()) await p.click('.radial-centre'); // the dice sits in the circle (with one action it is the button itself)
   await p.click('.bar-dice');
   const [vw, vh, card] = await p.evaluate(() => [innerWidth, innerHeight, document.querySelector('#diceSheet .dice-card').getBoundingClientRect()]);
   assert.ok(Math.abs(card.top + card.bottom - vh) < 3 && Math.abs(card.left + card.right - vw) < 3, 'the dialog is in the middle of the screen');

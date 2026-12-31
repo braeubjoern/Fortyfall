@@ -65,6 +65,8 @@
   }
   .con-atks:has(.adm-atk-more) { --atk-side: 6rem; }
   .con-atks > .info-btn { @apply absolute; top: 1rem; right: var(--page-r); }
+  /* The open explanation of the lobby's game mode keeps space to the line below it. */
+  #modeBox > .info-panel:not(.hidden) { @apply mb-2; }
   .adm-atks { @apply flex flex-col gap-2; }
   .adm-atk-row { @apply grid items-center gap-x-6; grid-template-columns: minmax(0, 1fr); }
   .adm-atk-row + .adm-atk-row { @apply border-t border-accent-800 pt-2; }

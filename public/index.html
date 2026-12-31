@@ -44,6 +44,7 @@
       <h2><span data-i18n="lobby.players">Players</span> <span id="lobbyCount"></span></h2>
       <ul id="lobbyList"></ul>
       <p class="hint" id="lobbyHint"></p>
+      <p class="hint hidden" id="lobbyPlane"></p>
       <!-- The console, for whoever leads the round -->
       <div class="lead-card hidden">
         <div id="leadQr" class="lead-qr"></div>
@@ -58,6 +59,10 @@
 
   <!-- Running game -->
   <section id="board" class="board hidden"></section>
+
+  <!-- Shown card or keyword (state.features.cast): extras/cast.js, loaded on the first showing by display.js.
+       A flex item beside the board in landscape, below it in portrait (styles/display.css). -->
+  <aside id="cast" class="cast-dash hidden" aria-live="polite"></aside>
 </main>
 
 <!-- Winner (shown while exactly one player / team is left) -->
@@ -201,7 +206,7 @@
             <button type="button" id="lobbyPlayers" class="lobby-chips con-card hidden"></button>
             <!-- lobby: the game mode, the same choice as in the rules (console-game.js) -->
             <section id="modeBox" class="con-sec con-card hidden">
-              <h3><label for="lobbyFormat" data-i18n="con.gameMode">Game mode</label></h3>
+              <h3><label for="lobbyFormat" data-i18n="con.gameMode">Game mode</label> <button type="button" class="info-btn" id="lobbyModeInfo" data-topic="con.gameMode" aria-expanded="false">i</button></h3>
               <p id="lobbyModeLife" class="lobby-mode"></p>
               <div class="con-pair">
                 <!-- looks like a button, the select lies invisibly on top of it -->
@@ -327,7 +332,7 @@
           <section class="con-card rule-format">
             <div class="con-fields">
               <!-- The options change with the modes and the language: VLMorph on the span around the select -->
-              <label class="con-field"><span data-i18n="set.format">Format</span><span id="formatBox"><select id="setFormat"></select></span></label>
+              <div class="con-field"><span class="con-label"><label for="setFormat" data-i18n="set.format">Format</label> <button type="button" class="info-btn" id="formatInfo" data-topic="set.format" aria-expanded="false">i</button></span><span id="formatBox"><select id="setFormat"></select></span></div>
               <p id="modeHint" class="hint hidden" data-i18n="set.modeLocked">Format and goal can be changed when no game is running.</p>
               <div id="modeBar" class="mode-bar hidden">
                 <p id="modeChanged" class="hint" aria-live="polite"></p>
@@ -416,6 +421,8 @@
                 <div class="con-fields">
                   <div class="con-switch"><label><span data-i18n="part.dayNight">Day and night</span><input data-part="dayNight" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.dayNightInfo" aria-expanded="false">i</button></div>
                   <div class="con-switch"><label><span data-i18n="part.storm">Storm counter</span><input data-part="storm" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.stormInfo" aria-expanded="false">i</button></div>
+                  <div class="con-switch hidden" id="planechaseSwitch"><label><span data-i18n="part.planechase">Planechase</span><input id="setPlanechase" aria-describedby="planechaseHint" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.planechaseInfo" aria-expanded="false">i</button></div>
+                  <p id="planechaseHint" class="hint hidden" data-i18n="part.planechaseNeeds">Needs the Magic cards: System → Magic cards.</p>
                 </div>
               </details>
               <details class="con-card con-fold" data-sum="actions">
@@ -426,6 +433,13 @@
                   <div class="con-switch"><label><span data-i18n="part.drain">Damage each opponent</span><input data-part="drain" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.drainInfo" aria-expanded="false">i</button></div>
                   <div class="con-switch"><label><span data-i18n="part.dice">Dice</span><input data-part="dice" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.diceInfo" aria-expanded="false">i</button></div>
                   <div class="con-switch"><label><span data-i18n="part.concede">Concede</span><input data-part="concede" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="part.concedeInfo" aria-expanded="false">i</button></div>
+                </div>
+              </details>
+              <details class="con-card con-fold hidden" id="magicFold" data-sum="magic">
+                <summary><h3 data-i18n="parts.magic">Magic</h3><span class="rule-sum"></span></summary>
+                <div class="con-fields">
+                  <div class="con-field"><span class="con-label"><label for="setCardShowSec" data-i18n="set.cardShow">Show cards on the dashboard for</label> <button type="button" class="info-btn" data-info="set.cardShowInfo" aria-expanded="false">i</button></span><select id="setCardShowSec"><option value="30" data-i18n="set.cardShow30">30 seconds</option><option value="60" data-i18n="set.cardShow60">1 minute</option><option value="120" data-i18n="set.cardShow120" selected>2 minutes</option><option value="300" data-i18n="set.cardShow300">5 minutes</option><option value="0" data-i18n="set.cardShowUntil">Until hidden</option></select></div>
+                  <div class="con-switch"><label><span data-i18n="set.cardCommon">Explain common words, too</span><input id="setCardCommonWords" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="set.cardCommonInfo" aria-expanded="false">i</button></div>
                 </div>
               </details>
             </div>
@@ -456,6 +470,12 @@
                   <div class="con-switch"><label><span data-i18n="set.dash">Activate dashboard</span><input id="setDash" class="set-dash" type="checkbox" role="switch" switch></label><button type="button" class="info-btn" data-info="set.dashInfo" aria-expanded="false">i</button></div>
                   <p class="url app-dash-url hidden"></p>
                 </div>
+              </div>
+            </section>
+            <section class="con-sec con-card">
+              <h3 data-i18n="con.layout">Layout</h3>
+              <div class="con-fields">
+                <div class="con-field"><span class="con-label"><label for="setLifeLayout" data-i18n="set.lifeLayout">Life buttons</label> <button type="button" class="info-btn" data-info="set.lifeLayoutInfo" aria-expanded="false">i</button></span><select id="setLifeLayout"><option value="sign" data-i18n="set.lifeLayoutSign">Minus left, plus right</option><option value="value" data-i18n="set.lifeLayoutValue">Same number on one side</option></select></div>
               </div>
             </section>
             <section class="con-sec con-card server-only">
@@ -491,6 +511,11 @@
                 </form>
               </details>
               <p id="pinEnvHint" class="con-label hidden"><span data-i18n="pinChange.fromEnv">The PIN is set by the server.</span> <button type="button" class="info-btn" data-info="pinChange.env" aria-expanded="false">i</button></p>
+            </section>
+            <!-- Magic cards: download, state and delete (console-cards.js) -->
+            <section id="cardsBox" class="con-sec con-card con-cards hidden" tabindex="-1">
+              <h3><span data-i18n="cards.section">Magic cards</span> <button type="button" class="info-btn" data-info="cards.info" aria-expanded="false">i</button></h3>
+              <div id="cardsView" class="con-cards-view"></div>
             </section>
             <!-- Transfer of players and games to another device: console-transfer.js -->
             <section class="con-sec con-card server-only"><details id="transferBox" class="con-fold"><summary data-i18n="his.transfer">Import/Export</summary><p class="hint" data-i18n="his.transferInfo">Takes players and games to another device or brings them from there.</p><div id="transferView"></div></details></section>
@@ -554,6 +579,7 @@
 <script src="/avatar-styles.js"></script>
 <script src="/rules.js"></script>
 <script src="/common.js"></script>
+<script src="/extras-load.js"></script>
 <script src="/dialog.js"></script>
 <script src="/clock-ask.js"></script>
 <script src="/digits.js"></script>
@@ -565,6 +591,7 @@
 <script src="/start-roll.js"></script>
 <script src="/recap.js"></script>
 <script src="/connect-help.js"></script>
+<script src="/console-cards.js"></script>
 <script src="/console-game.js"></script>
 <script src="/console-players.js"></script>
 <script src="/console-seats.js"></script>

@@ -23,6 +23,10 @@ with encryption (https).
 **When you search for games:** only after you tap **Search the network** the app asks the devices in your own network whether they
 run Fortyfall. It keeps no list of them and sends nothing about them anywhere.
 
+**Magic cards in the app:** only when the game master starts the download does the phone load card data from Scryfall
+or MTGJSON, and a card picture from Scryfall when somebody opens a card. These services see the phone's internet
+address. Nothing about the game or the players is sent.
+
 ## What is stored
 
 The app stores the saved game, your settings and the logins to your games in its own storage. For a Fortyfall server

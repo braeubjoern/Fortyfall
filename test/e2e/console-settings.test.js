@@ -111,7 +111,7 @@ test('rules: goal, life buttons, a part off, own modes survive a reload', { skip
   const p = await login(await open());
   await tab(p, 'rules');
   await openRules(p);
-  await p.fill('#setGoal', '20'); await p.press('#setGoal', 'Enter');
+  await p.fill('#setGoal', '50'); await p.press('#setGoal', 'Enter');
   // the page must have the new goal first: its state sets the life buttons again
   await p.waitForFunction(() => /\S/.test(document.querySelector('#modeChanged').textContent) && document.querySelector('#modeChanged').checkVisibility());
   await p.fill('#setStep1', '2'); await p.press('#setStep1', 'Enter');
@@ -121,7 +121,7 @@ test('rules: goal, life buttons, a part off, own modes survive a reload', { skip
   // not uncheck(): it looks at once, and the answer to the life buttons may still set the box back for a moment
   await p.click('[data-part=poison]');
   await p.waitForFunction(() => window.VL && document.querySelector('[data-part=poison]') && !document.querySelector('[data-part=poison]').checked);
-  await waitFor(() => on.last.settings.parts.poison === false && on.last.settings.goal === 20);
+  await waitFor(() => on.last.settings.parts.poison === false && on.last.settings.goal === 50);
   assert.deepEqual(on.last.settings.steps, [2, null]);
   assert.equal(await p.isVisible('#modeUpdate'), false);
   // a changed rule makes the format custom: the line under the mode says which mode it came from
@@ -130,14 +130,14 @@ test('rules: goal, life buttons, a part off, own modes survive a reload', { skip
   await p.click('#modeToName');
   await p.fill('#modeName', 'My rules'); await p.click('#modeSave');
   await p.waitForSelector('#modeDelete:not(.hidden)');
-  assert.ok(on.last.formats.some((f) => f.own && f.name === 'My rules' && f.goal === 20));
+  assert.ok(on.last.formats.some((f) => f.own && f.name === 'My rules' && f.goal === 50));
   await p.reload(); await p.waitForSelector('#adminView:not(.hidden)'); await tab(p, 'rules'); await openRules(p);
   await p.waitForSelector('#modeDelete:not(.hidden)');
-  assert.equal(await p.inputValue('#setGoal'), '20');
+  assert.equal(await p.inputValue('#setGoal'), '50');
   assert.equal(await p.isChecked('[data-part=poison]'), false);
-  await p.fill('#setGoal', '15'); await p.press('#setGoal', 'Enter');
+  await p.fill('#setGoal', '55'); await p.press('#setGoal', 'Enter');
   await p.click('#modeUpdate');
-  await waitFor(() => on.last.formats.find((f) => f.own).goal === 15);
+  await waitFor(() => on.last.formats.find((f) => f.own).goal === 55);
   await p.click('#modeDelete');
   await p.click('.vl-dialog [data-answer=yes]');
   await p.waitForSelector('#modeDelete.hidden', { state: 'attached' });
@@ -149,7 +149,7 @@ test('rules: own rules can be saved only after a change', { skip }, () => run(as
   await tab(p, 'rules');
   assert.equal(await p.isVisible('#modeBar'), false);
   assert.equal(await p.isVisible('#modeToName'), false);
-  await p.fill('#setGoal', '20'); await p.press('#setGoal', 'Enter');
+  await p.fill('#setGoal', '50'); await p.press('#setGoal', 'Enter');
   await p.waitForSelector('#modeToName:not(.hidden)');
   assert.equal(await p.isVisible('#modeForm'), false);
   await p.click('#modeToName');
@@ -164,7 +164,7 @@ test('rules: own rules can be saved only after a change', { skip }, () => run(as
   await p.waitForSelector('#modeToName:not(.hidden)', { state: 'hidden' });
   assert.equal(await p.isVisible('#modeDelete'), true);
   assert.equal(await p.isVisible('#modeUpdate'), false);
-  await p.fill('#setGoal', '15'); await p.press('#setGoal', 'Enter');
+  await p.fill('#setGoal', '55'); await p.press('#setGoal', 'Enter');
   await p.waitForSelector('#modeUpdate:not(.hidden)');
   assert.equal(await p.textContent('#modeSaved'), '');
 }));
@@ -192,7 +192,7 @@ test('rules: closed folds show their rules in short, a locked rule says why', { 
 // The ruleset page: every id and data attribute of the page before the reorder is there, once.
 const RULES_IDS = ['tabRules', 'formatBox', 'setFormat', 'modeBar', 'modeToName', 'modeForm', 'modeChanged', 'modeHint', 'setLife', 'setGoal', 'setStep1', 'setStep2',
   'setTimer', 'setCombatPause', 'setStartMode', 'setShared', 'sharedHint', 'optMatchTime', 'optBestOf', 'partList', 'setCmdLife', 'setCmdLethal',
-  'optTaxStep', 'optPoisonOut', 'optPoisonTeam', 'setDirectAttack', 'attackHint', 'modeName', 'modeSave', 'modeUpdate', 'modeDelete', 'modeSaved'];
+  'optTaxStep', 'optPoisonOut', 'optPoisonTeam', 'setDirectAttack', 'attackHint', 'setPlanechase', 'planechaseSwitch', 'planechaseHint', 'modeName', 'modeSave', 'modeUpdate', 'modeDelete', 'modeSaved'];
 const RULES_PARTS = ['cmd', 'tax', 'monarch', 'initiative', 'blessing', 'poison', 'energy', 'experience', 'counters', 'dayNight', 'storm', 'drain', 'dice', 'concede'];
 const RULES_OPTS = ['belowZero', 'confirmOut', 'matchTime', 'bestOf', 'taxStep', 'poisonOut', 'poisonTeam'];
 

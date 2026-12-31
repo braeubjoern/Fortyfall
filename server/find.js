@@ -63,7 +63,7 @@ function get(host, port, path, timeoutMs) {
 function parseHealth(body, url, host) {
   let j;
   try { j = JSON.parse(body); } catch { return null; }
-  if (!j || j.ok !== true || j.app !== 'vibelife') return null;
+  if (!j || j.ok !== true || j.app !== 'fortyfall') return null;
   const name = typeof j.name === 'string' && j.name.length <= 80 ? j.name : host;
   const kind = KINDS.includes(j.kind) ? j.kind : null;
   const version = typeof j.shownVersion === 'string' ? j.shownVersion : typeof j.version === 'string' ? j.version : '';

@@ -98,26 +98,49 @@ const at = (p, route) => p.waitForFunction((r) => {
   return l.pathname + l.search === r;
 }, route);
 
+// Opens the circle of the table bar in the frame, if the page shown has one that is still closed.
+// On the shared table every action of the bar sits in it and is only visible while it is open.
+async function openCircle(p) {
+  const c = frame(p).locator('.radial-centre:visible');
+  if (await c.count() && await c.first().getAttribute('aria-expanded') === 'false') await c.first().click({ timeout: 2000 }).catch(() => {}); // a state change may take the button away: the caller tries again
+}
+
 // The menu button of the page that is shown. A page without one gets it here, the way the pages add it themselves.
+// On the shared table the button sits in the circle, so the circle is opened first. A state that arrives
+// just after opening (the phase changes) closes it again, so opening is repeated until the button shows.
 async function menuButton(p) {
   const b = frame(p).locator('[data-app-menu]:visible').first();
-  if (!await b.waitFor({ timeout: 500 }).then(() => true, () => false)) {
-    await p.waitForFunction(() => {
-      const w = document.querySelector('iframe.page-view:not([inert])').contentWindow;
-      return w.location.href !== 'about:blank' && w.document.readyState === 'complete' && w.VL;
-    });
-    await frame(p).locator('body').evaluate((body) => {
-      const host = body.appendChild(body.ownerDocument.createElement('div'));
-      Object.assign(host.style, { position: 'fixed', inset: '0 0 auto auto', width: '60px', height: '60px', zIndex: 999 }); // over the seat's bar
-      body.ownerDocument.defaultView.VL.appMenu(host, { place: 'corner' });
-    });
+  const until = Date.now() + 8000;
+  for (;;) {
+    await openCircle(p);
+    if (await b.waitFor({ timeout: 300 }).then(() => true, () => false)) return b;
+    if (Date.now() >= until) break;
   }
+  // No button of the page showed up either: put the menu button here, as the pages do themselves.
+  await p.waitForFunction(() => {
+    const w = document.querySelector('iframe.page-view:not([inert])').contentWindow;
+    return w.location.href !== 'about:blank' && w.document.readyState === 'complete' && w.VL;
+  });
+  await frame(p).locator('body').evaluate((body) => {
+    const host = body.appendChild(body.ownerDocument.createElement('div'));
+    Object.assign(host.style, { position: 'fixed', inset: '0 0 auto auto', width: '60px', height: '60px', zIndex: 999 }); // over the seat's bar
+    body.ownerDocument.defaultView.VL.appMenu(host, { place: 'corner' });
+  });
   return b;
 }
 
+// Opens the app's menu of the page shown. On the shared table the button sits in the circle, and a
+// state can close the circle again between showing the item and clicking it, so the whole way to the
+// open menu is repeated until #menu shows or the time is over.
 async function openMenu(p) {
-  await (await menuButton(p)).click();
-  await p.locator('#menu').waitFor({ state: 'visible' });
+  const until = Date.now() + 8000;
+  for (;;) {
+    await openCircle(p);
+    await frame(p).locator('[data-app-menu]:visible').first().click({ timeout: 500 }).catch(() => {});
+    if (await p.locator('#menu').waitFor({ state: 'visible', timeout: 300 }).then(() => true, () => false)) return;
+    if (Date.now() >= until) break;
+  }
+  await p.locator('#menu').waitFor({ state: 'visible', timeout: 500 });
 }
 
 // Chooses an entry of the app's menu: table or players, dashboard, settings, leave.
@@ -259,6 +282,6 @@ async function netPhone(name) {
 }
 
 module.exports = {
-  app, skip, ROOT, run, phone, frame, at, menuButton, openMenu, go, open, FAKE_LAN, IN_GAME, loaded,
+  app, skip, ROOT, run, phone, frame, at, menuButton, openCircle, openMenu, go, open, FAKE_LAN, IN_GAME, loaded,
   playGame, lifeOf, lifePlus, leave, lanGame, remote, stopped, starts, visible, held, devShell, netPhone,
 };

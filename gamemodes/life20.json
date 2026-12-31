@@ -1,5 +1,6 @@
 {
   "name": "Constructed · Limited",
+  "game": "mtg",
   "life": 20,
   "sharedLife": false,
   "parts": { "cmd": false, "tax": false },

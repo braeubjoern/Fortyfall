@@ -107,6 +107,8 @@
   .info-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; }
   .info-row > label { flex: 1; min-width: 0; }
   .info-row > .info-panel { flex: 0 0 100%; }
+  /* centred on the select, under its label */
+  #quickInfo { align-self: flex-end; margin-bottom: 0.65rem; }
 
   /* Joining a server (connect.js) */
   .conn { margin: 0 auto auto; width: min(100%, 26rem); display: flex; flex-direction: column; gap: 1.1rem; }

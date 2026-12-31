@@ -551,6 +551,7 @@ test('console: every control of a player, the game and the seats does its job', 
     await p.click(`[data-roll="${kind}"]`);
     await state(kind, (s) => s.roll && s.roll.kind === kind);
     await p.waitForSelector(`[data-roll="${kind}"]:disabled`); // the page has it too: the next click waits for the end
+    await p.waitForSelector(`[data-roll="${kind}"]:not([disabled])`); // enabled again before the next action: while it rolls, the console asks first
   }
   // The short rows beside it: a name opens the player.
   await p.click(`#gamePlayers [data-life="${b}|-1"]`);

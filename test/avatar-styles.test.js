@@ -93,5 +93,6 @@ test('avatars: the pages load the styles and draw avatars only with VL.avatarPic
   }
   // The packages take public/ as a whole: the container, and the server inside the desktop and the TV app.
   assert.match(read('Dockerfile'), /^COPY public \.\/public$/m);
-  assert.match(read('scripts/stage-server.mjs'), /cpSync\(join\(root, 'public'\), join\(out, 'public'\), \{ recursive: true \}\)/);
+  assert.match(read('scripts/stage-files.mjs'), /cpSync\(join\(root, 'public'\), join\(out, 'public'\), \{ recursive: true, filter: keep \}\)/);
+  assert.match(read('scripts/stage-server.mjs'), /copyServerFiles\(/);
 });

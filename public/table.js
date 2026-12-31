@@ -32,6 +32,7 @@
   let clockOffset = 0; // server time − local time
   const buzz = VL.buzz;
   VLKeepAwake.startSaved();
+  VL.infoButtons(); // the (i) buttons of the start sheet
 
   // ---------------------------------------------------------------- seats
   // Where each upright panel touches the bar (its place is in styles/play.css), in the order of the panels: a side
@@ -93,6 +94,8 @@
     return s;
   });
   const seatOf = (el) => seats.find((s) => s.el === el);
+  // The card extras read over a seat's socket in the phone app (extras/source.js).
+  VL.pageSocket = seats[0] ? seats[0].socket : null;
 
   // 2 and 4 seats: the upper panels face the players on the other side.
   function opposite(i) { return (ids.length === 2 || ids.length === 4) && i < ids.length / 2; }
@@ -152,11 +155,24 @@
 
   const me = (s) => s.me();
   // All players of the game sit on this device: only then it may end the game (player:again with stop).
-  const allHere = () => !!state && seats.every(me) && state.players.length === seats.length;
+  const allHere = () => VL.allHere(state, seats.map(me));
+  let hereShown = false; // what the End-the-round buttons of the panels show
+  // A seat signing in or out can change allHere() while only its own panel is redrawn: show the new
+  // answer on the others too, but only the button – an open sheet or form of theirs is not rebuilt
+  // (their More sheet reads allHere() when it next opens). Unchanged, nothing is touched.
+  function syncHere() {
+    const here = allHere();
+    if (here === hereShown) return;
+    hereShown = here;
+    seats.forEach((x) => x.body.querySelector('[data-act="end-round"]')?.classList.toggle('hidden', !here));
+  }
 
   function wire(s) {
     const so = s.socket;
+    // Whether this table page is shown (waiting.js): shared by all seats of the page.
+    const tellShown = VL.watchShown((shown) => so.emit('player:shown', { shown }));
     so.on('connect', () => {
+      tellShown(true); // a new connection: the server knows nothing of this page yet
       rollView.forget(); // a roll or a draw made while offline is not replayed
       drawView.forget();
       s.helloDone = false;
@@ -168,10 +184,11 @@
       if (VL.checkVersion(st)) return; // server updated: reloading with fresh files
       s.seen(st);
       // Every seat gets the same state: the first one draws all panels, the others only their own if it changed.
-      if (!s.fresh && state && st.seq <= state.seq) { if (modeOf(s)[0] !== s.mode) refresh(s); return; }
+      if (!s.fresh && state && st.seq <= state.seq) { if (modeOf(s)[0] !== s.mode) refresh(s); else syncHere(); return; }
       s.fresh = false;
       state = st;
       clockOffset = st.serverNow - Date.now();
+      document.body.classList.toggle('no-anim', st.settings.animations === false); // play.css: no fade or flashing life number, as on the phone (play.js)
       drawView.seen(st);
       seats.forEach((x) => x.startRoll.sync());
       if (st.phase === 'running') rollView.seen(st.roll); else rollView.hide();
@@ -189,12 +206,14 @@
   // ---------------------------------------------------------------- render
   function renderAll() {
     seats.forEach(render);
+    hereShown = allHere();
     renderBar();
     VL.tickTimers(state, clockOffset);
   }
 
   function refresh(s) {
     render(s);
+    syncHere();
     renderBar();
     VL.tickTimers(state, clockOffset);
   }
@@ -226,12 +245,14 @@
         <div class="seat-row">
           <button type="button" class="btn" data-act="edit">${t('wait.edit')}</button>
           <button type="button" class="btn danger" data-act="leave">${t('wait.leave')}</button>
+          <button type="button" class="btn danger hidden" data-act="end-round">${t('end.quit')}</button>
         </div>
         <label class="awake-opt"><input type="checkbox" data-act="partner"> <span>${t('partner')}</span></label>
       </div>`,
     // The roll and errors appear in the head, Undo beside Commands: the life buttons never move for them.
     game: () => `<div class="s-head">
         <span class="s-who"><span class="g-av" data-f="av"></span><span data-f="marks"></span><span class="s-name" data-f="name"></span><span class="s-star" data-f="star"></span></span>
+        <span class="s-cast hidden" data-f="cast"><span class="s-cast-text" data-f="castText"></span><button type="button" class="btn s-cast-hide" data-act="cast-hide">${esc(t('cards.hideDash'))}</button></span>
         <span class="s-note"><span class="s-dice dice-result" data-f="dice" aria-live="polite"></span><span class="undo-err" data-f="undoErr" role="alert"></span><span class="undo-err" data-f="rollErr" role="alert"></span></span>
       </div>
       <div class="s-turn" data-f="turn"></div>
@@ -287,6 +308,9 @@
       const two = s.body.querySelector('[data-act="partner"]');
       two.checked = !!p.partner;
       two.closest('label').classList.toggle('hidden', !VL.partOn(state, 'cmd'));
+      // End the round (sign everybody on this device out, as in the dialog after a win): only in the lobby
+      // and only when all players sit on this device, beside Edit and Leave, as visible as they are.
+      s.body.querySelector('[data-act="end-round"]')?.classList.toggle('hidden', !allHere());
     } else if (mode === 'game') {
       renderGame(s, p, f);
     }
@@ -307,6 +331,7 @@
     const marks = VL.markIconsHtml(state, p);
     VL.setHtml(f('marks'), marks);
     const lifeEl = f('life');
+    lifeEl.parentNode.dataset.layout = state.settings.lifeLayout === 'value' ? 'value' : 'sign';
     // The life buttons follow the steps of the game (also when the game master changes them).
     const steps = VL.stepsOf(state.settings).join();
     if (lifeEl.parentNode.dataset.steps !== steps) {
@@ -317,6 +342,9 @@
       lifeEl.insertAdjacentHTML('beforebegin', VL.lifeBtnsHtml(state.settings, 'minus', 'data-act="life"'));
       lifeEl.insertAdjacentHTML('afterend', VL.lifeBtnsHtml(state.settings, 'plus', 'data-act="life"'));
     }
+    // Who gave up (own or a team mate's with shared life) cannot count life here either.
+    const gaveUp = VL.gaveUp(p, state);
+    lifeEl.parentNode.querySelectorAll('.lbtn').forEach((b) => { b.disabled = gaveUp; });
     lifeEl.innerHTML = VL.lifeHtml(state, p);
     lifeEl.dataset.len = String(p.life).length; // the goal is small and not counted; // three characters or more get a smaller size
     if (s.lastLife !== null && s.lastLife !== p.life) {
@@ -361,6 +389,25 @@
     const outHtml = s.attackOn() ? VL.attackOutHtml(state, p, 'data-act="atk"') : '';
     if (out.dataset.html !== outHtml) { out.dataset.html = outHtml; VL.replaceKeepFocus(out, outHtml); }
     syncUndo(s, p);
+    syncCast(s, p, f);
+  }
+
+  // What is on the dashboard, in the head of this panel between the name and the
+  // turn-around button: there only where the showing player sits (their own seat
+  // may hide it). Without it the head is exactly as before: nothing is reserved.
+  function syncCast(s, p, f) {
+    const el = f('cast');
+    if (!el) return;
+    const cardsOn = !!(state && state.features && state.features.cards === true);
+    const c = cardsOn ? state.features.cast : null;
+    const may = !!(c && p && c.byId === p.id);
+    el.classList.toggle('hidden', !may);
+    el.classList.toggle('is-on', may);
+    if (may) {
+      const text = t('cards.onDash', { name: c.name });
+      f('castText').textContent = text;
+      f('castText').title = text; // the cut text in full, for whoever looks closer
+    }
   }
 
   // ---------------------------------------------------------------- direct attack
@@ -505,6 +552,7 @@
   }
 
   // ---------------------------------------------------------------- bar in the middle
+  // One round button (radial.js) with the actions in a circle around it; Start stays beside it in the lobby.
   // In the phone app the button for the app's menu, in every phase. In the lobby also: add a player, install as app,
   // full screen. During the game the dice of the whole table instead of these.
   const bar = document.createElement('div');
@@ -514,30 +562,150 @@
     <button type="button" class="bar-btn" data-bar="add" data-i18n-aria="seat.add" aria-label="${esc(t('seat.add'))}">＋</button>
     <button type="button" class="bar-btn pwa-install" data-i18n-aria="pwa.install" aria-label="${esc(t('pwa.install'))}">${VL.icon('device')}</button>
     <button type="button" class="bar-btn pwa-fs" data-i18n-aria="pwa.fullscreen" aria-label="${esc(t('pwa.fullscreen'))}">${VL.icon('fullscreen')}</button>
-    <button type="button" class="bar-dice hidden" data-i18n-aria="dice.title" aria-label="${esc(t('dice.title'))}" aria-haspopup="dialog">${VL.icon('d6')}</button>`;
+    <button type="button" class="bar-dice hidden" data-i18n-aria="dice.title" aria-label="${esc(t('dice.title'))}" aria-haspopup="dialog">${VL.icon('d6')}</button>
+    <button type="button" class="bar-plane hidden" data-i18n-aria="planar.title" aria-label="${esc(t('planar.title'))}" aria-haspopup="dialog">${VL.icon('plane')}</button>
+    <button type="button" class="bar-cards hidden" data-i18n-aria="cards.title" aria-label="${esc(t('cards.title'))}" aria-haspopup="dialog">${VL.icon('cards')}</button>`;
   document.body.appendChild(bar);
-  bar.querySelector('[data-bar="add"]').onclick = () => {
+  const addBtn = bar.querySelector('[data-bar="add"]');
+  const installBtn = bar.querySelector('.pwa-install');
+  const fsBtn = bar.querySelector('.pwa-fs');
+  addBtn.onclick = () => {
     const id = VLShared.add();
     if (id) location.href = `/play?seat=${enc(id)}`;
   };
   // The dice: the dialog of the player page. The result appears in every panel.
   const dice = bar.querySelector('.bar-dice');
+  const planeBtn = bar.querySelector('.bar-plane');
+  const cardsBtn = bar.querySelector('.bar-cards');
   const diceBox = $('diceSheet');
   document.body.appendChild(diceBox);
+  const planeBox = $('planeSheet');
+  document.body.appendChild(planeBox);
+  // Planechase in its own sheet (extras/planes.js), for the active player: nothing is loaded
+  // or drawn while state.planar is null.
+  const PLANAR_EVENTS = { roll: 'player:planarRoll', walk: 'player:planeswalk', chaos: 'player:planarChaos', onward: 'player:planeswalk' };
+  const planeDiceBox = document.createElement('div');
+  planeDiceBox.id = 'planeDiceTable';
+  $('planeGroup').appendChild(planeDiceBox);
+  let planesLoadTried = false;
+  function loadPlanesTable() {
+    if (window.VLPlanes || planesLoadTried) return;
+    const door = VL.planes;
+    if (!door || typeof door.load !== 'function') return;
+    planesLoadTried = true;
+    door.load().then((ok) => {
+      if (!ok) { planesLoadTried = false; return; }
+      syncPlaneDice();
+    }, () => { planesLoadTried = false; });
+  }
+  // The seat that sends a planar action: with turns the active player's seat; without turns
+  // (planar.by null) the first connected living seat. The one mayAct of planes.js decides.
+  const activePlaneSeat = () => {
+    const plan = state && state.planar;
+    if (!plan) return null;
+    const api = window.VLPlanes;
+    return seats.find((s) => {
+      const p = me(s);
+      if (!p || !s.socket.connected) return false;
+      if (api && typeof api.mayAct === 'function') {
+        return api.mayAct(plan, { playerId: p.id, dead: VL.isDead(p, state), won: !!VL.winner(state) });
+      }
+      return (plan.by == null || plan.by === '') || plan.by === p.id; // before planes.js is there
+    }) || null;
+  };
+  // The plane's card through the one cache of planes.js, so the group here shows the German
+  // name on a German page as soon as the card is known.
+  let planeCardWanted = '';
+  function ensurePlaneCardTable(plan) {
+    const api = window.VLPlanes;
+    const id = plan && plan.card && plan.card.id;
+    if (!api || !id || typeof api.loadCard !== 'function' || planeCardWanted === id) return;
+    if (typeof api.cachedCard === 'function' && api.cachedCard(id)) return;
+    planeCardWanted = id;
+    api.loadCard(id).then(() => {
+      if (state && state.planar && state.planar.card.id === id) syncPlaneDice();
+    }, () => { planeCardWanted = ''; });
+  }
+  // The shown plane: while the die rolls the old name stands, at die.until the new one
+  // (planes.displayPlan, as on the dashboard and the phone). The group reads it.
+  let planeShown = null;
+  let planeErr = '';
+  let planeErrTimer = 0;
+  function shownPlaneTable(plan) {
+    const api = window.VLPlanes;
+    if (!plan) { planeShown = null; return null; }
+    planeShown = api && typeof api.displayPlan === 'function'
+      ? api.displayPlan(plan, planeShown, Date.now() + clockOffset) || plan : plan;
+    return planeShown;
+  }
+  async function openPlaneSheetTable(fromBtn) {
+    const plan = state && state.planar;
+    if (!plan) return;
+    buzz();
+    let ok = false;
+    try {
+      ok = VL.planes && VL.planes.open ? await VL.planes.open({
+        plan, t, lang: () => state.settings.language, now: () => Date.now() + clockOffset, returnFocus: fromBtn || undefined,
+      }) : false;
+    } catch { ok = false; }
+    if (!ok) sayCards(t('play.offline'));
+  }
+  function syncPlaneDice() {
+    const plan = state && state.planar;
+    if (!plan) { shownPlaneTable(null); VL.setHtml(planeDiceBox, ''); return; }
+    loadPlanesTable();
+    ensurePlaneCardTable(plan);
+    const api = window.VLPlanes;
+    if (!api || typeof api.groupHtml !== 'function') { VL.setHtml(planeDiceBox, ''); return; }
+    const mine = !!activePlaneSeat();
+    const card = typeof api.cachedCard === 'function' ? api.cachedCard(plan.card.id) : null;
+    const shown = shownPlaneTable(plan);
+    VL.setHtml(planeDiceBox, api.groupHtml(plan, {
+      t, mine, now: Date.now() + clockOffset, sheet: true, card, prevPlan: shown, animations: !VL.noMotion(state), error: planeErr,
+    }));
+  }
+  function planeAct(act) {
+    const s = activePlaneSeat();
+    if (!s) return;
+    buzz();
+    // The plane sheet stays open (its click handler does not close it for planar buttons):
+    // the result stands in the group. Errors stand there too, and in the seats as before.
+    s.socket.emit(PLANAR_EVENTS[act], {}, (r) => {
+      if (r && r.ok) return;
+      planeErr = I18N.err(r);
+      syncPlaneDice();
+      clearTimeout(planeErrTimer);
+      planeErrTimer = setTimeout(() => { planeErr = ''; syncPlaneDice(); }, 3000);
+      const errs = seats.map((x) => x.body.querySelector('[data-f="rollErr"]')).filter(Boolean);
+      const say = (text) => errs.forEach((el) => { el.textContent = text; });
+      say(planeErr);
+      setTimeout(say, 3000, '');
+    });
+  }
   const rollLock = () => VL.rollLocked(state, Date.now() + clockOffset);
-  dice.onclick = () => { if (rollLock()) return; $('diceBtns').innerHTML = VL.diceHtml(); diceBox.showModal(); };
+  dice.onclick = () => { if (rollLock()) return; $('diceBtns').innerHTML = state && VL.partOn(state, 'dice') ? VL.diceHtml() : ''; syncPlaneDice(); diceBox.showModal(); };
   // The roll buttons are off while a roll runs; the answer of the server is the same (err.rollRunning).
   setInterval(() => {
     if (!state) return;
     const locked = rollLock();
     dice.disabled = locked;
     if (diceBox.open) for (const b of $('diceBtns').querySelectorAll('button')) b.disabled = locked; // the same buttons: a click and the focus last
+    syncPlaneDice(); // the planar buttons go on and off with die.until, without a new state
   }, 200);
   diceBox.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b && e.target !== diceBox) return;
     diceBox.close();
     if (b && b.dataset.roll) rollDice(b.dataset.roll);
+  });
+  planeBtn.onclick = () => { syncPlaneDice(); planeBox.showModal(); };
+  planeBox.addEventListener('click', (e) => {
+    const openBtn = e.target.closest ? e.target.closest('[data-plane-open]') : null;
+    if (openBtn) { void openPlaneSheetTable(openBtn); return; } // over the plane sheet; closing returns here
+    const b = e.target.closest('button');
+    if (!b && e.target !== planeBox) return;
+    if (b && b.dataset.planar) { planeAct(b.dataset.planar); return; } // stays open: the result stands in the group
+    planeBox.close();
   });
   function rollDice(kind) {
     const s = seats.find((x) => me(x) && x.socket.connected);
@@ -551,6 +719,77 @@
       setTimeout(say, 3000, '');
     });
   }
+  // Cards: the sheet comes from extras (VL.cards), one for the whole table. It closes like the dice sheet
+  // when a player has to decide something, when the game is won, and when the cards are deleted.
+  const closeCards = () => { if (VL.cards && VL.cards.close) VL.cards.close(); };
+  const mustDecide = () => !!document.querySelector('.vl-dialog[open]') || seats.some((s) => {
+    if (s.ask || s.blkAttack) return true;
+    const tn = state && state.turn;
+    const p = me(s);
+    return !!(p && tn && tn.status === 'confirm' && tn.order.indexOf(p.id) === tn.confirmed);
+  });
+  function sayCards(text) {
+    const errs = seats.map((x) => x.body.querySelector('[data-f="undoErr"]')).filter(Boolean);
+    const say = (x) => errs.forEach((el) => { el.textContent = x; });
+    say(text);
+    setTimeout(say, 3000, '');
+  }
+  // The seat whose player shows or hides: the seat that opened the sheet if known
+  // (the panel last used here), else the first player of this device.
+  let castOpener = null;
+  let lastSeat = null;
+  function castSeat() {
+    if (castOpener && me(castOpener)) return castOpener;
+    if (lastSeat && me(lastSeat)) return lastSeat;
+    return seats.find((x) => me(x) && x.socket.connected) || seats.find(me) || null;
+  }
+  function openerSeat() {
+    const a = document.activeElement;
+    const inSeat = a && a.closest ? seatOf(a.closest('.seat')) : null;
+    return inSeat || castSeat();
+  }
+  const castNow = () => (state && state.features && state.features.cards === true && state.features.cast) || null;
+  const castItem = (x) => (x && x.kind === 'word'
+    ? { kind: 'word', id: String(x.id || ''), name: String(x.name || '') }
+    : { kind: 'card', id: String((x && x.id) || ''), name: String((x && x.name) || '') });
+  const castShown = (it) => {
+    const c = castNow();
+    const s = castSeat();
+    return !!(c && s && me(s) && c.byId === me(s).id && c.kind === it.kind && c.id === it.id);
+  };
+  // The action of the sheet, sent with the socket of the seat above; errors as a short line there.
+  const cardAction = {
+    label(x) { return t(castShown(castItem(x)) ? 'cards.hideDash' : 'cards.showDash'); },
+    disabled() { return !state || state.displays === 0; },
+    hint() { return !state || state.displays === 0 ? t('cards.noDashLine') : ''; },
+    run(x) {
+      const it = castItem(x);
+      const hide = castShown(it);
+      const s = castSeat();
+      if (!s) return { errorText: t('err.notPossible') };
+      return new Promise((res) => s.socket.emit(hide ? 'player:cardHide' : 'player:cardShow', hide ? {} : { kind: it.kind, id: it.id },
+        (r) => res(r && r.ok ? undefined : { errorText: I18N.err(r) || t('err.notPossible') })));
+    },
+  };
+  cardsBtn.onclick = async () => {
+    buzz();
+    castOpener = openerSeat();
+    let ok = false;
+    try { ok = VL.cards && VL.cards.open ? await VL.cards.open({ action: cardAction }) : false; } catch { ok = false; }
+    if (!ok) sayCards(t('play.offline')); // the short message for a lost connection
+  };
+  // The one button in the middle: the actions above sit in a circle around it (public/radial.js).
+  // With one action the centre button is that action at once; renderBar tells it which there are.
+  const radial = VLRadial.attach(bar, {
+    buttons: [addBtn, installBtn, fsBtn, dice, planeBtn, cardsBtn],
+    // The short word of each action in the circle (radial.* in i18n.js); the aria-labels stay long.
+    word: (el) => (el.hasAttribute('data-app-menu') ? 'radial.menu' : el === addBtn ? 'radial.add' : el === installBtn ? 'radial.install'
+      : el === fsBtn ? 'radial.fullscreen' : el === dice ? 'radial.dice' : el === planeBtn ? 'radial.plane' : el === cardsBtn ? 'radial.cards' : ''),
+  });
+  let barPhase = '';
+  let wasDecide = false;
+  let wasWon = false;
+  let wasDialog = false;
   // Starting the game here: the modes that fit the number of players, each with its default settings. Only while
   // everybody who joined sits on this device.
   const startBtn = bar.querySelector('.bar-start');
@@ -571,13 +810,28 @@
     if (!startBox.open) return;
     // With the starting player drawn by hand only the console can start the game as it is set there.
     // The settings' own mode is offered first; the same mode is not listed twice.
-    const own = state.settings.startMode !== 'manual' ? `<button type="button" class="btn primary start-mode" data-mode-id="current"><b>${esc(t('table.startSet', { mode: VL.formatLabel(state) }))}</b> <span>${esc(VL.lifeGoalText(state.settings.startingLife, state.settings.goal))}</span></button>` : '';
+    // A mode with a text gets its (i) beside it, never inside the button.
+    const row = (button, f, name) => {
+      const key = VL.modeInfoKey(f);
+      const info = key ? `<button type="button" class="info-btn" data-info="${esc(key)}" aria-expanded="false" aria-label="${esc(t('info.open') + ': ' + name)}">i</button>` : '';
+      return `<div class="info-row">${button}${info}</div>`;
+    };
+    const ownMode = state.formats.find((f) => f.id === state.settings.format);
+    // The first button starts with the rules of the console: other life or goal than the mode, no (i).
+    const ownInfo = ownMode && state.settings.startingLife === ownMode.life && (state.settings.goal || null) === (ownMode.goal || null) ? ownMode : undefined;
+    const own = state.settings.startMode !== 'manual' ? row(`<button type="button" class="btn primary start-mode" data-mode-id="current"><b>${esc(t('table.startSet', { mode: VL.formatLabel(state) }))}</b> <span>${esc(VL.lifeGoalText(state.settings.startingLife, state.settings.goal))}</span></button>`, ownInfo, VL.formatLabel(state)) : '';
     const rest = own ? modes.filter((f) => f.id !== state.settings.format) : modes;
-    const html = own + rest.map((f) => `<button type="button" class="btn start-mode" data-mode-id="${esc(f.id)}"><b>${esc(VL.formatName(f))}</b> <span>${esc(VL.lifeGoalText(f.life, f.goal))}</span></button>`).join('');
+    const btn = (f) => row(`<button type="button" class="btn start-mode" data-mode-id="${esc(f.id)}"><b>${esc(VL.formatName(f))}</b> <span>${esc(VL.lifeGoalText(f.life, f.goal))}</span></button>`, f, VL.formatName(f));
+    const groups = VL.modeGroups(rest);
+    const html = own + groups.map((g) => {
+      const items = (groups.length > 1 ? `<h3 class="start-group">${esc(VL.groupName(g.id))}</h3>` : '') + g.modes.map(btn).join('');
+      return groups.length > 1 ? `<div class="start-col">${items}</div>` : items;
+    }).join('');
     VL.setHtml($('startModes'), html);
   }
-  startBtn.onclick = () => { $('startError').textContent = ''; startBox.showModal(); renderStart(); };
+  startBtn.onclick = () => { radial.close(); $('startError').textContent = ''; startBox.showModal(); renderStart(); };
   startBox.addEventListener('click', (e) => {
+    if (e.target.closest('.info-btn')) return; // the (i) opens its text and starts nothing
     if (e.target === startBox || e.target.closest('#startCancel')) return startBox.close();
     const b = e.target.closest('.start-mode');
     const s = b && seats.find((x) => me(x) && x.socket.connected);
@@ -589,13 +843,27 @@
   });
   function renderBar() {
     renderStart();
-    bar.querySelector('[data-bar="add"]').classList.toggle('hidden', !state || !VLShared.canAdd());
+    addBtn.classList.toggle('hidden', !state || !VLShared.canAdd());
     VLPwa.sync();
     const menu = VL.appMenu(bar, { place: 'start', symbol: true });
     const play = !!state && state.phase === 'running' && !state.restore && seats.some(me);
     const rolls = play && VL.partOn(state, 'dice');
     const diceOn = rolls && !seats.some((s) => s.startRoll.running); // not while everybody rolls for the start
     dice.classList.toggle('hidden', !diceOn);
+    const planeOn = play && !!state.planar && !seats.some((s) => s.startRoll.running);
+    planeBtn.classList.toggle('hidden', !planeOn);
+    const cardsShown = play && !!(state.features && state.features.cards === true); // room in the bar, also during the start roll
+    const cardsOn = cardsShown && !seats.some((s) => s.startRoll.running);
+    cardsBtn.classList.toggle('hidden', !cardsOn);
+    // The actions of the circle: the app's menu in every phase, the lobby buttons in the lobby,
+    // dice and cards in the game. Each keeps the hidden state it was just given.
+    const lobbyPhase = !!state && state.phase === 'lobby';
+    const phaseNow = state ? state.phase : '';
+    const phaseChanged = !!barPhase && !!phaseNow && barPhase !== phaseNow; // from one known phase to another, not from '' to the first
+    if (phaseNow) barPhase = phaseNow;
+    const radialActs = [menu, lobbyPhase ? addBtn : null, lobbyPhase ? installBtn : null, lobbyPhase ? fsBtn : null, dice, planeBtn, cardsBtn]
+      .filter((el, i, a) => el && a.indexOf(el) === i && !el.classList.contains('hidden'));
+    radial.sync(radialActs);
     if (state && seats.every((s) => s.helloDone)) {
       VLEnd.sync(play ? state : null, {
         all: seats.every(me) && state.players.length === seats.length,
@@ -619,12 +887,25 @@
         offset: () => clockOffset,
       });
     }
+    syncPlaneDice();
     if (!diceOn && diceBox.open) diceBox.close();
-    root.classList.toggle('has-two', rolls && !!menu);
-    const lobby = !!state && state.phase === 'lobby' && [...bar.querySelectorAll('.bar-btn')].some((b) => !b.classList.contains('hidden'));
-    bar.classList.toggle('only-menu', !lobby);
-    bar.classList.toggle('hidden', !lobby && !menu && !diceOn);
-    root.classList.toggle('has-bar', lobby || !!menu || rolls); // the panels keep clear of it, also during the roll for the start: nothing jumps
+    if (!planeOn && planeBox.open) planeBox.close();
+    if (VL.cards && VL.cards.update) { try { VL.cards.update(state); } catch (e) { /* relabels on the next state */ } }
+    if (!cardsOn || (state && VL.winner(state)) || mustDecide()) closeCards();
+    // The circle closes only on the change: a player who has to decide, a won game, a real phase
+    // change or a dialog that opens. A value that stays true (a sheet of a seat open all the time)
+    // must not close it again at every state, so each is compared with the one before. The list of
+    // actions changing leaves it open; sync above lays it out again.
+    const decideNow = mustDecide();
+    const wonNow = !!(state && VL.winner(state));
+    const dialogNow = !!document.querySelector('dialog[open]') || !!document.querySelector('.seat-ov:not(.hidden)');
+    if ((decideNow && !wasDecide) || (wonNow && !wasWon) || (dialogNow && !wasDialog) || phaseChanged) radial.close();
+    wasDecide = decideNow;
+    wasWon = wonNow;
+    wasDialog = dialogNow;
+    const startShown = !startBtn.classList.contains('hidden');
+    bar.classList.toggle('hidden', !startShown && !radialActs.length);
+    root.classList.toggle('has-bar', startShown || radialActs.length > 0 || rolls || planeOn || cardsShown); // the panels keep clear of it, also during the roll for the start: nothing jumps
   }
   // A rotated tablet or a resized window may allow another seat.
   window.addEventListener('resize', renderBar);
@@ -650,6 +931,7 @@
     if (!b || b.disabled || b.matches('input')) return;
     const s = seatOf(b.closest('.seat'));
     if (!s) return;
+    lastSeat = s; // the seat last used here may be the one that opens the card sheet
     const so = s.socket;
     switch (b.dataset.act) {
       case 'flip': VLShared.flip(s.id, opposite(s.no - 1)); setRot(s.el, s.no - 1); placeCut(); break;
@@ -660,6 +942,14 @@
         if (!(await ask(s, t(state.phase === 'running' ? 'game.leaveQ' : 'seat.removeQ'), t(state.phase === 'running' ? 'game.leave' : 'wait.leave')))) return;
         so.emit('player:leave', {}, () => { s.forget(); VLShared.remove(s.id); location.replace('/play'); });
         break;
+      case 'end-round': { // sign everybody on this device out, as the dialog after a win does (end.js)
+        if (!(await ask(s, t('end.quitQ'), t('end.quit')))) return;
+        so.emit('player:again', { quit: true, tokens: tokens() }, (r) => {
+          if (r && !r.ok) return s.say(I18N.err(r));
+          VLShared.setAll([]); location.replace('/play');
+        });
+        break;
+      }
       case 'notice-ok': s.notice = null; render(s); break;
       case 'life': s.lifeTap(b); break;
       case 'undo': s.undo(); break;
@@ -676,6 +966,7 @@
         break;
       }
       case 'recap': VLEnd.open(); break;
+      case 'cast-hide': so.emit('player:cardHide', {}, (r) => { if (r && !r.ok) s.say(I18N.err(r) || t('err.notPossible')); }); break;
       case 'out': so.emit('player:out', { on: b.dataset.on === '1' }, () => {}); break;
       case 'blk': s.blockTap(b); break;
       case 'ctr': s.counterTap(b); break;

@@ -127,8 +127,8 @@ final class ServerRulesTests: XCTestCase {
         XCTAssertFalse(ServerRules.isFortyfall(status: 200, type: "application/json", body: page))
         XCTAssertFalse(ServerRules.isFortyfall(status: 200, type: nil, body: page))
         XCTAssertFalse(ServerRules.isFortyfall(status: 200, type: "text/html", body: Data("<title>Router</title>".utf8)))
-        XCTAssertTrue(ServerRules.isFullServer(status: 200, body: Data(#"{"ok":true,"app":"vibelife"}"#.utf8)))
-        XCTAssertFalse(ServerRules.isFullServer(status: 404, body: Data(#"{"app":"vibelife"}"#.utf8)))
+        XCTAssertTrue(ServerRules.isFullServer(status: 200, body: Data(#"{"ok":true,"app":"fortyfall"}"#.utf8)))
+        XCTAssertFalse(ServerRules.isFullServer(status: 404, body: Data(#"{"app":"fortyfall"}"#.utf8)))
         XCTAssertFalse(ServerRules.isFullServer(status: 200, body: Data("ok".utf8)))
     }
 

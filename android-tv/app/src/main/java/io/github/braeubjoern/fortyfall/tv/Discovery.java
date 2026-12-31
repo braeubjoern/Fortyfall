@@ -1,4 +1,4 @@
-package io.github.braeubjoern.vibelife.tv;
+package io.github.braeubjoern.fortyfall.tv;
 
 import android.content.Context;
 import android.net.ConnectivityManager;
@@ -28,7 +28,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Finds Fortyfall servers in the network in two ways at once:
- * 1. the service _vibelife._tcp that every server announces (mDNS/DNS-SD, Android's NsdManager),
+ * 1. the service _fortyfall._tcp that every server announces (mDNS/DNS-SD, Android's NsdManager),
  * 2. as a fallback for routers that block multicast: asking every address of the own /24 network
  *    on the usual ports for /healthz.
  * Every candidate is checked with /healthz before it is reported, so only running servers show up.
@@ -39,8 +39,7 @@ final class Discovery {
         void onServer(Server server);
     }
 
-    // keeps the old name: servers of existing installs announce this service type
-    private static final String SERVICE_TYPE = "_vibelife._tcp";
+    private static final String SERVICE_TYPE = "_fortyfall._tcp";
     private static final int[] SCAN_PORTS = {3000, 3001, 3002};
 
     private final Context context;
@@ -230,7 +229,7 @@ final class Discovery {
     }
 
     /**
-     * Asks url/healthz whether a Fortyfall server answers there ({"ok": true, "app": "vibelife", …}).
+     * Asks url/healthz whether a Fortyfall server answers there ({"ok": true, "app": "fortyfall", …}).
      * Blocking: call off the main thread. Returns null if there is none.
      */
     static Server probe(String url, int connectTimeout) {
@@ -243,8 +242,7 @@ final class Discovery {
             if (c.getResponseCode() != 200) return null;
             JSONObject j = new JSONObject(read(c.getInputStream()));
             if (!j.optBoolean("ok")) return null;
-            // keeps the old name: servers of existing installs answer with app "vibelife"
-            if (!"vibelife".equals(j.optString("app"))) return null;
+            if (!"fortyfall".equals(j.optString("app"))) return null;
             String name = j.isNull("name") ? null : j.optString("name", null);
             // shownVersion has the build number (0.6.0pr93); older servers do not send it.
             String key = j.isNull("shownVersion") ? "version" : "shownVersion";

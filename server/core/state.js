@@ -15,7 +15,11 @@ const { MAX_NAME, TABLE_SHAPES, AVATAR_IDS } = require('./limits');
 // Number of the saved game's structure. Raise it when an older saved game would no longer work: a field of the
 // game or of a player is added, removed or changes its meaning (a test compares the fields). Settings do not
 // count, completeState() fills them in.
-const SCHEMA = 6;
+const SCHEMA = 9;
+
+// How long a shown card or word stays on the dashboard (seconds, 0 = until hidden).
+// These two card settings are no rules of a mode: they never make a mode "changed".
+const CARD_SHOW_SECS = [30, 60, 120, 300, 0];
 
 function freshState() {
   return {
@@ -23,7 +27,7 @@ function freshState() {
     version: host.version, // server version that wrote this state, for the log
     phase: 'lobby', // 'lobby' | 'running'
     // turnTimer: null = no turn tracking, 0 = turns without time limit, otherwise seconds per turn
-    settings: { format: 'commander', startingLife: 40, sharedLife: false, cmdAffectsLife: true, startMode: 'roll', animations: true, turnTimer: null, combatPause: true, language: 'en', theme: THEMES.ids[0], playerThemes: true, updateCheck: true, quickplay: true, nextGame: true,
+    settings: { format: 'commander', startingLife: 40, sharedLife: false, cmdAffectsLife: true, startMode: 'roll', animations: true, turnTimer: null, combatPause: true, language: 'en', theme: THEMES.ids[0], playerThemes: true, updateCheck: true, quickplay: true, nextGame: true, lifeLayout: 'sign', cardShowSec: 120, cardCommonWords: false,
       // Rules of the mode (see core/gamemodes.js): goal = score that wins (null = none), steps = amounts of the life
       // buttons, cmdLethal = commander damage that loses, parts = what is on in a game, ownModes = the modes the game master saved.
       goal: null, steps: [1, 5], cmdLethal: 21, parts: Object.fromEntries(VL.PARTS.map((x) => [x, !VL.PARTS_OFF.includes(x)])),
@@ -51,6 +55,8 @@ function freshState() {
     recent: [],
     // The latest dice or coin roll { id, kind, result, by, at } or null (see game.roll).
     roll: null,
+    // The planar deck of Planechase with its open card, or null (see planar.js).
+    planar: null,
     // Open direct attacks { id, from, to, dmg, cmd, slot, at } waiting for the defender's block (see game.attack).
     attacks: [],
     // The course of the running game for the recap after it, null in the lobby (see recap.js).
@@ -134,9 +140,14 @@ function completeState(s) {
   settings.updateCheck = settings.updateCheck !== false;
   settings.quickplay = settings.quickplay !== false;
   settings.nextGame = settings.nextGame !== false;
+  if (!['sign', 'value'].includes(settings.lifeLayout)) settings.lifeLayout = 'sign';
+  if (!CARD_SHOW_SECS.includes(settings.cardShowSec)) settings.cardShowSec = 120;
+  settings.cardCommonWords = !!settings.cardCommonWords;
   delete settings.seatsPerDevice; // old setting: players now add seats on their phone themselves
   const st = { ...base, ...s, settings };
   st.next = null; // a countdown does not go on after a restart
+  // The planar deck of an older save is not there; a broken one does not fit either.
+  if (!st.planar || typeof st.planar !== 'object' || !st.planar.card || typeof st.planar.card.id !== 'string' || !Array.isArray(st.planar.deck)) st.planar = null;
   st.waiting = Array.isArray(s.waiting) ? s.waiting : [];
   // An avatar that no longer exists becomes a free one of the player's look. The name stays.
   const used = [...st.players, ...st.waiting].map((p) => p.avatar);
@@ -158,6 +169,9 @@ function newSession(old) {
   st.settings = old.settings;
   st.round = old.round || 0;
   st.table.shape = old.table.shape;
+  // A shown card or word does not carry over to a new session. The cast module of the
+  // extras keeps the rest (its timer, see extras/cards/cast.js).
+  if ('cast' in host.features) host.features.cast = null;
   return st;
 }
 
@@ -249,6 +263,6 @@ function clampInt(n, min, max) {
 }
 
 module.exports = {
-  store, freshState, freshTurn, newPlayer, newSession, syncSeats, completeState, initialState, sameSchema, SCHEMA,
+  store, freshState, freshTurn, newPlayer, newSession, syncSeats, completeState, initialState, sameSchema, SCHEMA, CARD_SHOW_SECS,
   findPlayer, findWaiting, seatWaiting, cleanName, uniqueName, colorTaken, avatarTaken, clampInt,
 };

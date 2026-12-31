@@ -1,7 +1,7 @@
 // Game modes (formats): the host reads the mode files (server/gamemodes.js reads gamemodes/, see
 // gamemodes/README.md) and passes their text here. 'custom' = life set by hand, always offered.
 // Names come from the files; the pages translate only the custom format by id (public/i18n.js).
-// A mode: { id, name, life, shared, goal, steps, cmdLethal, parts, opts, own }. The own modes of the game master are
+// A mode: { id, name, game, life, shared, goal, steps, cmdLethal, parts, opts, own }. The own modes of the game master are
 // kept in settings.ownModes (at most MAX_OWN, id own-<n>).
 'use strict';
 
@@ -23,6 +23,7 @@ function checkRules(m) {
   const goal = m.goal === undefined ? null : m.goal;
   if (goal !== null && !(Number.isInteger(goal) && goal >= 1 && goal <= VL.LIFE_MAX)) return { error: `"goal" must be a whole number from 1 to ${VL.LIFE_MAX} or null`, key: 'err.goalInvalid' };
   if (m.life < 1 && goal === null) return { error: '"life" below 1 needs a "goal"', key: 'err.goalNeeded' };
+  if (goal !== null && goal <= m.life) return { error: '"goal" must be higher than "life"', key: 'err.goalTooLow' };
   let steps = [...VL.DEFAULT_STEPS];
   if (m.steps !== undefined) {
     if (!Array.isArray(m.steps) || m.steps.length !== 2 || !m.steps.every(isStep)) return { error: `"steps" must be two values, each 0 to ${VL.STEP_MAX} or null`, key: 'err.stepsInvalid' };
@@ -69,10 +70,11 @@ function buildFormats(files, warn) {
     if (!m || typeof m !== 'object' || Array.isArray(m)) { skip('not a JSON object'); continue; }
     const name = typeof m.name === 'string' ? m.name.trim().slice(0, 80) : '';
     if (!name) { skip('"name" is missing'); continue; }
+    if (m.game !== undefined && m.game !== 'mtg' && m.game !== 'other') { skip('"game" must be "mtg" or "other"'); continue; }
     const c = checkRules(m);
     if (c.error) { skip(c.error); continue; }
     if (m.order !== undefined && !Number.isFinite(m.order)) { skip('"order" must be a number'); continue; }
-    modes.push({ id, name, ...c.rules, own: false, order: m.order ?? Infinity });
+    modes.push({ id, name, ...(m.game ? { game: m.game } : {}), ...c.rules, own: false, order: m.order ?? Infinity });
   }
   modes.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
   return [...modes.map(({ order, ...m }) => m), { id: 'custom', name: 'Custom life total', life: null }];
@@ -81,14 +83,16 @@ function buildFormats(files, warn) {
 // Life buttons of 100 were possible before.
 const fitSteps = (steps) => (Array.isArray(steps) ? steps.map((n) => (n === 100 ? VL.STEP_MAX : n)) : steps);
 
-// The own modes of a state's settings, as read from a file: invalid ones are dropped.
+// The own modes of a state's settings, as read from a file: invalid ones are dropped. A goal at or below the
+// mode's life (possible in an older save) is dropped alone: the mode and its other rules stay, with life at least 1.
 function cleanOwn(list) {
   const out = [];
   const seen = new Set();
   for (const m of Array.isArray(list) ? list : []) {
     if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !OWN_ID.test(m.id) || seen.has(m.id)) continue;
     const name = typeof m.name === 'string' ? m.name.trim().slice(0, 80) : '';
-    const c = name && checkRules({ ...m, steps: fitSteps(m.steps) });
+    let c = name && checkRules({ ...m, steps: fitSteps(m.steps) });
+    if (c && c.key === 'err.goalTooLow') c = checkRules({ ...m, steps: fitSteps(m.steps), life: Math.max(1, m.life), goal: null });
     if (!c || c.error) continue;
     seen.add(m.id);
     out.push({ id: m.id, name, ...c.rules, own: true });
@@ -101,7 +105,14 @@ function cleanOwn(list) {
 // have wrong ones).
 function normalizeRules(settings) {
   settings.ownModes = cleanOwn(settings.ownModes);
-  const c = checkRules({ life: 40, goal: settings.goal, steps: fitSteps(settings.steps), cmdLethal: settings.cmdLethal, parts: settings.parts, opts: settings.opts });
+  const check = (life, goal) => checkRules({ life, goal, steps: fitSteps(settings.steps), cmdLethal: settings.cmdLethal, parts: settings.parts, opts: settings.opts });
+  let c = check(40, settings.goal);
+  if (c.key === 'err.goalTooLow') {
+    // As in cleanOwn: the goal is checked against the life the game really starts with (a points game at 0 keeps
+    // its goal); a goal that is not above it is dropped alone, every other rule stays.
+    const life = Number.isInteger(settings.startingLife) && settings.startingLife >= 0 && settings.startingLife <= VL.LIFE_MAX ? settings.startingLife : 40;
+    c = check(life, life < settings.goal ? settings.goal : null);
+  }
   const r = c.rules || checkRules({ life: 40 }).rules;
   settings.goal = r.goal;
   settings.steps = r.steps;

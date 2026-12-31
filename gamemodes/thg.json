@@ -1,5 +1,6 @@
 {
   "name": "Two-Headed Giant",
+  "game": "mtg",
   "life": 30,
   "sharedLife": true,
   "parts": { "cmd": false, "tax": false },

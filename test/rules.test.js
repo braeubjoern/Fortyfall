@@ -32,6 +32,12 @@ function setup(n, { teams, ...settings } = {}) {
   return st;
 }
 const running = (st) => { game.beginConfirm(st.startPlayerId); game.startTurns(); return st; };
+// All changes at one time: several changes may share a millisecond, only the order in the list counts.
+function atTime(at, fn) {
+  const clock = recent.now;
+  recent.now = () => at;
+  try { fn(); } finally { recent.now = clock; }
+}
 const active = (st) => st.turn.order[st.turn.active];
 
 test('turns: never start with or pass to an eliminated player', () => {
@@ -161,6 +167,83 @@ test('undo: false when nothing changes any more', () => {
   assert.equal(a.life, 40);
   assert.equal(recent.undo('p0'), false);
   assert.equal(a.life, 40);
+});
+
+test('undo after a correction by the game master: life by the game master blocks it, at the same millisecond too', () => {
+  const st = setup(2);
+  atTime(1_000_000, () => {
+    game.addLife(findPlayer('p0'), -5, 'p0');
+    game.setLife(findPlayer('p0'), 40, 'gm');
+    assert.equal(VL.undoEntry(st, 'p0', 1_000_000), null, 'Undo is not offered');
+    assert.equal(recent.undo('p0'), false);
+    assert.equal(findPlayer('p0').life, 40, 'not 45: the correction is not undone');
+  });
+});
+
+test('undo after a correction by the game master: commander damage by the game master blocks it', () => {
+  const st = setup(2);
+  atTime(1_000_000, () => {
+    game.changeCmd(findPlayer('p0'), 'p1', 3, 1, 'p0');
+    assert.equal(findPlayer('p0').life, 37);
+    game.changeCmd(findPlayer('p0'), 'p1', -3, 1, 'gm');
+    assert.equal(VL.undoEntry(st, 'p0', 1_000_000), null, 'Undo is not offered');
+    assert.equal(recent.undo('p0'), false);
+    assert.equal(findPlayer('p0').life, 40);
+    assert.equal(VL.cmdValue(findPlayer('p0'), 'p1'), 0);
+  });
+});
+
+test('undo after a correction by the game master: a change to another player leaves undo in place', () => {
+  const st = setup(2);
+  atTime(1_000_000, () => {
+    game.addLife(findPlayer('p0'), -5, 'p0');
+    game.addLife(findPlayer('p1'), -1, 'gm');
+    assert.equal(VL.undoEntry(st, 'p0', 1_000_000).delta, -5, 'still offered');
+    game.addLife(findPlayer('p0'), -1, 'p0'); // merges into the own entry and moves it to the end
+    assert.equal(VL.undoEntry(st, 'p0', 1_000_000).delta, -6);
+    assert.equal(recent.undo('p0'), true);
+    assert.equal(findPlayer('p0').life, 40);
+    assert.equal(findPlayer('p1').life, 39, 'the other player stays');
+  });
+});
+
+test('undo after a correction by the game master: nothing of a drain group can be undone once the game master changed a player it hit', () => {
+  const st = setup(4);
+  atTime(1_000_000, () => {
+    assert.equal(game.drain(findPlayer('p0'), 2, 'sum'), null);
+    assert.deepEqual(st.players.map((p) => p.life), [46, 38, 38, 38]);
+    game.setLife(findPlayer('p2'), 40, 'gm');
+    assert.equal(VL.undoEntry(st, 'p0', 1_000_000), null, 'Undo is not offered for the group');
+    assert.equal(recent.undo('p0'), false);
+    assert.deepEqual(st.players.map((p) => p.life), [46, 38, 40, 38], 'nothing of the group is taken back');
+  });
+});
+
+test('undo after a correction by the game master: with shared life a change to a team mate blocks it', () => {
+  const st = setup(4, { teams: [1, 1, 2, 2] });
+  atTime(1_000_000, () => {
+    game.addLife(findPlayer('p0'), -5, 'p0');
+    assert.deepEqual(st.players.map((p) => p.life), [35, 35, 40, 40]);
+    game.setLife(findPlayer('p1'), 40, 'gm');
+    assert.equal(VL.undoEntry(st, 'p0', 1_000_000), null, 'Undo is not offered');
+    assert.equal(recent.undo('p0'), false);
+    assert.deepEqual(st.players.map((p) => p.life), [40, 40, 40, 40], 'not 45 for the team');
+  });
+});
+
+test('undo after a correction by the game master: a new own change after it can be undone, without falling back to the older one', () => {
+  const st = setup(2);
+  atTime(1_000_000, () => {
+    game.addLife(findPlayer('p0'), -5, 'p0');
+    game.setLife(findPlayer('p0'), 40, 'gm');
+    game.addLife(findPlayer('p0'), -1, 'p0');
+    assert.equal(VL.undoEntry(st, 'p0', 1_000_000).delta, -1, 'the new change is offered');
+    assert.equal(recent.undo('p0'), true);
+    assert.equal(findPlayer('p0').life, 40);
+    assert.equal(VL.undoEntry(st, 'p0', 1_000_000), null, 'the older change is not offered again');
+    assert.equal(recent.undo('p0'), false, 'no falling back');
+    assert.equal(findPlayer('p0').life, 40);
+  });
 });
 
 test('seating: clearing the seats during the confirmation goes back to seating and keeps who starts', () => {

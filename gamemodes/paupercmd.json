@@ -1,5 +1,6 @@
 {
   "name": "Pauper Commander (PDH)",
+  "game": "mtg",
   "life": 30,
   "sharedLife": false,
   "cmdLethal": 16,

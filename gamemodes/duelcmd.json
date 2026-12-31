@@ -1,5 +1,6 @@
 {
   "name": "Duel Commander",
+  "game": "mtg",
   "life": 20,
   "parts": { "cmd": false },
   "order": 35

@@ -17,7 +17,7 @@ To update, run `git pull && npm install` and restart. `npm install` is the only 
 
 - On first start the console asks for a PIN (at least 4 characters). It can only be set on the server
   computer itself (`http://localhost:…`).
-- It is stored as a salted scrypt hash in `admin.json` next to the game state.
+- The PIN is stored as a salted scrypt hash in `admin.json` next to the game state.
 - Change it in the console under *System → Change PIN*. Other logged-in consoles are logged out.
 - Forgot it: delete `admin.json` and restart.
 - `ADMIN_PIN` sets a fixed PIN. Setup, *Change PIN* and `admin.json` are then ignored.
@@ -40,11 +40,14 @@ To update, run `git pull && npm install` and restart. `npm install` is the only 
 | `UPDATE_CHECK` | on | `0` = never look for a newer version, see [Updates](#updates) |
 | `MDNS_NAME` | `fortyfall` (off in a container) | Local name `http://<name>.local:<port>`. `0` = off, and in a container the console then cannot turn it on. Otherwise the console wins. See [Local name](#local-name-fortyfalllocal) |
 | `GAMEMODES_DIR` | `gamemodes/` | Folder with the game modes, see [Game modes](#game-modes) |
+| `CARDS_SOURCE` | `https://api.scryfall.com/bulk-data` | Other address of the Scryfall bulk list. Wins over `scryfall` in `card-sources.json`, see [Card sources](#card-sources) |
+| `CARDS_MTGJSON_SOURCE` | `https://mtgjson.com/api/v5/AtomicCards.json.gz` | Other address of the MTGJSON file. Wins over `mtgjson` in `card-sources.json`, see [Card sources](#card-sources) |
+| `CARDS_HOSTS` | – | More host names card files and pictures may come from, comma-separated. Wins over `hosts` in `card-sources.json`, see [Card sources](#card-sources) |
 
 ## Game modes
 
 The formats in the console are JSON files in `gamemodes/`, one per mode, read at start. Change or add
-a file and restart the server. Fields and rules: [gamemodes/README.md](../gamemodes/README.md).
+a file and restart the server. The fields and rules are in [gamemodes/README.md](../gamemodes/README.md).
 
 ## Network
 
@@ -76,8 +79,8 @@ The QR code takes the address the page was opened with. It keeps the IP only if 
 - If another device already uses the name, such as a second Fortyfall server, the server takes the
   next free one (`fortyfall-2.local`, …) and shows it in the console. The server that had the name first
   keeps it.
-- The server also announces itself as the service `_vibelife._tcp` (DNS-SD, with port and version), so
-  the TV app finds it without an address. The service keeps the project's old name. `/healthz` answers
+- The server also announces itself as the service `_fortyfall._tcp` (DNS-SD, with port and version), so
+  the TV app finds it without an address. `/healthz` answers
   with the version, the name (the own address, if one is set) and `kind`: `docker`, `desktop`, `tv` or `server`.
 - On macOS the server only sees the answers of other devices with the permission *Privacy & Security →
   Local Network*, for the Fortyfall app or for Terminal.
@@ -161,8 +164,10 @@ The address can also come from the [settings](#settings) at the start:
 | `data/archive.json.before-import` | Copy of it from before the latest import. To go back, stop the server and rename it to `archive.json` |
 | `data/admin.json` | PIN hash |
 | `data/proxy.json` | Address of the recognised reverse proxy |
+| `data/cards/` | Downloaded Magic cards and the pictures viewed so far |
+| `data/card-sources.json` | Addresses the card downloads come from (empty = built-in), see [Card sources](#card-sources) |
 
-The files are written with owner-only permissions. Back up by copying `data/`.
+The state, archive, PIN, proxy and card-sources files are written with owner-only permissions. Back up by copying `data/`.
 
 After a restart with saved players, the console asks: **restore last session** (everyone back in
 their seat) or **start new session** (players join again). Settings are kept either way.
@@ -178,6 +183,40 @@ version, the console shows it under **Game**, except during a game. Nothing is d
 GitHub sees the IP address of your network, no game data is sent. Without internet nothing happens.
 
 Turn it off in the console under *System → Look for updates*, or with `UPDATE_CHECK=0`.
+
+### Card sources
+
+Downloading cards contacts Scryfall from the server: `api.scryfall.com` and `data.scryfall.io` only when
+the game master downloads cards, and `cards.scryfall.io` when somebody looks at a card for the first time.
+`mtgjson.com` is contacted only when the game master chooses MTGJSON or **Both** as the card source.
+With **Both**, the server downloads from Scryfall and MTGJSON and joins them by card.
+The players' devices never contact Scryfall or MTGJSON; only the server does.
+
+The `cards/` folder holds the downloaded cards with texts and rulings (about 80 MB on disk, about 100 MB
+with **Both**) and the card pictures. A picture is loaded the first time somebody views the card and is then kept, up to 200 MB in all.
+The folder can be deleted to remove the card search; download the cards again under **System → Magic cards**
+whenever you want them back.
+
+Whoever runs the server can say where the card downloads come from, in `data/card-sources.json`
+(next to `state.json`; `/data/card-sources.json` in a container). The file is created with empty
+values at the first start. Empty means the built-in address, so a later version can still change it.
+`scryfall` is the address of the Scryfall bulk list, `mtgjson` the address of the MTGJSON file, and
+`hosts` more host names that card files and pictures may come from (needed when an address points
+to files on another server). For example:
+
+```
+{
+  "scryfall": "https://mirror.example.com/bulk-data",
+  "mtgjson": "",
+  "hosts": ["files.example.com"]
+}
+```
+
+Only https addresses are accepted (`http://127.0.0.1` for a local test), with no login in the
+address. The `CARDS_SOURCE`, `CARDS_MTGJSON_SOURCE` and `CARDS_HOSTS` variables win over the file.
+Restart the server after a change. Only enter addresses you trust: the server downloads and uses
+what they serve. The replacement must have the same file format as the original (a Scryfall
+bulk-data list for `scryfall`, the MTGJSON AtomicCards file for `mtgjson`).
 
 ## Action log
 
@@ -220,6 +259,6 @@ PIN. Built-in protection against mistakes and misbehaving devices in the local n
 - Sockets are only accepted from the app's own origin or the own address, so other web pages cannot
   connect through a visitor's browser.
 - The first PIN can only be set on the server itself.
-- Content Security Policy (scripts only from the app), `nosniff`, and no framing.
-- At most 20 socket events per second per connection and messages up to 64 KB. Invalid input is
+- The server sends a Content Security Policy that allows scripts only from the app, and it sends `nosniff` and no framing.
+- The server accepts at most 20 socket events per second per connection, and it accepts messages up to 64 KB. Invalid input is
   rejected without stopping the server.

@@ -6,8 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const {
-  app, skip, ROOT, run, phone, frame, at, go, open, FAKE_LAN, IN_GAME, playGame, lifeOf, lifePlus, leave,
-  starts,
+  app, skip, ROOT, run, phone, frame, at, go, openCircle, open, FAKE_LAN, IN_GAME, playGame, lifeOf, lifePlus, leave,
+  starts, lanGame,
 } = require('./mobile-kit');
 
 const VERSION = require('../../server/config').SHOWN_VERSION;
@@ -119,6 +119,95 @@ test('quickplay: offered with a saved game that no longer fits, after the questi
     await frame(p).locator('#tab-system').click();
     assert.equal(await frame(p).locator('#setAnim').isChecked(), false);
     assert.equal(await frame(p).locator('#setTheme').inputValue(), 'fantasy');
+  });
+});
+
+test('reset everything: a stale game is replaced at once, the message goes, Ruleset and History open, and after a reload it stays gone', { skip }, async () => {
+  await run(async () => {
+    const p = await phone('reset stale', { native: FAKE_LAN });
+    await open(p);
+    await p.click('#quickGo');
+    await frame(p).locator('#table .g-life').first().waitFor({ state: 'visible' });
+    await go(p, 'leave');
+    await p.click('#dlgYes');
+    await p.locator('#continueBox').waitFor({ state: 'visible' });
+    // An update in between: the saved game no longer fits this version.
+    await p.addInitScript(() => {
+      if (window.top !== window || sessionStorage.getItem('aged')) return;
+      sessionStorage.setItem('aged', '1');
+      const s = JSON.parse(localStorage.getItem('ff-session'));
+      s.state.schema = 0;
+      localStorage.setItem('ff-session', JSON.stringify(s));
+    });
+    await p.reload();
+    await p.waitForFunction(() => !document.querySelector('#device').disabled);
+    assert.match(await p.locator('#startMsg').textContent(), /older version/);
+    assert.equal(await p.locator('#prefTabRules').isDisabled(), true, 'no ruleset while the question is open');
+    assert.equal(await p.locator('#prefTabHistory').isDisabled(), true, 'no history while the question is open');
+    // Chosen while the host still waits for the answer about the old game.
+    await p.click('#prefTabSystem');
+    await p.locator('#prefPlayerThemes').uncheck();
+    await p.selectOption('#prefLifeLayout', 'value');
+    await p.locator('#prefDash').check();
+    await p.click('#prefReset');
+    assert.equal(await p.locator('#dialog').isVisible(), true, 'asked first');
+    await p.locator('#dlgYes').click();
+    await p.waitForFunction(() => document.querySelector('#startMsg').hidden && document.querySelector('#prefReset').disabled && !document.querySelector('#prefTabRules').disabled && !document.querySelector('#prefTabHistory').disabled);
+    assert.equal(await p.locator('#startMsg').textContent(), '', 'the message is gone at once, without a restart');
+    // The other tabs are usable at once.
+    await p.click('#prefTabRules');
+    await p.frameLocator('#prefRules iframe').locator('#setLife').waitFor();
+    await p.click('#prefTabHistory');
+    await p.frameLocator('#prefHistory iframe').locator('#tabHistory').waitFor({ state: 'visible' });
+    await p.click('#tabPlay');
+    assert.equal(await p.locator('#startMsg').isHidden(), true);
+    assert.equal(await p.locator('#continueBox').isVisible(), false, 'no saved game after the reset');
+    // Really replaced in the storage before the reset ended, with the settings chosen above.
+    assert.deepEqual(await p.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('ff-session'));
+      return [s.state.schema !== 0, s.state.players.length, s.state.settings.playerThemes, s.state.settings.lifeLayout];
+    }), [true, 0, false, 'value']);
+    await p.reload();
+    await p.waitForFunction(() => !document.querySelector('#device').disabled);
+    assert.equal(await p.locator('#startMsg').isHidden(), true, 'the message is still gone after a reload');
+    assert.equal(await p.locator('#continueBox').isVisible(), false, 'still no saved game after a reload');
+    await p.click('#prefTabSystem');
+    assert.deepEqual([await p.isChecked('#prefPlayerThemes'), await p.inputValue('#prefLifeLayout'), await p.isChecked('#prefDash')], [false, 'value', true], 'kept after a reload');
+  });
+});
+
+test('reset everything: a failed write keeps the stale game in the storage and another message', { skip }, async () => {
+  await run(async () => {
+    const p = await phone('reset stale fails', { native: FAKE_LAN });
+    await open(p);
+    await p.click('#quickGo');
+    await frame(p).locator('#table .g-life').first().waitFor({ state: 'visible' });
+    await go(p, 'leave');
+    await p.click('#dlgYes');
+    await p.locator('#continueBox').waitFor({ state: 'visible' });
+    await p.addInitScript(() => {
+      if (window.top !== window || sessionStorage.getItem('aged')) return;
+      sessionStorage.setItem('aged', '1');
+      const s = JSON.parse(localStorage.getItem('ff-session'));
+      s.state.schema = 0;
+      localStorage.setItem('ff-session', JSON.stringify(s));
+    });
+    await p.reload();
+    await p.waitForFunction(() => !document.querySelector('#device').disabled);
+    // Another message on the start screen: opening a game for others fails in the network.
+    await p.evaluate(() => { window.FortyfallNative.lan.network = true; });
+    await p.click('#lan');
+    await p.locator('#dlgYes').click(); // the question about the stale game first
+    await p.waitForFunction(() => /No local network/.test(document.querySelector('#startMsg').textContent));
+    // From now on writing fails: the reset cannot replace the old save.
+    await p.evaluate(() => { window.FortyfallNative.storage.write = async () => { throw new Error('disk full'); }; });
+    await p.click('#prefTabSystem');
+    await p.click('#prefReset');
+    await p.locator('#dlgYes').click();
+    await p.waitForFunction(() => !document.querySelector('#prefTabRules').disabled); // the attempt ran (the host is up now)
+    assert.match(await p.locator('#startMsg').textContent(), /No local network/, 'the other message is not wiped by the failed reset');
+    assert.equal(await p.isDisabled('#prefReset'), false, 'the stale game is still there to reset');
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('ff-session')).state.schema), 0, 'the old save is still in the storage');
   });
 });
 
@@ -325,7 +414,7 @@ test('the shared table starts at once with a game mode and its defaults, the pla
       for (const [i, name] of ['Anna', 'Ben', 'Cleo', 'Dora'].entries()) {
         if (i) {
           if (i === 1) await f.locator('.seat-add:visible').first().click();
-          else await f.locator('[data-bar="add"]').click();
+          else { await openCircle(p); await f.locator('[data-bar="add"]').click(); } // the add button sits in the circle
         }
         await f.locator('#nameInput').fill(name);
         await f.locator('#joinBtn').click();
@@ -333,7 +422,7 @@ test('the shared table starts at once with a game mode and its defaults, the pla
         else await f.locator('.seat-add:visible').first().waitFor();
         if (!i) continue;
         await f.locator('.bar-start').click();
-        assert.equal(await f.locator('.start-mode').count(), i === 3 ? 14 : 11, `${i + 1} players: the modes with teams need four, the current one is not listed twice`);
+        assert.equal(await f.locator('.start-mode').count(), i === 3 ? 15 : 12, `${i + 1} players: the modes with teams need four, the current one is not listed twice`);
         const box = await f.locator('#startCancel').boundingBox();
         assert.ok(box.y >= 0 && box.y + box.height <= size.height, 'Cancel is in view');
         await f.locator('#startCancel').click();
@@ -424,6 +513,38 @@ test('settings: Vibration turns the app\'s buzzes off; Reset everything clears t
     await p.locator('#continueBox').waitFor({ state: 'hidden' });
     await p.click('#prefTabSystem');
     assert.deepEqual([await p.isChecked('#prefAnim'), await p.isChecked('#prefVibrate')], [false, true], 'the settings stay');
+  });
+});
+
+test('settings on the start screen: Players choose their own look, Life buttons and Activate dashboard are seen in the console of the game and kept after a reload', { skip }, async () => {
+  await run(async () => {
+    const p = await phone('prefs system', { native: FAKE_LAN });
+    await open(p);
+    await p.click('#prefTabSystem');
+    assert.deepEqual([await p.isChecked('#prefPlayerThemes'), await p.inputValue('#prefLifeLayout'), await p.isChecked('#prefDash')], [true, 'sign', false], 'the values of the console');
+    await p.locator('#prefPlayerThemes').uncheck();
+    await p.selectOption('#prefLifeLayout', 'value');
+    await p.locator('#prefDash').check();
+    await p.waitForFunction(() => {
+      const s = localStorage.getItem('ff-session') || '';
+      return /"playerThemes":false/.test(s) && /"lifeLayout":"value"/.test(s) && localStorage.getItem('vl-dash') === '1';
+    });
+    await p.click('#tabPlay');
+    await lanGame(p);
+    const f = frame(p);
+    await f.locator('.ci-join + .dash-set .app-dash-url a').filter({ hasText: '/dash' }).waitFor();
+    await f.locator('#tab-system').click();
+    assert.deepEqual([await f.locator('#setPlayerThemes').isChecked(), await f.locator('#setLifeLayout').inputValue(), await f.locator('#setDash').isChecked()], [false, 'value', true], 'seen in the console of the game');
+    await open(p);
+    await p.click('#prefTabSystem');
+    assert.deepEqual([await p.isChecked('#prefPlayerThemes'), await p.inputValue('#prefLifeLayout'), await p.isChecked('#prefDash')], [false, 'value', true], 'kept after a reload');
+    // Without a lan this phone cannot open a game for others: no dashboard switch there.
+    const noLan = await phone('prefs no lan');
+    await open(noLan);
+    await noLan.click('#prefTabSystem');
+    assert.equal(await noLan.locator('#prefDashRow').isVisible(), false, 'no Activate dashboard without a lan');
+    assert.equal(await noLan.locator('#prefPlayerThemes').isVisible(), true);
+    assert.equal(await noLan.locator('#prefLifeLayout').isVisible(), true);
   });
 });
 

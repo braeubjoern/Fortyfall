@@ -151,7 +151,7 @@ test('mobile-android.yml: builds, tests, runs the conformance suite and signs or
     'assembleRelease',
     'bundleRelease',
   ]) assert.ok(src.includes(step), `step: ${step}`);
-  for (const secret of ['VIBELIFE_KEYSTORE_BASE64', 'VIBELIFE_KEYSTORE_PASSWORD', 'VIBELIFE_KEY_ALIAS']) {
+  for (const secret of ['FORTYFALL_KEYSTORE_BASE64', 'FORTYFALL_KEYSTORE_PASSWORD', 'FORTYFALL_KEY_ALIAS']) {
     assert.ok(src.includes(`secrets.${secret}`), `uses ${secret}`);
   }
   assert.match(src, /RUNNER_TEMP/);
@@ -177,20 +177,17 @@ test('mobile-ios.yml: macOS, Swift tests, conformance, simulator build without s
 
 test('desktop.yml: the release also has the phone app, signed with the same key as the Android TV app', () => {
   const src = text('desktop.yml');
-  for (const job of ['phone-android', 'phone-ios']) {
-    assert.match(src, new RegExp(`^  ${job}:$`, 'm'), `job: ${job}`);
-  }
-  assert.match(src, /^  release:\n[\s\S]*?needs: \[[^\]]*phone-android[^\]]*phone-ios[^\]]*\]/m, 'the release needs both phone jobs');
+  assert.match(src, /^  phone-android:$/m, 'job: phone-android');
+  assert.match(src, /^  release:\n[\s\S]*?needs: \[[^\]]*phone-android[^\]]*\]/m, 'the release needs the phone-android job');
+  assert.doesNotMatch(src, /phone-ios/, 'no phone-ios job');
+  assert.doesNotMatch(src, /ios-ipa\.sh/, 'no ios-ipa.sh step');
+  assert.doesNotMatch(src, /altstore/i, 'no altstore step or file');
+  assert.doesNotMatch(src, /\.ipa/, 'no iPhone package');
   for (const line of src.split('\n')) {
     if (!line.includes('secrets.')) continue;
     assert.match(line, /^\s+[A-Z0-9_]+: \$\{\{ secrets\.[A-Z0-9_]+ \}\}$/, `secret only as an env value: ${line.trim()}`);
   }
-  for (const step of ['mobile/scripts/ios-ipa.sh', 'mobile/scripts/altstore.mjs']) {
-    assert.ok(src.includes(step), `step: ${step}`);
-  }
   assert.match(src, /cd mobile\/android[^\n]*assembleRelease/, 'assembleRelease for mobile/android');
-  const phoneIos = /^  phone-ios:\n([\s\S]*?)(?=^  release:)/m.exec(src)[1];
-  assert.match(phoneIos, /^    runs-on: xcode-27$/m, 'the job phone-ios runs on xcode-27');
 });
 
 test('CHANGELOG: the phone app has an entry for users, marked as test version', () => {

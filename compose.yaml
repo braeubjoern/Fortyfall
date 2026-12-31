@@ -12,11 +12,12 @@ services:
       ADMIN_PIN: ${ADMIN_PIN:?set ADMIN_PIN in .env}
       # Address phones and the TV use, if the one in the QR code is wrong:
       # PUBLIC_URL: "http://192.168.1.20:3000"
+      # CARDS_SOURCE: "https://mirror.example.com/bulk-data" # CARDS_HOSTS: extra hosts, comma-separated
+      # CARDS_MTGJSON_SOURCE: "https://mirror.example.com/AtomicCards.json.gz"
       # Local name http://fortyfall.local:3000 needs host networking (Linux): replace ports: with
       # network_mode: host and set MDNS_NAME: fortyfall (see docs/container.md).
-    # keeps the old name: the volume holds the saved games of existing installs
     volumes:
-      - vibelife-data:/data
+      - fortyfall-data:/data
     # Runs without root and needs no extra rights.
     read_only: true
     tmpfs:
@@ -27,4 +28,4 @@ services:
       - no-new-privileges:true
 
 volumes:
-  vibelife-data:
+  fortyfall-data:

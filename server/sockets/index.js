@@ -12,6 +12,7 @@ const { hostAllowed, refuseHost, sameOrigin, clientAddress } = require('../netwo
 const { writeLog, logEvent, clientIp, who, logData, logResult, logAction } = require('../log');
 const { attach, publicState, broadcast } = require('../broadcast');
 const phones = require('../phones');
+const waiting = require('../core/waiting');
 const adminHandler = require('./admin');
 const quickHandler = require('./quick');
 const tvHandler = require('./tv');
@@ -30,6 +31,15 @@ function createIo(httpServer) {
     },
   });
   attach(io);
+  // broadcast.js sends one state to everybody: consoles also get the waiting action
+  // (waiting.js) in theirs, the players' state does not show it. So a state goes out
+  // per socket here; every other event goes out as before.
+  const emit = io.emit.bind(io);
+  io.emit = (event, data, ...args) => {
+    if (event !== 'state') return emit(event, data, ...args);
+    for (const s of io.of('/').sockets.values()) s.emit('state', s.data.isAdmin ? { ...data, waitingAction: waiting.current() } : data);
+    return io;
+  };
   transferHandler.attach(io);
 
   io.on('connection', (socket) => {

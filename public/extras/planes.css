@@ -1,0 +1,425 @@
+/* Planechase: the open plane on the dashboard (a row between the player rows of the board,
+   never over a life total), the one line of the phone page, the group in the dice sheets and
+   the plane sheet. Loaded with planes.js on first use (extras-load.js); plain CSS on the tokens
+   of the pages. Touch targets are at least --tap; the way out is the word button Close. */
+
+/* The picture frame: the round corners of a real Magic card (63x88 mm, about 3 mm radius).
+   Portrait picture: 4.75% of the width, 3.5% of the height. A plane lies sideways:
+   3.5% / 4.75%. overflow hidden clips the picture to the same curve. The sideways box always
+   has exactly 680:488 — its width is capped by the width AND the height beside it (see the
+   dashboard and sheet rules below), never by a height or a max-width alone, so the whole
+   card stands in it, turned by 90 degrees, with no empty space above or below. */
+.plane-picbox {
+  position: relative;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--color-accent-700);
+  border-radius: 4.75% / 3.5%;
+  background: var(--color-surface-850);
+}
+.plane-picbox.is-sideways {
+  aspect-ratio: 680 / 488;
+  height: auto;
+  border-radius: 3.5% / 4.75%;
+  overflow: hidden;
+}
+.plane-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.plane-picbox.is-sideways .plane-img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(100% * 488 / 680);
+  height: calc(100% * 680 / 488);
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+.plane-picbox.is-nopic { display: none; }
+
+/* mana symbols in the text, the chips of the card sheet (cards.css) */
+.plane-dash .vlcards-sym, .plane-sheet .vlcards-sym {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0.05em 0.3em 0.12em;
+  border: 1px solid var(--color-accent-700);
+  border-radius: 999px;
+  background: var(--color-surface-700);
+  color: var(--color-ink-100);
+  font-family: var(--font-heading);
+  font-size: 0.85em;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* the die face while it rolls: a symbol and its word, never colour alone */
+.plane-die-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font-family: var(--font-heading);
+  font-weight: 700;
+}
+.plane-face-sym { font-size: 1.4em; line-height: 1; }
+
+/* ---------------- dashboard band ---------------- */
+/* The band is a column: the main row (picture + text) takes what is left, the line under it
+   (cards left, artist, copyright, source) keeps its own one-line height at the bottom that
+   the text can never enter. The text box is bounded by the main row (stretch, min-height 0,
+   overflow hidden) and measured by planes.js against its own height; what does not fit steps
+   down there (reminder out, font steps, on portrait a smaller picture share) — never cut. */
+.plane-dash {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  container-type: size;
+  gap: calc(clamp(0.3rem, 1.2cqmin, 0.8rem) * var(--plane-scale, 1));
+  padding: clamp(0.5rem, 2cqmin, 1.2rem) clamp(0.8rem, 3cqw, 2.5rem);
+  border: 1px solid var(--color-accent-700);
+  border-radius: var(--radius-rune);
+  background: linear-gradient(180deg, var(--color-surface-800), var(--color-surface-950));
+  box-shadow: var(--shadow-plate);
+  color: var(--color-ink-100);
+  font-family: var(--font-sans);
+  box-sizing: border-box;
+}
+.plane-dash *, .plane-dash *::before, .plane-dash *::after { box-sizing: border-box; }
+.plane-dash-main {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  container-type: size;
+  gap: clamp(0.8rem, 3cqw, 3rem);
+}
+.plane-dash .plane-picbox { align-self: center; }
+/* exactly 680:488, as large as fits in width AND height: the width is the smaller of the
+   picture's share of the main row's width and the width the main row's height allows.
+   With short text nothing steps down, so on wide screens the picture fills the height. */
+.plane-dash .plane-picbox.is-sideways {
+  width: min(calc(100cqw * var(--plane-pic-share, 0.46)), calc(100cqh * 680 / 488));
+  height: auto;
+}
+.plane-dash .plane-picbox:not(.is-sideways) { aspect-ratio: 488 / 680; height: 100%; max-width: 46%; }
+.plane-dash-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  max-width: 62rem;
+  overflow: hidden;
+}
+/* the floor under the dash fonts: 1.6 % of the screen height, as the last fit step 1.2 %
+   (planes.js sets --plane-font-floor then, and only then) */
+.plane-dash-name {
+  margin: 0 0 calc(clamp(0.2rem, 0.8cqmin, 0.5rem) * var(--plane-scale, 1));
+  font-family: var(--font-heading);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  font-size: 1.35rem;
+  font-size: calc(clamp(1.35rem, 4.2vh, 3rem) * var(--plane-scale, 1));
+  font-size: max(var(--plane-font-floor, 1.6vh), calc(clamp(1.35rem, 4.2vh, 3rem) * var(--plane-scale, 1)));
+}
+.plane-type {
+  margin: 0 0 calc(clamp(0.2rem, 0.8cqmin, 0.5rem) * var(--plane-scale, 1));
+  line-height: 1.35;
+  color: var(--color-ink-300);
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+  font-size: calc(clamp(1rem, 2.6vh, 1.9rem) * var(--plane-scale, 1));
+}
+.plane-dash .plane-type { font-size: max(var(--plane-font-floor, 1.6vh), calc(clamp(1rem, 2.6vh, 1.9rem) * var(--plane-scale, 1))); }
+.plane-text { min-width: 0; }
+.plane-text-p {
+  margin: 0 0 calc(clamp(0.2rem, 0.8cqmin, 0.5rem) * var(--plane-scale, 1));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  font-size: 0.95rem;
+  font-size: calc(clamp(0.95rem, 2.4vh, 1.8rem) * var(--plane-scale, 1));
+}
+.plane-dash .plane-text-p { font-size: max(var(--plane-font-floor, 1.6vh), calc(clamp(0.95rem, 2.4vh, 1.8rem) * var(--plane-scale, 1))); }
+.plane-text-p:last-child { margin-bottom: 0; }
+/* the chaos sentence, lit for a few seconds after a chaos */
+.plane-text-p.is-chaos {
+  padding: calc(clamp(0.25rem, 1cqmin, 0.6rem) * var(--plane-scale, 1)) calc(clamp(0.4rem, 1.4cqmin, 0.9rem) * var(--plane-scale, 1));
+  border-left: calc(3px * var(--plane-scale, 1)) solid var(--color-accent-300);
+  border-radius: var(--radius-rune);
+  background: color-mix(in oklab, var(--color-accent-500) 28%, transparent);
+  color: var(--color-ink-100);
+}
+/* At the bottom of the band, its own space: pile, artist, copyright, source. It wraps onto
+   a second line when one line is not enough (never an ellipsis, never cut) — the main row
+   above it (flex: 1 1 auto, min-height: 0) gives the height back, so the text fit in
+   planes.js measures the already smaller text box and counts the second line with it. */
+.plane-foot {
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 1.35em;
+  margin: 0;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--color-ink-300);
+  font-size: 0.95rem;
+  font-size: clamp(0.95rem, 2vh, 1.4rem);
+}
+.plane-foot .plane-left { color: var(--color-ink-100); font-weight: 700; }
+.plane-dash > .plane-die-now {
+  position: absolute;
+  top: clamp(0.4rem, 1.5cqmin, 0.9rem);
+  inset-inline-end: clamp(0.5rem, 2cqw, 1.2rem);
+  z-index: 1;
+  padding: calc(clamp(0.3rem, 1.2cqmin, 0.7rem) * var(--plane-scale, 1)) calc(clamp(0.5rem, 2cqmin, 1.1rem) * var(--plane-scale, 1));
+  border: 1px solid var(--color-accent-400);
+  border-radius: var(--radius-rune);
+  background: var(--color-surface-900);
+  box-shadow: var(--shadow-plate);
+  font-size: 1rem;
+  font-size: calc(clamp(1rem, 3vh, 2rem) * var(--plane-scale, 1));
+}
+/* a new plane comes in fast; nothing moves with the setting off or with reduced motion */
+@keyframes plane-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.no-anim) .plane-dash.is-new .plane-dash-main { animation: plane-in 180ms ease-out; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plane-dash.is-new .plane-dash-main { animation: none; }
+}
+body.no-anim .plane-dash.is-new .plane-dash-main { animation: none; }
+
+/* ---------------- phone line, dice group ---------------- */
+/* The line keeps its height when the name changes (English first, German once the card is
+   known): one line, cut with an ellipsis rather than wrapped. */
+.plane-line {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: var(--tap, 44px);
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--color-accent-700);
+  border-radius: var(--radius-rune);
+  background: var(--color-surface-850);
+  color: var(--color-ink-100);
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.plane-line:active { background: var(--color-surface-700); }
+.plane-line-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plane-line-die { flex: 0 0 auto; font-family: var(--font-heading); font-weight: 700; color: var(--color-accent-200); white-space: nowrap; }
+.plane-line-tag { flex: 0 0 auto; font-size: 0.85rem; color: var(--color-accent-300); }
+.plane-line-open { flex: 0 0 auto; font-size: 1.35rem; line-height: 1; color: var(--color-ink-300); }
+
+.plane-group { margin-top: 0.9rem; border-top: 1px solid var(--color-accent-700); padding-top: 0.75rem; box-sizing: border-box; }
+.plane-group-title {
+  margin: 0 0 0.3rem;
+  font-family: var(--font-heading);
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--color-accent-200);
+}
+/* the plane's name is a button to its sheet (closing it returns here), a tap high */
+.plane-group-namebtn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: var(--tap, 44px);
+  margin: 0 0 0.6rem;
+  padding: 0.55rem 0.8rem;
+  text-align: left;
+}
+.plane-group-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plane-phen { color: var(--color-accent-300); font-weight: 700; }
+/* the result place: always reserved, so the changing and final faces never move the group */
+.plane-result {
+  display: flex;
+  align-items: center;
+  min-height: 1.7em;
+  margin: 0 0 0.6rem;
+  font-size: 1.1rem;
+}
+.plane-chaos-para { margin: 0 0 0.6rem; font-size: 0.95rem; }
+.plane-err { margin: 0.6rem 0 0; font-size: 0.85rem; line-height: 1.4; color: var(--color-harm-300); overflow-wrap: anywhere; }
+.plane-actions { display: flex; flex-direction: column; gap: 0.5rem; }
+.plane-btn { width: 100%; min-height: var(--tap, 44px); }
+/* the hint line is always there (the chaos hint, or the reason the buttons are off), so
+   swapping its text does not move the group: it keeps the height of two lines */
+.plane-hint { margin: 0.6rem 0 0; min-height: calc(1.4em * 2); font-size: 0.85rem; line-height: 1.4; color: var(--color-ink-300); overflow-wrap: anywhere; }
+.plane-group .plane-btn:disabled, .plane-line:disabled { opacity: 0.45; cursor: default; }
+/* In #planeSheet (phone and shared table) the group is compact: no repeated heading and
+   no separator above it — the dice-card gap above #planeGroup is the one gap, so the
+   plane's name stands directly under the header — and no reserved result place between
+   the name and the actions. The result (or an error) stands in the bottom status line,
+   which is always there at the hint's two-line height, so nothing moves when it appears
+   or disappears. The console keeps the full group above. */
+.plane-group.is-sheet { margin-top: 0; border-top: 0; padding-top: 0; }
+.plane-group.is-sheet .plane-group-namebtn { margin-bottom: 0.5rem; }
+.plane-group.is-sheet .plane-status { min-height: calc(1.4em * 2); }
+
+/* ---------------- the sheet ---------------- */
+.plane-sheet, .plane-sheet *, .plane-sheet *::before, .plane-sheet *::after { box-sizing: border-box; }
+.plane-sheet {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: max(0.75rem, var(--inset-top)) max(0.75rem, var(--inset-right))
+    max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, var(--inset-left));
+  border: 0;
+  color: var(--color-ink-100);
+  font-family: var(--font-sans);
+  background: color-mix(in oklab, var(--color-scrim) 72%, transparent);
+}
+.plane-sheet::backdrop { background: transparent; }
+.plane-sheet:not([open]) { display: none; }
+.plane-sheet-box {
+  /* the layout below asks the sheet its own width (600 px), not the screen's: on a shared
+     table or a tablet the sheet is wide while a seat panel is not */
+  container-type: inline-size;
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.9rem var(--page-x) 1rem;
+  border: 1px solid var(--color-accent-700);
+  border-radius: var(--radius-rune);
+  background: linear-gradient(180deg, var(--color-surface-800), var(--color-surface-900));
+  box-shadow: 0 -20px 60px -20px color-mix(in oklab, var(--color-scrim) 90%, transparent);
+}
+.plane-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+/* title and name stand in one row only on short landscape screens (below); normally the
+   wrapper is transparent and both stand as before */
+.plane-sheet-headrow { display: contents; }
+.plane-sheet-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--color-accent-200);
+}
+.plane-sheet-name { margin: 0.7rem 0 0.4rem; font-family: var(--font-heading); font-size: 1.35rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.plane-sheet-main { display: flex; flex-direction: column; gap: 0.8rem; margin-top: 0.4rem; }
+.plane-sheet-picwrap { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.plane-sheet .plane-picbox { width: min(100%, 26rem); margin-inline: auto; aspect-ratio: 488 / 680; }
+/* in the sheet the sideways picture takes the full width of its column, height from the ratio */
+.plane-sheet .plane-picbox.is-sideways { width: 100%; max-width: none; height: auto; aspect-ratio: 680 / 488; }
+.plane-sheet .plane-picbox.is-sideways .plane-img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(100% * 488 / 680);
+  height: calc(100% * 680 / 488);
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+/* artist, copyright and source as one quiet line under the picture: the picture is the
+   main thing of this sheet, the credits only stand there (all parts stay, separated by " · ") */
+.plane-credits {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--color-ink-300);
+  overflow-wrap: anywhere;
+}
+.plane-sheet .plane-type { font-size: 0.95rem; }
+.plane-sheet-text .plane-text-p { font-size: 0.95rem; }
+.plane-sheet .plane-left { text-align: left; margin-top: 0.7rem; font-size: 0.95rem; }
+/* Close is a full word button, as easy to see as every other action. Its row wrapper
+   carries the sticky positioning on short landscape screens (below): the look files set
+   position: relative on .btn itself, over this file — the wrapper is no .btn. */
+.plane-close { width: 100%; min-height: var(--tap, 44px); margin-top: 0.8rem; }
+.plane-sheet :is(button):focus-visible { outline: 2px solid var(--color-accent-300); outline-offset: 2px; }
+@media (min-width: 700px) {
+  .plane-sheet { align-items: center; }
+  .plane-sheet-box { width: min(94vw, 58rem); max-height: 90dvh; }
+}
+/* The one layout of the sheet, by the screen's direction:
+   portrait (every width): picture on top over the full inner width, text below — its height
+   capped at about 55dvh, the width following from the 680:488 ratio, centred, so name, text
+   and Close still fit. Landscape with a sheet of 600 px and more: picture left with 58 % of
+   the sheet, text right, still limited by the visible height (844x390 must not cut). */
+@media (orientation: portrait) {
+  .plane-sheet .plane-picbox.is-sideways { width: min(100%, calc(55dvh * 680 / 488)); }
+}
+@media (orientation: landscape) {
+  @container (min-width: 600px) {
+    .plane-sheet-main { flex-direction: row; align-items: flex-start; }
+    .plane-sheet-picwrap { flex: 0 0 58%; max-width: 58%; }
+    .plane-sheet .plane-picbox { margin-inline: 0; }
+    .plane-sheet .plane-picbox.is-sideways { width: min(100%, calc((90dvh - 13rem) * 680 / 488)); }
+    .plane-sheet-text { flex: 1 1 auto; min-width: 0; }
+  }
+}
+/* Short landscape phones (844x390, 667x375; sheet from 600 px wide): save the title row's
+   height (title and name in one row), give the picture all the height between that row and
+   Close (about 100dvh - 11rem, width from the 680:488 ratio, at most 58 % of the sheet),
+   its column only as wide as the picture so the text starts right beside it (the credits
+   wrap within the picture's width under it), tight paddings, and Close sticky at the bottom
+   of the scrolling sheet with the sheet's background — always fully visible. The pile line
+   after the main row scrolls with the text. Everything upright and tall stays as above. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .plane-sheet { padding-top: max(0.5rem, var(--inset-top)); padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+  .plane-sheet-box { max-height: calc(100dvh - 1rem); padding: 0.5rem var(--page-x); }
+  @container (min-width: 600px) {
+    .plane-sheet-headrow { display: flex; align-items: baseline; gap: 0.75rem; }
+    .plane-sheet-head { flex: 0 0 auto; }
+    .plane-sheet-name { flex: 1 1 auto; min-width: 0; margin: 0; }
+    .plane-sheet-main { margin-top: 0.35rem; gap: 0.75rem; }
+    .plane-sheet-picwrap { flex: 0 0 auto; width: min(58cqw, calc((100dvh - 11rem) * 680 / 488)); max-width: 58%; }
+    .plane-sheet .plane-picbox.is-sideways { width: 100%; }
+    .plane-sheet .plane-left { margin-top: 0.35rem; }
+    /* sticky on the wrapper, not the button (the themes pin .btn to relative): above the
+       scrolling text (z-index) and over the sheet's bottom padding, so nothing shows below */
+    .plane-close-row {
+      position: sticky;
+      bottom: 0;
+      z-index: 2;
+      margin-top: 0.45rem;
+      margin-bottom: -0.5rem;
+      padding-bottom: 0.5rem;
+      background: linear-gradient(180deg, var(--color-surface-800), var(--color-surface-900));
+    }
+    .plane-close { margin-top: 0; }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.no-anim) .plane-sheet-box { animation: plane-in 180ms ease-out; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plane-sheet-box { animation: none; }
+}
+body.no-anim .plane-sheet-box { animation: none; }

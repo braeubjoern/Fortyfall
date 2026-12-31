@@ -1,7 +1,7 @@
 // Local name (mDNS): answers multicast DNS queries for <name>.local with this computer's network
 // address, so phones and the TV can open http://fortyfall.local:3000 instead of the IP. If another
 // device already uses the name, the next free one is taken (fortyfall-2.local …). Needs UDP port 5353.
-// Also announces the service _vibelife._tcp (DNS-SD), so apps (Android TV) find every Fortyfall
+// Also announces the service _fortyfall._tcp (DNS-SD), so apps (Android TV) find every Fortyfall
 // server in the network with its port and version.
 'use strict';
 
@@ -10,8 +10,7 @@ const { PORT, VERSION, MDNS_DEFAULT, MDNS_LOCKED, mdnsName } = require('./config
 const { store } = require('./state');
 const { lanAddresses } = require('./network');
 
-// keeps the old name: installed TV apps look for this service type
-const SERVICE = '_vibelife._tcp.local';
+const SERVICE = '_fortyfall._tcp.local';
 const SERVICES = '_services._dns-sd._udp.local';
 let mdnsHost = null; // e.g. 'fortyfall.local' once the name is ours
 let mdns = null; // the running responder
@@ -94,7 +93,7 @@ function restartMdns() {
     const near = list.filter((a) => a.netmask && from && (ipv4ToInt(a.address) & ipv4ToInt(a.netmask)) === (ipv4ToInt(from) & ipv4ToInt(a.netmask)));
     return (near.length ? near : list).map((a) => ({ name: host, type: 'A', ttl: 120, flush: true, data: a.address }));
   };
-  // DNS-SD: the instance "Fortyfall (fortyfall)._vibelife._tcp.local" points to host and port.
+  // DNS-SD: the instance "Fortyfall (fortyfall)._fortyfall._tcp.local" points to host and port.
   const instance = () => `Fortyfall (${host.replace(/\.local$/, '')}).${SERVICE}`;
   const ptr = (ttl = 4500) => ({ name: SERVICE, type: 'PTR', ttl, data: instance() });
   const srvTxt = (ttl = 120) => [

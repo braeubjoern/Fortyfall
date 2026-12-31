@@ -8,9 +8,11 @@ const { MAX_PLAYERS, MAX_TEAMS, MAX_NAME } = require('./limits');
 const THEMES = require('../../public/themes.js');
 const { store } = require('./state');
 const game = require('./game');
+const planar = require('./planar');
 const recap = require('./recap');
 const next = require('./next');
 const archive = require('./archive');
+const waiting = require('./waiting');
 const { allFormats } = require('./gamemodes');
 const { connectedCount } = require('./clients');
 
@@ -27,8 +29,8 @@ function publicPlayer(p) {
 
 // A mode for the pages: only what they show in a list. Its other rules (life buttons, parts) reach them in
 // the settings once it is chosen. The state goes to every connection after each change, so it stays small.
-function shortFormat({ id, name, life, shared, goal, own }) {
-  return { id, name, life, shared, ...(goal != null && { goal }), ...(own && { own }) };
+function shortFormat({ id, name, life, shared, goal, own, game }) {
+  return { id, name, life, shared, ...(goal != null && { goal }), ...(own && { own }), ...(game && { game }) };
 }
 
 // Counts the states sent, always upwards, also over a restart. A page with several connections (the table) gets
@@ -36,12 +38,16 @@ function shortFormat({ id, name, life, shared, goal, own }) {
 let seq = Date.now();
 
 // displays: how many dashboards are connected (counted by the host).
-function gameView(displays) {
+// admin: only the consoles get it: also the waiting action (waiting.js) that the
+// players' state does not show.
+function gameView(displays, admin = false) {
+  waiting.noteDisplays(displays);
   const { state, pendingRestore } = store;
-  return {
+  const view = {
     version: host.version,
     shownVersion: host.shownVersion,
     filesVersion: host.filesVersion,
+    features: { ...host.features }, // what the extras offer (see host.js), {} without them
     phase: state.phase,
     settings: { ...state.settings, parts: { ...state.settings.parts, attack: game.attacksOn() } },
     attackLocked: game.attackLocked(),
@@ -62,6 +68,7 @@ function gameView(displays) {
     match: state.match,
     recent: state.recent,
     roll: state.roll,
+    planar: planar.view(),
     attacks: state.attacks,
     next: state.next,
     recap: recap.summary(), // null until the game is won
@@ -77,6 +84,8 @@ function gameView(displays) {
     players: state.players.map(publicPlayer),
     waiting: state.waiting.map(publicPlayer),
   };
+  if (admin) view.waitingAction = waiting.current();
+  return view;
 }
 
 // Before each state goes out: score changes can eliminate a player or end the game, so their open
@@ -85,6 +94,7 @@ function settle() {
   next.prune();
   game.resetOut();
   game.pruneAttacks();
+  waiting.check();
   recap.track();
   archive.track();
 }

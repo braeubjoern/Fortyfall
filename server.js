@@ -10,6 +10,8 @@
 // (LOG_DIR). Environment variables: see docs/setup.md. The parts are in server/ (docs/development.md).
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
 const { PORT, ENV_PIN, PIN_FILE, IN_CONTAINER, OPEN_BROWSER } = require('./server/config');
@@ -22,8 +24,14 @@ const { checkForUpdate } = require('./server/update');
 const { createApp } = require('./server/http');
 const { createIo } = require('./server/sockets');
 
-const server = http.createServer(createApp());
-createIo(server);
+const app = createApp();
+const server = http.createServer(app);
+const io = createIo(server);
+
+// The optional parts, only when this folder is shipped (the phone and TV apps leave it out).
+if (fs.existsSync(path.join(__dirname, 'server', 'extras', 'index.js'))) {
+  require('./server/extras/index.js').start({ app, io });
+}
 
 // Opens a URL in the default browser. Failures (e.g. no desktop on a headless server) are ignored.
 function openBrowser(url) {

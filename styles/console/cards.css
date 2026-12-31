@@ -1,0 +1,60 @@
+/* Console: the Magic cards (console-cards.js) — the section in tab System.
+   Imported by styles/display.css. The text block, the line of the source and the progress slot have a
+   fixed height in every state, so the buttons below them keep their place when the state changes.
+   The beating of the heart is in styles/motion.css (waiting may loop there). */
+@layer components {
+  .con-cards { font-size: 0.95rem; line-height: 1.45; }
+  #cardsBox:focus { outline: none; }
+  .con-cards-lines { min-height: 2.75rem; } /* two lines at 360px (the intro, or ready); longer texts (error, old cards) grow */
+  .con-cards-text { @apply m-0 text-ink-300; }
+  .con-cards-sub { @apply text-ink-500; margin: 0.25rem 0 0; }
+  /* the choice of the source: two radio cards over the whole width */
+  .con-cards-source { @apply grid gap-2; margin-top: 0.75rem; }
+  .con-cards-source-label { @apply m-0 font-heading text-[0.85rem] font-bold text-ink-300; }
+  .con-cards-source-opt {
+    @apply flex cursor-pointer items-center gap-2.5 rounded-rune px-3 py-2 text-ink-100;
+    min-height: var(--tap);
+    border: 1px solid var(--color-accent-700);
+    background: var(--color-surface-800);
+  }
+  .con-cards-source-opt:has(input:checked) { @apply border-accent-300; background: var(--color-accent-800); }
+  .con-cards-source-opt:has(input:disabled) { @apply cursor-default; opacity: 0.6; }
+  /* the radio itself is the measured control (like a field input in frame.css):
+     its box is --tap high, the circle drawn in it stays the usual size */
+  .con-cards-source-opt input {
+    width: 1.1rem; height: var(--tap); min-height: var(--tap); margin: 0;
+    flex-shrink: 0; cursor: pointer; appearance: none; display: grid; place-content: center;
+  }
+  .con-cards-source-opt input::before {
+    content: ""; display: block; border-radius: 50%;
+    width: 1.1rem; height: 1.1rem; box-sizing: border-box;
+    border: 1px solid var(--color-accent-300); background: var(--color-surface-900);
+  }
+  .con-cards-source-opt input:checked::before {
+    background: var(--color-accent-300);
+    box-shadow: inset 0 0 0 0.3rem var(--color-surface-900);
+  }
+  .con-cards-source-opt input:disabled { cursor: default; }
+  .con-cards-source-opt:has(input:focus-visible) { outline: 2px solid var(--color-accent-300); outline-offset: 2px; }
+  /* the line of the loaded or loading source; the slot keeps its height while it is empty */
+  .con-cards-source-line { @apply flex items-center; min-height: var(--tap); margin-top: 0.5rem; }
+  .con-cards-from { @apply m-0 flex flex-wrap items-center gap-x-2 text-ink-300; }
+  .con-cards-heart { @apply shrink-0; width: 1.1rem; height: 1.1rem; color: var(--color-accent-300); transform-origin: center; }
+  .con-cards-source-link {
+    @apply inline-flex items-center px-1 text-accent-200 underline underline-offset-4;
+    min-height: var(--tap);
+    text-decoration-color: var(--color-accent-700);
+  }
+  .con-cards-source-link:hover { @apply text-accent-100; text-decoration-color: var(--color-accent-300); }
+  .con-cards-source-link:focus-visible { outline: 2px solid var(--color-accent-300); outline-offset: 2px; }
+  /* the notice about external data, in every state under the line of the source */
+  .con-cards-notice { @apply m-0 text-ink-500; margin-top: 0.5rem; }
+  .con-cards-progress { @apply flex items-center; min-height: 0.75rem; } /* only as high as the bar, so in all about three lines */
+  .con-cards-bar {
+    @apply block w-full overflow-hidden rounded-pill border border-accent-700;
+    height: 0.75rem; background: var(--color-surface-700);
+  }
+  .con-cards-fill { @apply block h-full; background: var(--color-accent-300); }
+  /* both button places are there in every state; a lone button takes the first one */
+  #cardsView .con-cards-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

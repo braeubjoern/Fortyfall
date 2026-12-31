@@ -81,11 +81,11 @@ const problems = (f) => f.evaluate(() => {
   const name = (el) => el.textContent.trim() || el.className;
   const shown = (el) => el.getClientRects().length && getComputedStyle(el).visibility === 'visible';
   const text = (el) => { const r = document.createRange(); r.selectNodeContents(el); const b = box(r); const cut = el.classList.contains('g-life') ? b.height * 0.2 : 2; return { left: b.left, right: b.right, top: b.top + cut, bottom: b.bottom - cut }; };
-  const menu = document.querySelector('.table-bar .app-menu');
+  const menu = document.querySelector('.table-bar .radial-centre');
   const bar = document.querySelector('.table-bar');
   const m = shown(bar) ? box(bar) : null;
   if (document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight) out.push('the page scrolls');
-  if (menu && (!shown(menu) || box(menu).width < 44 || box(menu).height < 44)) out.push('the menu button is too small or hidden');
+  if (menu && shown(menu) && (box(menu).width < 44 || box(menu).height < 44)) out.push('the menu button is too small');
   const seats = [...document.querySelectorAll('.seat')];
   if (m) {
     const x = (m.left + m.right) / 2, y = (m.top + m.bottom) / 2;
@@ -209,7 +209,7 @@ test('table: Undo and a roll move no button, in a browser and in the app', { ski
   for (const [app, sizes] of [[false, [[390, 844]]], [true, [[360, 640]]]]) {
     const { p, f } = await open(players, { app });
     await f.waitForFunction(() => document.querySelectorAll('.seat[data-mode="game"]').length === 4); // every seat has its own connection
-    assert.equal(await f.locator('.table-bar').isVisible(), true, 'the dice, and in the app the menu');
+    assert.equal(await f.locator('.table-bar').isVisible(), true, 'the dice directly, and in the app the round button');
     for (const size of sizes) {
       await resize(p, size);
       await f.waitForFunction(() => !document.querySelector('.undo-btn:not(.off)') && !document.querySelector('.s-dice:not(:empty)'), null);
@@ -247,21 +247,30 @@ test('table: "I play two commanders" is in the lobby only with commander damage'
   await box.waitFor({ state: 'hidden' });
 }));
 
-test('table in the app: the menu button is there in every phase, beside the other buttons of the lobby', { skip }, () => run(async ({ srv, gm, open }) => {
+test('table in the app: one round button is there in every phase, with the menu in its circle', { skip }, () => run(async ({ srv, gm, open }) => {
   const players = await joinPlayers(srv, 2);
   const { p, f } = await open(players);
   await f.waitForSelector('.seat:nth-child(2)[data-mode="wait"]');
-  const bar = () => f.$$eval('.table-bar > button', (els) => els.filter((b) => b.getClientRects().length).map((b) => b.dataset.bar || (b.hasAttribute('data-app-menu') ? 'menu' : b.matches('.bar-start') ? 'start' : b.className)));
-  assert.deepEqual((await bar()).slice(0, 3), ['menu', 'start', 'add']);
+  const bar = () => f.$$eval('.table-bar > button', (els) => els.filter((b) => b.getClientRects().length).map((b) => b.dataset.bar || (b.hasAttribute('data-app-menu') ? 'menu' : b.matches('.bar-start') ? 'start' : b.matches('.radial-centre') ? 'centre' : b.matches('.bar-dice') ? 'bar-dice' : b.className)));
+  assert.deepEqual(await bar(), ['start', 'centre'], 'Start beside the one button; the rest waits in the circle');
+  assert.equal(await f.locator('.table-bar .radial-centre').getAttribute('aria-expanded'), 'false');
+  assert.equal(await f.locator('.table-bar .radial-centre').getAttribute('aria-label'), 'Actions', 'the centre button is not a second menu');
+  await f.tap('.table-bar .radial-centre');
+  assert.deepEqual(await bar(), ['menu', 'start', 'centre', 'add'], 'open: the menu and add a player in the circle');
+  assert.equal(await f.locator('.table-bar .radial-centre').getAttribute('aria-expanded'), 'true');
+  assert.equal((await f.locator('.table-bar .app-menu').textContent()).trim(), 'Menu', 'the symbol with its word');
   await f.tap('.table-bar .app-menu');
   assert.equal(await p.evaluate(() => calls.length), 1);
   await call(gm, 'admin:start');
   await f.waitForSelector('.seat:nth-child(2)[data-mode="game"]');
-  assert.deepEqual(await bar(), ['menu', 'bar-dice'], 'the menu and the dice in a game');
+  assert.deepEqual(await bar(), ['centre'], 'in a game again only the one button');
+  await f.tap('.table-bar .radial-centre');
+  assert.deepEqual(await bar(), ['menu', 'centre', 'bar-dice'], 'the menu and the dice in a game, in the circle');
+  const c = await f.locator('.table-bar .radial-centre').boundingBox();
+  assert.ok(Math.abs(c.x + c.width / 2 - 195) < 2 && Math.abs(c.y + c.height / 2 - 422) < 2, 'the centre button where the panels meet');
   await f.tap('.table-bar .app-menu');
   const [, r] = await p.evaluate(() => calls);
-  assert.ok(Math.abs(r.x + r.width + 4 - 195) < 2 && Math.abs(r.y + r.height / 2 - 422) < 2, 'where the panels meet, the dice at the other side (half a gap from the middle)');
-  assert.equal((await f.locator('.table-bar .app-menu').textContent()).trim(), '', 'only the symbol');
+  assert.ok(Math.abs(r.x + r.width / 2 - (c.x + c.width / 2)) > 44 || Math.abs(r.y + r.height / 2 - (c.y + c.height / 2)) > 44, 'the menu item sits on the circle around it');
 }));
 
 test('table: the question of a seat shows Cancel as strong as the answer', { skip }, () => run(async ({ srv, open }) => {

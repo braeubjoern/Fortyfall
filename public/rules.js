@@ -60,6 +60,11 @@ const Rules = {
     if (p.conceded) return 'off';
     return Rules.isDead(p, state) || Rules.winner(state) ? null : 'on';
   },
+  // The question before giving up: with shared life a whole team goes out together, else only p.
+  concedeQuestion(p, state) {
+    const team = Rules.teamOf(p, state);
+    return team && team.length > 1 ? 'concede.qTeam' : 'concede.q';
+  },
   // Whether p can use "each opponent loses life": still in, and the game is not decided.
   canDrain(p, state) {
     return state.phase === 'running' && Rules.partOn(state, 'drain') && !p.conceded && !Rules.isDead(p, state) && !Rules.winner(state);
@@ -71,6 +76,23 @@ const Rules = {
   // The player may undo this change: their own change to their own values, or their "each opponent loses".
   canUndo(e, pid) {
     return e.by === pid && (e.pid === pid || !!e.drain);
+  },
+  // True when the game master changed a player this entry hit after it in the list (time order, also within
+  // the same millisecond): the whole group counts, with shared life a team mate counts too. Such a change
+  // can no longer be undone, and no older one is offered instead.
+  undoBlocked(list, i, state) {
+    const e = list[i];
+    if (!e) return false;
+    const group = e.group ? list.filter((x) => x.group === e.group) : [e];
+    const hit = new Set(group.map((x) => x.pid));
+    if (state && state.settings && state.settings.sharedLife) {
+      for (const id of [...hit]) {
+        const p = (state.players || []).find((q) => q.id === id);
+        if (p && p.team) for (const q of state.players) if (q.team === p.team) hit.add(q.id);
+      }
+    }
+    const first = e.group ? list.indexOf(group[0]) : i;
+    return list.slice(first + 1).some((x) => x.by === 'gm' && hit.has(x.pid));
   },
   // The player's newest n changes to their own scores, newest first: [{ e, life }], life = their life total right
   // after the change. It counts back from the current total; null when the change does not touch life, and for
@@ -100,8 +122,8 @@ const Rules = {
     return Object.values(p.cmd).flat();
   },
   // ---------- rules of a game mode (state.settings.goal, steps, parts; all optional: older states have none)
-  PARTS: ['cmd', 'tax', 'poison', 'monarch', 'initiative', 'blessing', 'counters', 'attack', 'drain', 'dice', 'concede', 'energy', 'experience', 'dayNight', 'storm'],
-  PARTS_OFF: ['energy', 'experience', 'dayNight', 'storm'], // off unless a mode or the game master switches them on
+  PARTS: ['cmd', 'tax', 'poison', 'monarch', 'initiative', 'blessing', 'counters', 'attack', 'drain', 'dice', 'concede', 'energy', 'experience', 'dayNight', 'storm', 'planechase'],
+  PARTS_OFF: ['energy', 'experience', 'dayNight', 'storm', 'planechase'], // off unless a mode or the game master switches them on
   DEFAULT_STEPS: [1, 5],
   // What is counted beside life, one entry each: the part of the game it belongs to, the step of its buttons and the
   // highest value. The events (player:<event>, admin:<event>), undo, the console and the pages read this table.
@@ -321,6 +343,44 @@ const Rules = {
   // Seats in clockwise order around the table, counted from the top left.
   seatOrder(table) {
     return table.seats.map((s, i) => ({ ...s, index: i })).sort((a, b) => Rules.seatKey(a) - Rules.seatKey(b));
+  },
+  // Whether every player sits on this device (present: each seat's player, or null): only then may it end the round itself.
+  allHere(state, present) {
+    return !!state && present.length === state.players.length && present.every(Boolean);
+  },
+  // Where a blood splat (public/fx.js) may land on a dashboard tile: the box of `want` px (the splat's core,
+  // drops and drips stay inside it) in a corner of the largest free rectangle of tile (rects as
+  // getBoundingClientRect gives them), so it never lies over a blocked rectangle (the life digits, the name).
+  // Smaller when the tile is small, null when no place of at least 40 px is free. rand chooses the corner.
+  splatSpot(tile, blocked, want, rand = Math.random) {
+    const rect = (r) => r && { left: r.left, top: r.top, right: r.left + r.width, bottom: r.top + r.height };
+    let free = [rect(tile)];
+    for (const b of blocked || []) {
+      const box = rect(b);
+      if (!box) continue;
+      free = free.flatMap((r) => (box.right <= r.left || box.left >= r.right || box.bottom <= r.top || box.top >= r.bottom)
+        ? [r]
+        : [
+          { ...r, bottom: Math.min(r.bottom, box.top) },
+          { ...r, top: Math.max(r.top, box.bottom) },
+          { left: r.left, right: Math.min(r.right, box.left), top: Math.max(r.top, box.top), bottom: Math.min(r.bottom, box.bottom) },
+          { left: Math.max(r.left, box.right), right: r.right, top: Math.max(r.top, box.top), bottom: Math.min(r.bottom, box.bottom) },
+        ].filter((x) => x.right > x.left && x.bottom > x.top));
+    }
+    // 3 px in from every edge, for the blur of the goo filter around the splat.
+    free = free.map((r) => ({ left: r.left + 3, top: r.top + 3, right: r.right - 3, bottom: r.bottom - 3 })).filter((r) => r.right > r.left && r.bottom > r.top);
+    let best = null;
+    for (const r of free) {
+      const fit = Math.min(want, r.right - r.left, r.bottom - r.top);
+      if (fit >= 40 && (!best || fit > best.fit)) best = { r, fit };
+    }
+    if (!best) return null;
+    const corner = Math.min(3, Math.floor(rand() * 4));
+    return {
+      left: corner % 2 ? best.r.right - best.fit : best.r.left,
+      top: corner < 2 ? best.r.top : best.r.bottom - best.fit,
+      size: best.fit,
+    };
   },
   seatingComplete(state) {
     return state.table.seats.length > 0 && state.table.seats.every((s) => s.pid);

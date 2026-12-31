@@ -1,5 +1,6 @@
 {
   "name": "Brawl (2 players)",
+  "game": "mtg",
   "life": 25,
   "sharedLife": false,
   "parts": { "cmd": false },

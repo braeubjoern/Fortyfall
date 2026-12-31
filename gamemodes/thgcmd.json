@@ -1,5 +1,6 @@
 {
   "name": "Two-Headed Giant Commander",
+  "game": "mtg",
   "life": 60,
   "sharedLife": true,
   "order": 60

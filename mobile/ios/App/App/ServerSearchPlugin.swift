@@ -62,7 +62,7 @@ enum SearchFailure: String {
 
 @MainActor
 private final class ServerSearch {
-    private static let service = "_vibelife._tcp" // the name the servers announce (server/mdns.js)
+    private static let service = "_fortyfall._tcp" // the name the servers announce (server/mdns.js)
     private static let parallel = 64
 
     private let ports: [Int]

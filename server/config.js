@@ -46,8 +46,7 @@ const OWN_URL_DEFAULT = PUBLIC_URL.replace(/\/+$/, '') || ownUrl(hostUrl);
 // Reverse proxies whose X-Forwarded-For is believed: addresses or networks, "192.168.1.10,172.30.0.0/16".
 const TRUSTED_PROXIES = String(process.env.TRUSTED_PROXIES || '').split(',').map((s) => s.trim()).filter(Boolean);
 // Set by the Dockerfile: the container's own network address is useless for phones.
-// keeps the old name: VIBELIFE_* variables are used by existing setups
-const IN_CONTAINER = /^(1|true|yes)$/i.test(process.env.VIBELIFE_CONTAINER || '');
+const IN_CONTAINER = /^(1|true|yes)$/i.test(process.env.FORTYFALL_CONTAINER || '');
 const STATE_FILE = process.env.STATE_FILE || path.join(ROOT, 'data', 'state.json');
 const PIN_FILE = process.env.PIN_FILE || path.join(path.dirname(STATE_FILE), 'admin.json');
 // The known players and the games played (see archive.js).

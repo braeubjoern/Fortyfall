@@ -49,7 +49,8 @@ On Android 11+ (wireless debugging) the TV shows its own address and port and fi
 ### Server on this TV
 
 **Start server on this TV** runs the same server as on a computer, on Node.js 24 built for Android, and
-opens its dashboard. Phones join via the QR code as usual.
+opens its dashboard. Phones join via the QR code as usual. The Magic card search and Planechase are not part of this
+server.
 
 - **First PIN:** before the first start the app asks for the admin PIN, typed twice with the TV keyboard.
   The server stores only a hash of it, in the app's private storage. The game master then logs in on a
@@ -67,11 +68,11 @@ opens its dashboard. Phones join via the QR code as usual.
 
 ### How servers are found
 
-1. **Service announcement:** servers announce themselves as `_vibelife._tcp` (DNS-SD over mDNS). This
+1. **Service announcement:** servers announce themselves as `_fortyfall._tcp` (DNS-SD over mDNS). This
    needs the local name to be on, and in a container host networking, see
    [Setup](setup.md#local-name-fortyfalllocal).
 2. **Fallback scan:** if routers block multicast, the app also checks the addresses of its own network
-   on ports 3000–3002 for `/healthz`.
+   (the same /24 range) on ports 3000–3002 for `/healthz`.
 
 A server on another port or in another subnet can always be entered by hand.
 
@@ -99,7 +100,7 @@ ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358 android-tv/node/build.sh arm64-
 ```
 
 The result goes to `android-tv/node/out/<abi>/` (`node`, `libc++_shared.so`). Gradle takes every ABI it
-finds there (or in `VIBELIFE_NODE_DIR`) and puts `node` into the APK as `lib/<abi>/libnode.so`, since
+finds there (or in `FORTYFALL_NODE_DIR`) and puts `node` into the APK as `lib/<abi>/libnode.so`, since
 Android only runs programs from an app's library folder. The APK with 64- and 32-bit ARM is about 45 MB.
 In GitHub Actions, `android-node.yml` builds Node.js and caches it until `node.env` or `build.sh`
 change. The release workflow uses it.
@@ -107,13 +108,13 @@ change. The release workflow uses it.
 **Signing:** released APKs are signed with a private release key from the repository secrets. Android
 only installs an update signed with the same key as the installed app.
 
-- **Releases** need the secrets `VIBELIFE_KEYSTORE_BASE64` (the keystore, base64),
-  `VIBELIFE_KEYSTORE_PASSWORD` and `VIBELIFE_KEY_ALIAS`. Without them the release workflow stops. It also
+- **Releases** need the secrets `FORTYFALL_KEYSTORE_BASE64` (the keystore, base64),
+  `FORTYFALL_KEYSTORE_PASSWORD` and `FORTYFALL_KEY_ALIAS`. Without them the release workflow stops. It also
   checks that the APK is not signed with the debug key.
 - **Local and test builds** without a key use the debug key in `android-tv/debug.keystore`. That key is
   public: anyone can sign an APK with it, so use it only for your own testing.
-- For a local build with the release key, set `VIBELIFE_KEYSTORE` (path), `VIBELIFE_KEYSTORE_PASSWORD`
-  and `VIBELIFE_KEY_ALIAS`.
+- For a local build with the release key, set `FORTYFALL_KEYSTORE` (path), `FORTYFALL_KEYSTORE_PASSWORD`
+  and `FORTYFALL_KEY_ALIAS`.
 
 Create the key once on your own computer (`keytool` comes with Java), and keep the file and the password
 safe: without them no update can be shipped any more.

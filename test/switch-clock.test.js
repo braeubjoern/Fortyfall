@@ -9,8 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-// keeps the old name: VIBELIFE_ROOT is the variable the tests read
-const ROOT = process.env.VIBELIFE_ROOT || path.join(__dirname, '..');
+const ROOT = process.env.FORTYFALL_ROOT || path.join(__dirname, '..');
 const CORE = path.join(ROOT, 'server', 'core');
 const SHARED = ['rules.js', 'i18n.js', 'avatars.js', 'themes.js'].map((f) => path.join(ROOT, 'public', f));
 

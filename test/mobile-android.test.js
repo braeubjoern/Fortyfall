@@ -420,7 +420,7 @@ test('AppUi and ServerView have the methods, codes and events the shell uses, an
   assert.deepEqual(pluginMethods(search), ['start', 'stop']);
   for (const c of ['ARGS', 'PERMISSION', 'NETWORK']) assert.match(search, new RegExp(`"${c}"`), c);
   assert.deepEqual([...search.matchAll(/notifyListeners\("(\w+)"/g)].map((m) => m[1]), ['found']);
-  assert.match(search, /"_vibelife\._tcp"/);
+  assert.match(search, /"_fortyfall\._tcp"/);
   assert.match(kotlin('MainActivity'), /registerPlugin\(ServerSearchPlugin::class\.java\)/);
 
   const server = kotlin('ServerViewPlugin');
