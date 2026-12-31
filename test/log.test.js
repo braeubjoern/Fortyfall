@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { startServer, call, admin, joinPlayers, waitFor, PIN } = require('./helpers');
+const { SHOWN_VERSION } = require('../server/config');
 
 const readLogs = (dir) => fs.readdirSync(path.join(dir, 'logs')).sort();
 
@@ -45,7 +46,7 @@ test('actions are logged with IP, player and result, secrets are not', async () 
 test('versions are logged; the console can view the log, others cannot', async () => {
   const srv = await startServer();
   try {
-    const version = require('../package.json').version;
+    const version = SHOWN_VERSION;
     await srv.connect({ auth: { v: '0.0.9' } });
     const gm = await admin(srv);
     const file = path.join(srv.dir, 'logs', 'fortyfall.log');

@@ -210,7 +210,7 @@ class ServerViewPlugin : Plugin() {
         s.page.closeLayer { used ->
             when {
                 used || shown !== s -> Unit
-                s.page.entry == "seat" -> askToLeave()
+                s.page.entry == "seat" -> s.page.askLeave { asked -> if (!asked && shown === s) askToLeave() }
                 else -> s.page.open(s.origin + ServerRules.DEFAULT_PAGE)
             }
         }

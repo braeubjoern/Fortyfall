@@ -18,6 +18,8 @@ export default {
 			"stage/server/**": "server",
 			"assets/tray.png": "views/assets/tray.png",
 			"assets/tray-color.png": "views/assets/tray-color.png",
+			"assets/tray.ico": "views/assets/tray.ico",
+			"assets/app.ico": "views/assets/app.ico",
 		},
 		mac: {
 			bundleCEF: false,

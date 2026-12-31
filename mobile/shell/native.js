@@ -13,9 +13,7 @@
 //   onBack(fn): the system's back button. fn() returns true when the shell has used it, false when the system
 //     should close the app (on the start screen).
 // The system's own controls (plugin AppUi). null: the web versions of menu.js are used, also when a call rejects.
-//   ui.menu({ items: [{ id, label }], current, cancel, anchor }): resolves to { id }, null when cancelled. current is
-//     the id of the view that is shown, anchor { x, y, width, height } the button in px of the shell's window.
-//   ui.confirm({ text, yes, no }): resolves to { yes: boolean }.
+// The menu and the questions are not among them: menu.js draws them in the app's own design.
 //   ui.haptic({ kind }): 'tap', 'press' or 'alert'.
 //   ui.share({ url, title, anchor }): resolves to { shared: boolean }.
 // A server's pages in a view of their own (plugin ServerView). null: joining a server is not possible.
@@ -24,8 +22,8 @@
 //   search.start({ ports }): asks for the local network where the system wants that, and resolves when the search is
 //     over or stopped. Rejects with 'PERMISSION' or 'NETWORK'. Never called without a tap of the player.
 //   search.stop(), search.addListener('found', fn): fn gets { url, name, phone }, phone is true for a phone that hosts.
-// scan({ help, cancel }): the QR code scanner, resolves to { text }, { cancelled: true } or { error: 'CAMERA' | 'SCAN' }.
-//   null: there is no scanner.
+// scan({ help, cancel, color }): the QR code scanner, resolves to { text }, { cancelled: true } or { error: 'CAMERA' | 'SCAN' }.
+//   color, "#rrggbb", is the colour of the frame for the code. null: there is no scanner.
 // statusBar({ hidden, under }): hides or shows the system's status bar (clock, battery), resolves when done. A swipe from the
 //   edge shows it for a moment. null: it cannot be changed, and the settings do not offer it. under: the shell goes
 //   up to the top edge of the screen and keeps clear of the camera itself.

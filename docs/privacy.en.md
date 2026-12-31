@@ -1,6 +1,6 @@
 # Privacy (English)
 
-This text is about Fortyfall for phones and tablets. The app is not released yet, and the text describes its current state.
+This text is about Fortyfall for phones and tablets. The app is a test version, and the text describes its current state.
 
 ## In short
 
@@ -12,8 +12,8 @@ The app does not look for updates.
 **On one device:** the game stays on this device.
 
 **When you host a game:** other phones connect directly to yours over the local network. Everybody in the game sees the
-names, avatars, life totals and the course of the game. The connection is not encrypted, so host only in a network
-you trust.
+names, avatars, life totals and the course of the game. If you turn on **Activate dashboard**, every
+device in your network can watch the game. The connection is not encrypted, so host only in a network you trust.
 
 **When you connect to a Fortyfall server:** the app connects to the address you typed, scanned or picked from the search. That server gets the name
 and the avatar you choose and what you do in the game. It belongs to the person who runs it, not to the developer of
@@ -35,6 +35,8 @@ to a new device. On an iPhone or iPad, a device backup that you have turned on c
 A phone that joins your game stores a login and a few settings in its browser. They stay until the website data
 of the browser is cleared.
 
+If you join with **Remember me here**, the device that hosts the game stores a profile: name, avatar, colour, look and a random key. Your browser or app stores the same key. The host also stores the games that were won, with names, places and duration. This stays until you delete your profile on your phone, or the game master deletes profiles or games. After that, played games no longer show your name. If you join without it, there is no profile, but your name still appears in the list of played games.
+
 ## Permissions
 
 - **Local network:** to host a game, to connect to a server or to search for games. Android asks from version 17. iOS asks when you connect or search for the first time.
@@ -42,3 +44,8 @@ of the browser is cleared.
 - **Internet and vibration (Android):** for the connections described above and for short signals. Android does not ask for these.
 
 You can play on one device without allowing the local network or the camera.
+
+## Contact
+
+Questions about privacy or the app: [dev@bjoern.stream](mailto:dev@bjoern.stream), or an issue on
+[GitHub](https://github.com/braeubjoern/Fortyfall/issues). Issues are public.

@@ -121,7 +121,32 @@ test('changes: old ones are dropped, a flood is limited to whole groups', () => 
     assert.ok(Object.values(sizes).every((n) => n === 8), 'no group is cut');
     now += 60_000;
     game.changeCount(findPlayer('p1'), 'poison', 1, {}, 'p1');
-    assert.ok(st.recent.length <= 20);
+    // no player keeps more than 5 entries that are older than 11 s (all entries are old here)
+    const old = {};
+    for (const e of st.recent) if (now - e.at > 11_000) old[e.pid] = (old[e.pid] || 0) + 1;
+    assert.ok(Object.values(old).every((n) => n <= 5), 'no player has more than 5 old entries');
+  } finally {
+    recent.now = clock;
+  }
+});
+
+test('changes: the newest five changes of every player stay', () => {
+  const st = setup(2);
+  const clock = recent.now;
+  let now = 1_000_000;
+  recent.now = () => now;
+  try {
+    game.addLife(findPlayer('p1'), 1, 'p1');
+    for (let i = 0; i < 12; i++) {
+      now += 20_000;
+      game.addLife(findPlayer('p0'), 1, 'p0');
+    }
+    const p0 = st.recent.filter((e) => e.pid === 'p0');
+    assert.equal(p0.length, 5, 'only the newest five of p0 stay');
+    assert.deepEqual(p0.map((e) => e.at), [now - 80_000, now - 60_000, now - 40_000, now - 20_000, now]);
+    assert.equal(st.recent.filter((e) => e.pid === 'p1').length, 1, 'p1 has fewer, so it stays');
+    const times = st.recent.map((e) => e.at);
+    assert.deepEqual(times, [...times].sort((a, b) => a - b), 'ascending order of at');
   } finally {
     recent.now = clock;
   }

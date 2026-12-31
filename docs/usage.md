@@ -16,7 +16,10 @@ The [phone app](mobile.md) uses the same pages without a server and calls the co
 
 Log in with the admin PIN. The login lasts until you close the tab or press **Log out**.
 
-The tabs are at the bottom on a phone and at the side on a wide screen. A dot on **Players** or **Seats** means that
+The console has five tabs: **Game**, **Players**, **Ruleset**, **History** and **System**. They are at the bottom on a
+phone and at the side on a wide screen. **Players** has two pages: **Active players**, which opens first, and **Seats**.
+On a phone they stand in a second bar above the tabs while Players is open, on a wide screen they always stand indented
+below it. **Players** stays greyed out until somebody has joined. A dot on **Players** or **Seats** means that
 something is missing there, such as a team or the seating. An **i** in a circle explains a setting.
 
 Two things stay in view on every tab:
@@ -28,36 +31,38 @@ Two things stay in view on every tab:
 
 ### Game
 
-**Start game** gives everybody the starting life and draws the starting player. Below it are the players who joined, and
+**Start game** gives everybody the starting life, and the players roll for who goes first. Below it are the players who joined, and
 the game mode.
 
 **Connect devices** has the QR code and the address for the phones, and the address for the TV. **Share address** sends or
-copies it. **Phones can't connect?** helps with the network and the firewall.
+copies it. **Problems?** helps with the network and the firewall.
 
 During a game the tab has the turn, dice for the game master, and:
 
-- **To my seat in the game**, if you play on this device, too.
-- **Draw starting player**, when the automatic draw is off, and **Draw starting player again**.
+- **Back to the game**, if you play on this device, too.
+- **Draw starting player**, when you draw by hand or somebody does not roll, and **Draw starting player again**.
 - **New game (same players)**: resets all points and draws again.
-- **Back to lobby**: resets all points. The players stay joined.
+- **Set up a new round**: resets all points. The players stay joined.
 
 ### Players
 
 One row per player with avatar, name, life and small life buttons. You can also type the life. A click on the name opens
 the row:
 
-- **Monarch**, **Initiative** and **City's blessing**. A click gives the marker to this player, another one takes it back.
+- **Monarch**, **Initiative** and **Blessing** (City's blessing). A click gives the marker to this player, another one takes it back.
 - **Commander damage** and all **Counters**, to correct them.
 - **Edit**: name, colour, avatar, team, and whether the player has two commanders.
 - **New device**: a QR code and a short code that move the player with all points to another phone. The code works once, for
-  10 minutes. On the phone it goes under **Game already running**. It also helps a player who lost their login.
+  10 minutes. On the phone it goes under **Already playing? New device**. It also helps a player who lost their login.
 - **Concede**, **Back in the game** and **Remove player**.
+
+Guests who wait for the next game stand below the players. **Remove player** takes them off the list.
 
 Every change made here shows on the dashboard with "· GM".
 
 ### Seats
 
-Click a player, then the seat where they sit. If somebody already sits there, the two swap. Drag a seat to move it. With a
+Seats is the page under **Players**. Click a player, then the seat where they sit. If somebody already sits there, the two swap. Drag a seat to move it. A player without a seat can be dragged onto one. With a
 keyboard, Enter picks and places, and the arrow keys move. Play goes clockwise, and the dashboard follows the same seating.
 **Fill empty seats automatically** seats everybody in the order they joined.
 
@@ -66,7 +71,7 @@ keyboard, Enter picks and places, and the arrow keys move. Play goes clockwise, 
 With the turn timer on, Fortyfall keeps track of whose turn it is.
 
 1. After the start the players confirm the seating on their phones. If somebody reports a wrong order, correct it under
-   **Seats** and click **Fix order**. **Skip confirmation** skips this step.
+   **Players** > **Seats** and click **Fix order**. **Skip confirmation** skips this step.
 2. The active player taps **End turn** on the phone. The console has the same button, and **Back**. Players who are out
    are skipped.
 3. **Combat phase** pauses the timer until **End combat** or the next turn. The [attack button](#attack-button) does this by
@@ -75,10 +80,11 @@ With the turn timer on, Fortyfall keeps track of whose turn it is.
 ### Ruleset
 
 <p align="center">
-<img src="img/ruleset.webp" alt="The Ruleset tab: a switch for each part of the game, each with an explanation" width="640">
+<img src="img/ruleset.webp" alt="The Ruleset tab: groups of rules that open and close, each rule with an explanation" width="640">
 </p>
 
-Every setting has an (i) with its explanation. Changing a rule makes the format custom.
+The groups open and close with a tap. A closed group shows its rules in short. Every setting has an (i) with its explanation. Changing a rule makes the format custom. On a touch screen the numbers are
+set with digit wheels: tap a number, swipe the digits, then **Apply**. On a computer you type the numbers as usual.
 
 - **Format**: the game modes, such as Commander, Brawl or Two-Headed Giant. You can add
   [your own files](setup.md#game-modes), too.
@@ -87,23 +93,36 @@ Every setting has an (i) with its explanation. Changing a rule makes the format 
   at 0 life. Format and goal cannot be changed during a game.
 - **Life button 1** and **2**: 1 to 99, 0 turns a button off.
 - **Turn timer**: off, turns without a limit, or 1 to 15 minutes. **Pause on attack** allows the combat phase.
-- **Draw the starting player automatically**, **Life can go below 0** and **Confirm before a player is out**.
-- **Time limit of the game**: when the time is up, the turn is finished and five extra turns follow.
+- **Starting player**: **Everybody rolls a D20** (the default), **Drawn automatically** or **Drawn by the game master**.
+- **Life can go below 0** and **Confirm before a player is out**.
+- **Time limit of the game**: when the time is up, the turn is finished and five extra turns follow. If nobody has won then, the app asks whether to keep playing or to end the game as a draw. Without a turn timer the app asks as soon as the time is up.
 - **Match**: a single game, best of 3 or best of 5.
 - **Parts of the game**: one switch per part. What is off is hidden everywhere. The limits for poison and commander damage
   and the step of the commander tax are here, too. The attack button needs at most 2 players per device.
-- **Own modes**: type a name and press **Save as new mode**. **Save changes** and **Delete** work on the chosen own mode.
+- **Own modes**: change a rule, then press **Save as own mode**, type a name and press **Save**. **Save changes** and **Delete** work on
+  the chosen own mode.
 - **Team mates share one life total**, as in Two-Headed Giant. Set the teams under **Players**.
+
+### History
+
+- **Statistics**: games, wins, win rate, average place and biggest hit of every saved player. **New device** shows a code that moves the profile to another phone. **Delete profile** also takes the name out of the played games.
+- **Played games**: every game with a winner, with places and duration. Games that were stopped do not count. Games can be deleted one by one or all at once.
+- **Export as a file** saves everything as JSON. The phone app copies it as text.
+- **Import a file** adds an exported history to this one, also from another device: Docker, desktop, phone app or Android TV. A preview shows what is new. Nothing is stored twice. In the phone app you can also use **Import copied text**. The file holds no secret keys, so a phone that should be recognised as an imported player needs a code once: **New device** in the statistics.
+- **Import/Export** in the tab [System](#system) moves players and games straight to another Fortyfall device in the network. A link here opens it.
 
 ### System
 
 - **Language**: English or German. **Look**: *Woodcut*, *Fantasy*, *Collective* or *Sunken*. Both apply to all devices.
 - **Players choose their own look**: for their own page and their tile on the dashboard.
-- **Animations enabled** on the dashboard.
-- **Quickplay on the join page**: any device may start a [quick game](#quickplay) while nobody has joined.
+- **Animations enabled**: page fades, flashing life totals and the glow, on all devices.
+- **Quickplay on the join page**: any device may start a [quick game](#quickplay) while nobody has joined. It also allows
+  **Start game** without a PIN while everybody plays on [one device](#sharing-a-device).
 - **Network name**, **Own address (HTTPS)** and **Look for updates**: see [Setup](setup.md#network).
 - **Change PIN** and **View log**, see [Setup](setup.md#admin-pin).
 - **Reset everything** ends the game and logs out all players. Settings and PIN are kept.
+- **Import/Export** (folded, below Change PIN) moves players and games between two Fortyfall devices in the same network. One device shows **Show transfer PIN**: 6 digits, valid 10 minutes, for one transfer. It becomes void after 5 wrong tries. Every server can show it, the phone app cannot. The desktop app has the other side: **Search the network** looks for Fortyfall on ports 3000 to 3009 of the own network, only when you press it. Or type the address. Enter the PIN, then **Get from there** or **Send there**. A preview shows what is new before anything is added. Nothing is stored twice.
+- Transferred are players (name, avatar, colour, look) and played games. Not transferred: secret keys, settings, the PIN and the running game. A phone that should be recognised as such a player at the other server needs a code once: **New device** in the statistics. The phone app does not transfer yet: use the exported file there.
 
 ### Who wins
 
@@ -119,22 +138,32 @@ poison are too many.
 
 ### Joining
 
-Keep the suggested name or type your own, pick one of the avatars and a colour, and tap **Join**. This works only in the
-lobby. There you can **Edit** your entry or **Give up my seat**. The phone remembers your seat, also after a reload or a
+Keep the suggested name or type your own, pick one of the avatars and a colour, and tap **Join**. In the
+lobby you can **Edit** your entry or **Give up my seat**. The phone remembers your seat, also after a reload or a
 lost connection.
+
+While a game runs, **Reserve a place** puts you on the list for the next one. Until then you see the life of all players.
+**Withdraw** takes you off the list again.
+
+If a phone cannot open the page, **Problems?** in the console, under **Connect devices**, helps. It also shows when a phone has arrived. In a game hosted by the phone app this is not the case: the help shows only its Wi-Fi tips.
+
+With **Remember me here** (on at first) the phone is recognised the next time: name, avatar, colour and look are filled in, and the results count for the statistics. Several people can use one phone, **Someone else** adds another player. Without it you play as a guest. **Forget** deletes the profile. There is no account and no password: the phone keeps a secret key for this address. On a new phone or under a new address the game master gives you a code in the tab **History**.
 
 ### During the game
 
-The game opens with the draw of the starting player. A tap skips it. Then your life is in the middle with its buttons, and
+The game opens with the question who goes first. Tap **Roll** to roll your D20. The highest number starts, a tie is rolled
+again. Then your life is in the middle with its buttons, and
 everyone's life at the top. Only the parts of the game that are on are shown. **What do these mean?** explains them.
 
 - **Undo** takes back your last change for 8 seconds. The bar on it shows the time left.
-- **Commander damage**: what you received from each opponent's commander. **I play two commanders** gives your opponents a
+- Tap your life to see your last 5 changes, or a player at the top to see theirs.
+- A ring around an avatar means that life is low.
+- **Commander damage**: what you received from each opponent's commander. **Two commanders** gives your opponents a
   second counter for you.
 - **Counters**: poison, commander tax and others that are on, and up to 3 of your own, such as "Treasure".
-- **Monarch**, **Initiative**, **City's blessing**: tap one to take it, tap again to give it back.
-- **Day**, **Night** and **Spells this turn** belong to the whole table.
-- **Damage each opponent** takes life from every opponent at once. You gain nothing, that amount, or the sum.
+- **Monarch**, **Initiative**, **Blessing** (City's blessing): tap one to take it, tap again to give it back.
+- **Day**, **Night** and **Storm count** belong to the whole table.
+- **Damage opponents** takes life from every opponent at once. You gain nothing, that amount, or the sum.
 - The die next to your name rolls a D6 or D20 or flips a coin. Everybody sees the result.
 - **Concede** puts you out, but you stay in the round and can come back with **Back in the game**.
 - **Leave the game** takes you out for good, after a question.
@@ -155,7 +184,10 @@ your attacks are settled.
 Every phone shows the winner and the [recap](#recap-after-the-win). **Back to the game** closes it. If the win was a mistake,
 correct the life and the game goes on.
 
-**Play again** starts the next game without a PIN, when everybody plays on this device or on the phone that hosts. **End the
+**Play again** starts the next game without a PIN. With several phones a countdown of 10 seconds runs first, and every
+player can **Stop** it. The game master can switch this off with **Everybody may start the next game** in the tab
+**Ruleset**. When everybody plays on this device, or on the
+phone that hosts, the next game starts at once. **End the
 round** signs everybody on the device out.
 
 ### Quickplay
@@ -166,7 +198,7 @@ ends.
 
 ### Sharing a device
 
-**+ Add another player on this device** puts up to 4 players on a phone and up to 8 on a tablet or another large screen.
+**+ Player on this device** puts up to 4 players on a phone and up to 8 on a tablet or another large screen.
 `/play` then shows the **table** with one panel per player.
 
 <p align="center">
@@ -176,9 +208,10 @@ ends.
 - **More** in a panel opens commander damage, markers, counters and the rest.
 - The button with the two arrows turns a panel around.
 - The die in the middle rolls for the whole table.
-- **Start game** in the middle needs no PIN while everybody plays on this device. Use the rules as they are set, or pick a
-  game mode.
-- **End the game** stops a running game. The seats stay.
+- **Start game** in the middle needs no PIN while everybody plays on this device and **Quickplay on the join page** is on.
+  Use the rules as they are set, or pick a game mode.
+- **End the game** under **More** stops the game without a winner, and the players stay joined. It is only there while
+  everybody plays on this device.
 
 ### Install as app
 
@@ -206,13 +239,14 @@ Avatar, name and life, and around them:
 - Who has Monarch or Initiative, and whose turn it is.
 - An open attack: a sword with the attacker's avatar and the damage.
 - The latest change, for 4 seconds.
+- A ring around the avatar when life is low, and a symbol on it when the phone is not connected.
 
-With an odd number of players the free spot shows facts about the game, such as the biggest hit.
+The free spot shows facts about the game, such as the biggest hit, whenever places on the grid stay free.
 
 ### Recap after the win
 
 The winner, everybody's life over the whole game, how long it took, the biggest hit, and who went out when, how and by whom.
-Names show only for damage from attacks, commanders and **Damage each opponent**.
+Names show only for damage from attacks, commanders and **Damage opponents**.
 
 ## About (`/about`)
 

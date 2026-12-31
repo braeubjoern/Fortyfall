@@ -1,0 +1,12 @@
+/* The (i) buttons and their texts: console, player page and the phone app's settings. */
+@layer components {
+  .info-btn {
+    @apply relative inline-flex size-[1.45rem] shrink-0 cursor-pointer items-center justify-center rounded-full border border-accent-500 bg-transparent p-0 font-sans text-[1rem] leading-none font-bold normal-case italic tracking-normal text-accent-300 hover:bg-accent-800 hover:text-accent-100;
+  }
+  .info-btn::before { content: ""; @apply absolute -inset-[0.65rem]; }
+  .info-btn[aria-expanded="true"] { @apply bg-accent-300 text-surface-950; }
+  .info-panel { @apply col-span-full mt-2 rounded-rune border-l-2 border-accent-700 bg-surface-900 px-3 py-2 text-[0.95rem] leading-snug text-ink-100; }
+  .info-panel p { @apply m-0; }
+  .info-panel p + p { @apply mt-2; }
+  .info-panel code { @apply rounded bg-surface-900 px-1.5 py-0.5 font-mono text-[0.9em] text-accent-200; }
+}

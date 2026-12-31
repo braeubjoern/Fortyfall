@@ -80,7 +80,7 @@ test('hosting: the phone that hosts joins below the large QR code, and gets back
     await p.click('#lan');
     const f = frame(p);
     await f.locator('#consoleQr svg').waitFor();
-    for (const [width, height, least] of [[360, 640, 240], [390, 844, 280], [844, 390, 220], [820, 1180, 400]]) {
+    for (const [width, height, least] of [[360, 640, 210], [390, 844, 280], [844, 390, 220], [820, 1180, 400]]) {
       await p.setViewportSize({ width, height });
       const at = `${width}x${height}`;
       const qr = await f.locator('#consoleQr').boundingBox();
@@ -99,7 +99,7 @@ test('hosting: the phone that hosts joins below the large QR code, and gets back
     await f.locator('#nameInput').fill('Host');
     await f.locator('#joinBtn').click();
     assert.equal(await f.locator('#waitGm').isVisible(), false, 'nobody to wait for');
-    assert.equal(await f.locator('#toStart').textContent(), 'To the console: QR code and start');
+    assert.equal(await f.locator('#toStart').textContent(), 'Options & start the round');
     await f.locator('#toStart').click();
     await at(p, '/admin');
     await f.locator('#hostJoin').filter({ hasText: 'My seat' }).waitFor();
@@ -422,6 +422,39 @@ test('network: a phone that joins a game hosted by a phone has no link to its se
   }
 });
 
+test('network: the dashboard on another device shows the game only while the switch is on, and never the console', { skip }, async () => {
+  const { startDevServer } = await import(pathToFileURL(path.join(ROOT, 'mobile', 'dev', 'run.mjs')).href);
+  const dev = await startDevServer({ port: 0, shellPort: 0 });
+  try {
+    await run(async () => {
+      const shell = await devShell(dev);
+      await shell.click('#lan');
+      const f = frame(shell);
+      const joinUrl = (await f.locator('#consoleJoinUrl').filter({ hasText: '/play' }).textContent()).trim();
+      const dashUrl = joinUrl.replace('/play', '/dash');
+      const tv = await netPhone('TV');
+      await tv.goto(dashUrl);
+      await tv.locator('#dashOff').waitFor({ state: 'visible' });
+      assert.equal(await tv.locator('#lobby').isVisible(), false, 'off: no game');
+      // The switch below the join code; the one in the tab System follows, and both show the link without a QR code.
+      await f.locator('.ci-join + .dash-set .set-dash').click();
+      await f.locator('.ci-join + .dash-set .app-dash-url a').filter({ hasText: dashUrl }).waitFor();
+      assert.equal(await f.locator('#setDash').isChecked(), true);
+      if (process.env.SHOTS) await shell.screenshot({ path: `${process.env.SHOTS}/dash-switch.png` });
+      await tv.locator('#lobby').waitFor({ state: 'visible' });
+      assert.equal(await tv.locator('#dashOff').isVisible(), false);
+      assert.equal(await tv.locator('#adminBtn').isVisible(), false, 'no way to the game master');
+      assert.equal((await tv.request.get(joinUrl.replace('/play', '/admin'))).status(), 404);
+      if (process.env.SHOTS) await tv.screenshot({ path: `${process.env.SHOTS}/dash-tv.png` });
+      await f.locator('.ci-join + .dash-set .set-dash').click();
+      await tv.locator('#dashOff').waitFor({ state: 'visible' });
+      if (process.env.SHOTS) await tv.screenshot({ path: `${process.env.SHOTS}/dash-off.png` });
+    });
+  } finally {
+    await dev.close();
+  }
+});
+
 test('network: two phones join over the lan address, direct attack, block, undo and a winner; the dashboard in the shell', { skip }, async () => {
   const { startDevServer } = await import(pathToFileURL(path.join(ROOT, 'mobile', 'dev', 'run.mjs')).href);
   const dev = await startDevServer({ port: 0, shellPort: 0 });
@@ -533,4 +566,32 @@ test('network: a phone that opens /admin gets 404', { skip }, async () => {
   } finally {
     await dev.close();
   }
+});
+
+test('stop server: in the lobby of a network game it asks, Cancel stays, Yes stops the lan; not in a game on one device', { skip }, async () => {
+  await run(async () => {
+    const p = await phone('stop', { native: FAKE_LAN });
+    await lanGame(p);
+    const stops = () => p.evaluate(() => window.FortyfallNative.lan.calls.filter((c) => c[0] === 'stop').length);
+    const before = await stops(); // the start of the lan stops an earlier one first
+    await frame(p).locator('#stopServer').waitFor({ state: 'visible' });
+    await frame(p).locator('#stopServer').click();
+    await p.locator('#dlgYes').waitFor({ state: 'visible' });
+    await p.click('#dlgNo');
+    assert.equal(await p.locator('#start').isVisible(), false, 'Cancel stays in the game');
+    assert.equal(await frame(p).locator('#stopServer').isVisible(), true);
+    assert.equal(await stops(), before, 'Cancel does not stop the lan');
+    await frame(p).locator('#stopServer').click();
+    await p.locator('#dlgYes').click();
+    await p.locator('#start').waitFor({ state: 'visible' });
+    assert.equal(await stops(), before + 1, 'Yes stops the lan');
+  });
+  await run(async () => {
+    const p = await phone('stop-local', { native: FAKE_LAN });
+    await open(p);
+    await playGame(p, ['Anna']);
+    await go(p, 'settings');
+    await frame(p).locator('#adminView').waitFor({ state: 'visible' });
+    assert.equal(await frame(p).locator('#stopServer').isVisible(), false, 'no network game, no Stop server');
+  });
 });

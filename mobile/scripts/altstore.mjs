@@ -28,7 +28,7 @@ export function source({ ipa, size, date }) {
   // Pictures come from the tag of the release, so they fit the version.
   const raw = `https://raw.githubusercontent.com/${REPO}/v${version}`;
   const icon = `${raw}/mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`;
-  const shot = (name) => ({ imageURL: `${raw}/docs/img/${name}.webp`, width: 420, height: 818 });
+  const shot = (name) => ({ imageURL: `${raw}/docs/img/${name}.webp`, width: 840, height: 1636 });
 
   return {
     name: text('Name'),

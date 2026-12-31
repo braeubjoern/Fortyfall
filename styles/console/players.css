@@ -12,6 +12,9 @@
     container: player / inline-size;
   }
   .ap-av { @apply size-9; }
+  /* A guest for the next game: no life row, the name and the remove button only. */
+  .ap-next-who { @apply flex min-w-0 items-center gap-2 pl-2; }
+  .ap-next-who .ap-name { @apply min-w-0 truncate; }
 
   /* ================================================================ the short row */
   .ap-row { @apply grid items-center gap-2 pr-2; grid-template-columns: minmax(0, 1fr) auto; height: 4.375rem; }

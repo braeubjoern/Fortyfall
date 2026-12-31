@@ -105,6 +105,14 @@ test('shared phone: the table shows one panel per player', { skip }, () => run(a
   await p.click('.seat:nth-child(1) .seat-ov .cbtn[data-d="1"]');
   await p.waitForSelector('.seat:nth-child(1) .g-life:text("39")');
   assert.equal(await p.textContent('.seat:nth-child(1) .seat-ov .cmd-val'), '1');
+  // A second click that starts before the answer to the first one counts too.
+  await p.hover('.seat:nth-child(1) .seat-ov .cbtn[data-d="1"]');
+  await p.mouse.down();
+  await p.mouse.up();
+  await p.mouse.down();
+  await p.waitForSelector('.seat:nth-child(1) .seat-ov .cmd-val:text("2")');
+  await p.mouse.up();
+  await p.waitForSelector('.seat:nth-child(1) .seat-ov .cmd-val:text("3")');
   // Own counters in the same sheet: typing survives an update from elsewhere, Enter adds,
   // an error shows in the sheet and keeps it open.
   await p.fill('.seat:nth-child(1) .ctr-input', 'Energy');
@@ -289,7 +297,7 @@ test('table: a free panel follows a change of the language', { skip }, () => run
   await p.waitForSelector(free);
   await call(gm, 'admin:settings', { language: 'de' });
   await p.waitForFunction(() => window.I18N.lang === 'de');
-  assert.deepEqual(await p.$eval(free, (el) => [...el.querySelectorAll('h2, button:not(.seat-flip)')].map((x) => x.textContent)),
+  assert.deepEqual(await p.$eval(free, (el) => [...el.querySelectorAll('h2, button:not(.seat-flip, .start-roll *)')].map((x) => x.textContent)),
     await p.evaluate(() => [I18N.t('table.player', { n: 3 }), I18N.t('join.submit'), I18N.t('seat.remove')]));
 }));
 

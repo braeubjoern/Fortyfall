@@ -9,16 +9,45 @@
   .mdns-input span { @apply font-mono text-[0.85rem] text-ink-500; }
   .con-fold .con-fields { @apply pt-1 pb-2; }
   .con-fold .con-fields .btn { @apply self-start; min-height: var(--tap); }
-  .format-pick { @apply flex min-w-0 flex-wrap items-center gap-2; }
-  .format-pick #formatBox { @apply min-w-0 flex-1; }
   .link-btn { @apply border-0 bg-transparent p-2 text-base text-ink-500 underline decoration-accent-700 underline-offset-4; min-height: var(--tap); }
   #modeSaved:empty { display: none; }
+  #pinEnvHint { min-height: var(--tap); }
 
-  /* The parts in groups, side by side where there is room. */
-  .part-list { @apply grid items-start gap-x-8 gap-y-5; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); }
-  .part-group h4 { @apply pb-1; border-bottom: 1px solid var(--line); }
-  .part-group .con-field { @apply py-1.5; }
-  #tabRules .con-sec + .con-sec { @apply mt-4; }
+  /* The ruleset: the format over the full width, below it two columns of folds, one on a phone.
+     Two fixed columns, so a fold that opens only moves the ones below it. */
+  .rule-cols { @apply grid items-start gap-x-6; grid-template-columns: minmax(0, 1fr); }
+  .rule-col { @apply min-w-0; }
+  /* the rules of a closed fold in short */
+  .rule-sum { @apply ml-auto min-w-0 truncate text-right font-sans text-[0.9rem] font-normal text-ink-400; }
+  .con-card[open] > summary > .rule-sum { display: none; }
+  /* a rule that depends on the switch above it, and why it is locked */
+  #tabRules .sub { @apply ml-4; }
+  .need { @apply hidden text-[0.85rem] leading-snug text-ink-400; }
+  .sub:has(:disabled) .need { @apply block; }
+  #tabRules .sub label:has(:disabled) > span { opacity: 1; } /* only the name is dimmed, the reason stays readable */
+  #tabRules .sub label:has(:disabled) > span > span { @apply opacity-50; }
+  #tabRules .con-field > .con-label:has(.need) { @apply flex-wrap; }
+  .con-label > .need { flex-basis: 100%; }
+  /* changed rules: what they were, and the ways to keep them */
+  .mode-bar { @apply flex flex-wrap items-center gap-2; }
+  .mode-bar .hint { @apply m-0 min-w-0 flex-1; flex-basis: 12rem; }
+  .mode-bar .btn, .mode-form .btn { min-height: var(--tap); }
+  .mode-form { @apply flex items-end gap-2; }
+  .mode-form .con-field { @apply min-w-0 flex-1; }
+
+  /* One kind of row: the name at the left, the (i) right behind it, the value at the right edge. */
+  #tabRules .con-field:has(> .con-label + input) { @apply flex flex-row items-center justify-between gap-3; min-height: var(--tap); }
+  #tabRules .con-field > .con-label { @apply min-w-0 flex-1; }
+  #tabRules .con-field > input[type=number] { @apply w-28 shrink-0 text-right; }
+  :is(#tabRules, #tabSystem) .con-field > span:first-child, :is(#tabRules, #tabSystem) .con-label label { @apply font-sans text-base font-normal leading-snug text-ink-100; }
+  :is(#tabRules, #tabSystem) .con-switch { @apply flex items-center gap-2 pr-16; min-height: var(--tap); }
+  :is(#tabRules, #tabSystem) .con-switch label { position: static; }
+  :is(#tabRules, #tabSystem) .con-switch label::after { content: ""; @apply absolute inset-0; } /* the whole row stays the switch */
+  :is(#tabRules, #tabSystem) .con-switch label > span { @apply pr-0; }
+  :is(#tabRules, #tabSystem) .con-switch label > input { @apply absolute right-0 z-[1]; top: calc(50% - 0.8125rem); }
+  :is(#tabRules, #tabSystem) .con-switch .info-btn { @apply relative z-[1]; top: auto; right: auto; }
+  #tabSystem .con-field:has(> span > select) { @apply grid items-center gap-3; grid-template-columns: auto minmax(0, 1fr); }
+  #tabSystem .con-field > span:has(> select) { @apply max-w-full; justify-self: end; }
 
   .log-bar { @apply my-2 flex items-center gap-3; }
   .log-bar .btn { min-height: var(--tap); }
@@ -38,16 +67,20 @@
   @media (min-width: 700px) and (min-height: 500px) {
     :is(#tabRules, #tabSystem) .con-fields:not(form) { @apply gap-0; }
     :is(#tabRules, #tabSystem) .con-fields:not(form) > :not(.hint) { @apply py-1.5; }
-    :is(#tabRules, #tabSystem) .con-fields:not(form, .part-list) > * + :not(.hint) { border-top: 1px solid var(--line); }
-    #tabRules .con-inner { @apply max-w-[46rem]; }
-    #tabRules .con-cols { grid-template-columns: minmax(0, 1fr); }
-    #tabRules .con-cols > * + * { border-top: 1px solid var(--line); }
-    #tabRules .con-cols > .con-fields .con-field { grid-template-columns: 12rem minmax(0, 1fr); }
+    :is(#tabRules, #tabSystem) .con-fields:not(form) > * + :not(.hint) { border-top: 1px solid var(--line); }
+    .rule-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* rows of the same height in every card */
+    #tabRules .con-card .con-fields > :is(.con-field, .con-switch) { @apply py-1; }
+    /* a list beside its name, as wide as its longest entry */
+    #tabRules .con-field:has(> select) { grid-template-columns: auto minmax(0, 1fr); }
+    #tabRules .con-field > select { @apply w-auto max-w-full; justify-self: end; }
+    #tabRules .con-field:has(> #formatBox) { grid-template-columns: auto minmax(0, 1fr); }
+    #tabRules .mode-form .con-field { grid-template-columns: auto minmax(0, 1fr); }
+    #tabRules .con-inner { @apply max-w-[56rem]; }
   }
   @media (min-width: 1024px) and (min-height: 500px) {
     :is(#tabRules, #tabSystem) .con-inner { @apply pt-4; }
     :is(#tabRules, #tabSystem) .con-fields:not(form) > :not(.hint) { @apply py-2; }
     #tabSystem .con-inner { @apply max-w-[68rem] gap-x-16; }
-    #tabSystem .con-sec { @apply mb-8; }
   }
 }

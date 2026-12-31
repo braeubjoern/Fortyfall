@@ -41,6 +41,8 @@ test('ids and versions agree in capacitor.config.json and Gradle', () => {
   // The version name is the server's, read from the root package.json; the code comes from a property.
   assert.match(gradle, /parse\(file\('\.\.\/\.\.\/\.\.\/package\.json'\)\)/);
   assert.match(gradle, /versionName\s+serverVersion\b/);
+  // The version name gets the build number of package.json as pr number.
+  assert.match(gradle, /\.build\b/);
   assert.match(gradle, /gradleProperty\(\s*["']versionCode["']\s*\)/);
 });
 
@@ -409,7 +411,7 @@ const pluginMethods = (src) => [...src.matchAll(/@PluginMethod[^\n]*\n\s*fun\s+(
 test('AppUi and ServerView have the methods, codes and events the shell uses, and are registered', () => {
   const appUi = kotlin('AppUiPlugin');
   assert.match(appUi, /@CapacitorPlugin\(\s*name\s*=\s*"AppUi"/);
-  assert.deepEqual(pluginMethods(appUi), ['confirm', 'haptic', 'menu', 'scan', 'share', 'statusBar']);
+  assert.deepEqual(pluginMethods(appUi), ['haptic', 'scan', 'share', 'statusBar']);
   for (const c of ['ARGS', 'BUSY', 'UNAVAILABLE', 'CAMERA']) assert.match(appUi, new RegExp(`"${c}"`), c);
   assert.match(kotlin('ScanView'), /Failed\("SCAN"\)/);
 
@@ -455,7 +457,7 @@ test('the page of a server gets no way into the app', () => {
   // Native code runs two fixed expressions and hands over six numbers, in one place.
   assert.equal((page.match(/evaluateJavascript\(/g) || []).length, 1);
   assert.doesNotMatch(page, /loadUrl\("javascript/);
-  assert.deepEqual([...page.matchAll(/\bask\((\w+)/g)].map((m) => m[1]).filter((a) => a !== 'expression').sort(), ['CLOSE_LAYER', 'HAS_MENU', 'setCut']);
+  assert.deepEqual([...page.matchAll(/\bask\((\w+)/g)].map((m) => m[1]).filter((a) => a !== 'expression').sort(), ['ASK_LEAVE', 'CLOSE_LAYER', 'HAS_MENU', 'setCut']);
 });
 
 test('ServerRules is tested with the shared addresses', () => {
@@ -496,16 +498,16 @@ test('the plugins AppUi and ServerView are ui and server, the platform is the on
   assert.equal(native.platform, 'ios');
 });
 
-test('scan: text and cancel pass through, a reject becomes an answer, and only the camera is told apart', async () => {
+test('scan: text, cancel and colour pass through, a reject becomes an answer, and only the camera is told apart', async () => {
   let answer;
   const asked = [];
   const AppUi = { scan: async (o) => { asked.push({ ...o }); return answer(); } };
   const { scan } = loadNative(fakeCapacitor({ plugins: { AppUi } }));
   const fail = (code) => () => { throw Object.assign(new Error('x'), { code }); };
-  const get = async (fn) => { answer = fn; return { ...(await scan({ help: 'Point', cancel: 'Cancel' })) }; };
+  const get = async (fn) => { answer = fn; return { ...(await scan({ help: 'Point', cancel: 'Cancel', color: '#cfa142' })) }; };
   assert.deepEqual(await get(() => ({ text: 'http://192.168.1.5/play' })), { text: 'http://192.168.1.5/play' });
   assert.deepEqual(await get(() => ({ cancelled: true })), { cancelled: true });
   assert.deepEqual(await get(fail('CAMERA')), { error: 'CAMERA' });
   for (const code of ['SCAN', 'BUSY', 'UNAVAILABLE', 'ARGS', undefined]) assert.deepEqual(await get(fail(code)), { error: 'SCAN' }, String(code));
-  assert.deepEqual(asked[0], { help: 'Point', cancel: 'Cancel' });
+  assert.deepEqual(asked[0], { help: 'Point', cancel: 'Cancel', color: '#cfa142' });
 });

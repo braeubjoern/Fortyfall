@@ -6,10 +6,12 @@ const { MAX_PLAYERS, COLOR_IDS, AVATAR_IDS } = require('../limits');
 const { formatById } = require('../gamemodes');
 const VL = require('../../../public/rules.js');
 const THEMES = require('../../../public/themes.js');
-const { store, findPlayer, cleanName, uniqueName, colorTaken, avatarTaken, syncSeats, newPlayer } = require('../state');
+const { store, findPlayer, findWaiting, cleanName, uniqueName, colorTaken, avatarTaken, syncSeats, newPlayer } = require('../state');
 const game = require('../game');
+const next = require('../next');
 const recent = require('../recent');
-const { sockets, redeemClaim } = require('../clients');
+const archive = require('../archive');
+const { PROFILE, sockets, redeemClaim } = require('../clients');
 
 const ROLL_GAP_MS = 2000;
 // The random id a device sends when it signs a player in, or null.
@@ -39,6 +41,15 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
       sockets.set(socket.id, p.id);
       ack(cb, { ok: true, id: p.id });
       broadcast();
+      return;
+    }
+    // A guest of the next game: the same, but the ack says that it waits.
+    const w = token && store.state.waiting.find((x) => x.token === token);
+    if (w) {
+      w.device = deviceOf(data);
+      sockets.set(socket.id, w.id);
+      ack(cb, { ok: true, id: w.id, waiting: true });
+      broadcast();
     } else {
       ack(cb, { ok: false });
     }
@@ -52,6 +63,13 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
     if (fails.length >= CLAIM_FAILS) return ack(cb, { error: 'err.tooFast' });
     const code = data && typeof data.code === 'string' ? data.code : '';
     const id = redeemClaim(code);
+    // A code for a profile: this device keeps its new key, joining comes later.
+    const known = id && id.startsWith(PROFILE) && archive.find(id.slice(PROFILE.length));
+    if (known) {
+      ack(cb, { ok: true, key: archive.rekey(known) });
+      io.emit('claimed', { id: known.id });
+      return;
+    }
     const p = id && findPlayer(id);
     if (!p) {
       claimFails.set(from, [...fails, now]);
@@ -75,8 +93,8 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
   on('player:join', (data, cb) => {
     const state = store.state;
     if (store.pendingRestore) return ack(cb, { error: 'err.restorePending' });
-    if (state.phase !== 'lobby') return ack(cb, { error: 'err.running' });
-    if (state.players.length >= MAX_PLAYERS) return ack(cb, { error: 'err.maxPlayers', params: { n: MAX_PLAYERS } });
+    // A game may run: a guest who joins then waits for the next one.
+    if (state.players.length + state.waiting.length >= MAX_PLAYERS) return ack(cb, { error: 'err.maxPlayers', params: { n: MAX_PLAYERS } });
     const name = cleanName(data && data.name);
     if (!name) return ack(cb, { error: 'err.name' });
     const color = data && data.color;
@@ -86,12 +104,19 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
     if (!AVATAR_IDS.has(avatar)) return ack(cb, { error: 'err.avatar' });
     if (avatarTaken(avatar)) return ack(cb, { error: 'err.avatarTaken' });
     if (!themeKnown(data.theme)) return ack(cb, { error: 'err.themeUnknown' });
+    const known = data.remember ? archive.byKey(data.key) : null;
+    if (known && archive.playing(known.id)) return ack(cb, { error: 'err.profileBusy' });
     const p = newPlayer({ name: uniqueName(name, null), color, avatar, theme: themeOf(data.theme || null), life: state.settings.startingLife });
     p.device = deviceOf(data);
-    state.players.push(p);
-    syncSeats();
+    const waiting = state.phase !== 'lobby';
+    if (waiting) state.waiting.push(p); // no seat and no place in the turn order yet
+    else {
+      state.players.push(p);
+      syncSeats();
+    }
     sockets.set(socket.id, p.id);
-    ack(cb, { ok: true, id: p.id, token: p.token });
+    const profile = data.remember ? archive.remember(p, data.key, name) : null;
+    ack(cb, { ok: true, id: p.id, token: p.token, ...(waiting && { waiting: true }), ...(profile && { key: profile.key }) });
     broadcast();
   });
 
@@ -103,24 +128,26 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
       if (avatarTaken(data.avatar, p.id)) return ack(cb, { error: 'err.avatarTaken' });
     }
     if (data && !themeKnown(data.theme)) return ack(cb, { error: 'err.themeUnknown' });
+    let name;
     if (data && data.name !== undefined) {
-      const name = cleanName(data.name);
+      name = cleanName(data.name);
       if (!name) return ack(cb, { error: 'err.name' });
-      p.name = uniqueName(name, p.id);
     }
     if (data && data.color !== undefined) {
       if (!COLOR_IDS.has(data.color)) return ack(cb, { error: 'err.colorInvalid' });
       if (colorTaken(data.color, p.id)) return ack(cb, { error: 'err.colorTaken' });
       p.color = data.color;
     }
+    if (name !== undefined) p.name = uniqueName(name, p.id); // after all checks: a refused update changes nothing
     if (data && data.theme !== undefined) p.theme = themeOf(data.theme);
     if (data && data.avatar !== undefined) p.avatar = data.avatar;
+    archive.update(p, name);
     ack(cb, { ok: true });
     broadcast();
   });
 
   on('player:leave', (_d, cb) => {
-    const p = currentPlayer();
+    const p = currentPlayer() || findWaiting(sockets.get(socket.id));
     if (!p) return ack(cb, { ok: true });
     if (store.pendingRestore) return ack(cb, { error: 'err.restorePending' });
     removePlayer(p.id);
@@ -255,7 +282,7 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
     const tokens = new Set(Array.isArray(d.tokens) ? d.tokens : []);
     if (!currentPlayer() || !state.players.every((p) => tokens.has(p.token))) return ack(cb, { error: 'err.tableOthers' });
     if (d.format === 'current') { // the rules as they are set in the console
-      if (!state.settings.autoStart) return ack(cb, { error: 'err.notPossible' });
+      if (state.settings.startMode === 'manual') return ack(cb, { error: 'err.notPossible' });
       game.pairTeams();
       const err = game.startGame();
       if (err) return ack(cb, { error: err });
@@ -265,6 +292,22 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
       if (!VL.quickCounts(format, MAX_PLAYERS).includes(state.players.length)) return ack(cb, { error: 'err.notPossible' });
       game.startWith(format);
     }
+    ack(cb, { ok: true });
+    broadcast();
+  });
+
+  // The time-up question (VL.clockAsk) from a device that all players sit on, or the phone that hosts: goOn true goes on,
+  // false ends the game as a draw (the seats stay).
+  on('player:clock', (data, cb) => {
+    const { state } = store;
+    const d = data || {};
+    if (store.pendingRestore) return ack(cb, { error: 'err.restorePending' });
+    const tokens = new Set(Array.isArray(d.tokens) ? d.tokens : []);
+    const all = !!currentPlayer() && state.players.every((p) => tokens.has(p.token));
+    if (!all && socket.local !== true) return ack(cb, { error: 'err.tableOthers' });
+    if (!VL.clockAsk(state, Date.now())) return ack(cb, { error: 'err.notPossible' });
+    if (d.goOn) game.clockGoOn();
+    else game.toLobby();
     ack(cb, { ok: true });
     broadcast();
   });
@@ -290,12 +333,27 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
     // On a server socket.local is something else (Socket.IO), but never true.
     if (!all && (d.quit || socket.local !== true)) return ack(cb, { error: 'err.tableOthers' });
     if (d.quit) {
+      // The players before toLobby(): it seats the guests who waited, and those stay.
+      const before = [...state.players];
       game.toLobby();
-      for (const p of [...state.players]) removePlayer(p.id);
+      for (const p of before) removePlayer(p.id);
     } else {
       const err = game.startGame();
       if (err) return ack(cb, { error: err });
     }
+    ack(cb, { ok: true });
+    broadcast();
+  });
+
+  // After a won game: on = start the countdown to the next one, off = stop it. Everybody who joined can do both.
+  on('player:next', (data, cb) => {
+    const p = currentPlayer();
+    if (store.pendingRestore) return ack(cb, { error: 'err.restorePending' });
+    if (!p) return ack(cb, { error: 'err.notJoined' });
+    let err = null;
+    if (data && data.on) err = next.begin(p, broadcast);
+    else next.stop();
+    if (err) return ack(cb, { error: err });
     ack(cb, { ok: true });
     broadcast();
   });
@@ -314,12 +372,23 @@ module.exports = ({ io, socket, on, ack, currentPlayer, removePlayer, broadcast 
     broadcast();
   });
 
+  // The player's d20 for the start of the game.
+  on('player:startRoll', (data, cb) => {
+    const p = currentPlayer();
+    if (!p) return ack(cb, { error: 'err.notJoined' });
+    const err = game.startRoll(p.id);
+    if (err) return ack(cb, { error: err });
+    ack(cb, { ok: true });
+    broadcast();
+  });
+
   // Monarch and Initiative: on = take it (from whoever has it), off = give it back (only if held).
   on('player:marker', (data, cb) => {
     const p = currentPlayer();
     const kind = data && data.kind;
     if (!running(p) || !game.MARKERS.includes(kind)) return ack(cb, { error: 'err.notPossible' });
     if (game.partOff(kind)) return ack(cb, { error: 'err.partOff' });
+    if (data.on && VL.isDead(p, store.state)) return ack(cb, { error: 'err.notPossible' });
     if (data.on) game.setMarker(kind, p.id);
     else if (store.state.markers[kind] === p.id) game.setMarker(kind, null);
     ack(cb, { ok: true });

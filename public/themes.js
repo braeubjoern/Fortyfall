@@ -76,6 +76,13 @@
     document.documentElement.toggleAttribute('data-bars', bars);
   }
 
+  // Runs change(), which gives the page another look, and blends the old picture of the page into the new one
+  // (styles/play.css has the time). At once where the browser cannot do that or motion is not wanted.
+  function fade(change, on = true) {
+    if (!on || document.hidden || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return change();
+    document.startViewTransition(change).ready.catch(() => { /* skipped by the next one: change() has run anyway */ });
+  }
+
   // The player colours of a theme as the pages get them in the state: [{ id, hex }].
   const palette = (id) => Object.entries((find(id) || LIST[0]).players).map(([color, hex]) => ({ id: color, hex }));
 
@@ -94,7 +101,7 @@
     window.dispatchEvent(new Event('vl-cut'));
   }
 
-  const VLThemes = { LIST, ids: LIST.map((x) => x.id), palette, set, setCut, cut: null, get current() { return current.id; } };
+  const VLThemes = { LIST, ids: LIST.map((x) => x.id), palette, set, fade, setCut, cut: null, get current() { return current.id; } };
   if (isBrowser) {
     window.VLThemes = VLThemes;
     try { if (window.parent !== window) setCut(window.parent.FortyfallShell?.cut); } catch (e) { /* a frame of another site */ }

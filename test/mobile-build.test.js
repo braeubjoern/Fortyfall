@@ -14,8 +14,9 @@ const ROOT = path.join(__dirname, '..');
 const BUILD = path.join(ROOT, 'mobile', 'scripts', 'build.mjs');
 const ROUTES = JSON.parse(fs.readFileSync(path.join(ROOT, 'mobile', 'routes.json'), 'utf8'));
 
-// Files other phones must never get: the game master, the dashboard and the app's own code.
-const FORBIDDEN_IN_LAN = ['index.html', 'dashboard.html', 'console.js', 'console-game.js', 'console-players.js', 'console-seats.js', 'console-settings.js', 'display.js', 'host.js', 'shell.js', 'native.js', 'menu.js', 'connect.js', 'address.js'];
+// Files other phones must never get: the app's shell and its own code. The dashboard (/dash) is the console's
+// HTML file, so its scripts (console*.js, display.js) are in lan/ too; /admin itself is not served.
+const FORBIDDEN_IN_LAN = ['index.html', 'host.js', 'shell.js', 'native.js', 'menu.js', 'connect.js', 'address.js'];
 // Links that lan/ does not serve on purpose: /admin is the game master (PIN), / is the app's start screen.
 const LAN_EXCLUDED = ['/admin', '/'];
 // play.html links its manifest, which the app root does not have (the manifest is for the lan/ pages only).
@@ -99,6 +100,17 @@ test('routes.json: an app table and a lan table, each path points to a page of p
   assert.equal(ROUTES.lan['/admin'], undefined, 'other phones get no console route');
 });
 
+test('the network parts of Android and iOS serve the lan pages of routes.json', () => {
+  const kotlin = fs.readFileSync(path.join(ROOT, 'mobile', 'lanserver-android', 'cli', 'src', 'main', 'kotlin', 'io', 'github', 'braeubjoern', 'fortyfall', 'lan', 'cli', 'Main.kt'), 'utf8');
+  const swift = fs.readFileSync(path.join(ROOT, 'mobile', 'lanserver-ios', 'Sources', 'LanServer', 'LanServer.swift'), 'utf8');
+  const kotlinLine = kotlin.split('\n').find((l) => l.includes('val ROUTES = mapOf('));
+  const swiftLine = swift.split('\n').find((l) => l.includes('static let defaultRoutes = ['));
+  const kotlinRoutes = Object.fromEntries([...kotlinLine.matchAll(/"([^"]+)" to "([^"]+)"/g)].map((m) => [m[1], m[2]]));
+  const swiftRoutes = Object.fromEntries([...swiftLine.matchAll(/"([^"]+)": "([^"]+)"/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(kotlinRoutes, ROUTES.lan);
+  assert.deepEqual(swiftRoutes, ROUTES.lan);
+});
+
 test('app root: the shell is index.html, the dashboard is dashboard.html, no service worker or manifest', () => {
   const files = tree(out);
   for (const f of ['index.html', 'shell.js', 'menu.js', 'connect.js', 'address.js', 'native.js', 'host.js', 'css/shell.css', 'dashboard.html', 'play.html', 'about.html', 'socket.io/socket.io.js']) {
@@ -154,14 +166,23 @@ test('lan/: every reference resolves to a file or to a route of the lan table; e
   assert.deepEqual(broken, []);
 });
 
-test('lan/: none of the game master or app files, and no file mentions the admin login', () => {
+test('lan/: none of the app files, and only the dashboard\'s own scripts mention the admin login', () => {
   const lan = path.join(out, 'lan');
   const files = tree(lan);
   for (const f of FORBIDDEN_IN_LAN) assert.ok(!files[f], `${f} is not in lan/`);
+  // The dashboard loads these scripts; hostAdmin() refuses admin:auth from other phones (see test/mobile-host.test.js).
+  const dashScripts = refsOf('dashboard.html', fs.readFileSync(path.join(lan, 'dashboard.html'), 'utf8'))
+    .map((r) => served('dashboard.html', r).slice(1));
   for (const f of Object.keys(files)) {
+    if (dashScripts.includes(f)) continue;
     const text = fs.readFileSync(path.join(lan, f));
     assert.ok(!text.includes('admin:auth'), `${f} has no admin login`);
   }
+});
+
+test('lan/: /dash is the dashboard, an HTML page of the same file as the console', () => {
+  assert.equal(ROUTES.lan['/dash'], 'dashboard.html');
+  assert.equal(fs.readFileSync(path.join(out, 'lan', 'dashboard.html'), 'utf8'), fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8'));
 });
 
 test('lan/: has what the pages load by script and the client, manifest and service worker', () => {

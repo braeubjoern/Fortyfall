@@ -164,6 +164,12 @@
     return 'en';
   }
 
+  // Settings → System: the dashboard for other devices (/dash), off by default.
+  const DASH_KEY = 'vl-dash';
+  function dashOn() {
+    try { return localStorage.getItem(DASH_KEY) === '1'; } catch (e) { return false; }
+  }
+
   const app = App.createHostApp({
     hub,
     storage: native.storage,
@@ -173,6 +179,7 @@
     joinUrl,
     qrSvg: App.qrSvg,
     language: phoneLanguage(),
+    dashOn,
   });
 
   window.FortyfallHost = {
@@ -319,10 +326,14 @@
     let firstState;
     const ready = new Promise((resolve) => { firstState = resolve; });
     master = client((s) => {
+      const before = setKey();
       gm = s;
+      // A change of the rules while the start screen is shown (also with a saved game), not made by the shell itself.
+      if (before && setKey() !== before && !quietRules && !busy && !mode) rulesEdited = true;
       if (s.settings) {
         window.I18N.setLang(s.settings.language);
         window.VLThemes.set(s.settings.theme);
+        document.body.classList.toggle('no-anim', s.settings.animations === false); // shell.css: no fade
       }
       firstState();
       if (!mode) renderStart();
@@ -374,6 +385,7 @@
   async function once(fn) {
     if (asking) return null;
     asking = true;
+    renderTabs();
     const v = shown;
     let el = null;
     try {
@@ -384,6 +396,7 @@
       return await fn();
     } finally {
       asking = false;
+      renderTabs();
       if (el && v === shown && el.isConnected) {
         focusPage(v);
         el.focus({ preventScroll: true });
@@ -419,11 +432,13 @@
     $('device').disabled = busy || !known;
     $('lan').disabled = busy || !known || !lan;
     $('continue').disabled = busy;
-    $('prefsOpen').disabled = busy || !known;
     // Joining a server needs neither the host nor the saved game.
     $('join').disabled = busy || !native.server;
-    $('joinLine').textContent = t(native.server ? 'app.joinText' : 'app.lanOff');
-    $('lanLine').textContent = t(lan ? 'app.lanText' : 'app.lanOff');
+    // The reason why a way is off, only while it is off.
+    $('joinLine').textContent = native.server ? '' : t('app.lanOff');
+    $('joinLine').hidden = !!native.server;
+    $('lanLine').textContent = lan ? '' : t('app.lanOff');
+    $('lanLine').hidden = !!lan;
     const last = joining.last();
     $('joinAgain').hidden = !last;
     $('joinAgain').disabled = busy;
@@ -432,8 +447,27 @@
     $('quickGo').classList.toggle('primary', !game);
     if (stale) setMessage(t('app.staleQ'), null);
     renderQuick();
+    renderTabs();
     window.I18N.apply();
   }
+
+  // The tabs at the bottom: Settings wait for the host like the start screen; Ruleset and History also for a question
+  // that is open. Players stays off: there is no game without players (the button is disabled in index.html).
+  function renderTabs() {
+    const known = stale || !!gm;
+    $('prefTabSystem').disabled = busy || !known;
+    $('prefTabRules').disabled = busy || asking || !gm;
+    $('prefTabHistory').disabled = busy || asking || !gm;
+    syncTabs();
+  }
+
+  // The bar shows with the start screen or the settings, never in a game or while joining.
+  function syncTabs() {
+    const on = !($('start').hidden && $('prefs').hidden);
+    $('tabs').hidden = !on;
+    document.body.classList.toggle('tabbed', on);
+  }
+  for (const id of ['start', 'prefs']) new MutationObserver(syncTabs).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
 
   // ---------- settings without a game
 
@@ -474,6 +508,10 @@
     $('prefVibrate').checked = vibrate();
     $('prefReset').disabled = !(stale || savedGame()); // nothing to reset without a saved game
     window.I18N.apply();
+    for (const b of document.querySelectorAll('#prefSystem .info-btn')) {
+      b.setAttribute('aria-label', t('info.open') + ': ' + b.closest('.info-row').querySelector('[data-i18n]').textContent);
+      if (b.getAttribute('aria-expanded') === 'true') b.click(); // closed after a change of language
+    }
   }
 
   async function setPref(change) {
@@ -484,45 +522,74 @@
     renderPrefs();
   }
 
-  function showPrefs() {
+  // The settings open at a tab: System, or a console tab in a frame (Ruleset, History), loaded when it is first opened.
+  function showPrefs(name = 'System') {
     renderPrefs();
-    $('prefTabRules').disabled = !gm; // with a game of another version the host waits for the answer first
-    openPrefTab('System');
     $('start').hidden = true;
     $('prefs').hidden = false;
     $('prefsTitle').focus();
+    renderTabs();
+    return openPrefTab(name);
   }
 
-  // The tabs: System is the shell's own, Ruleset is the one of the console.
-  const PREF_TABS = ['System', 'Rules'];
+  // The tabs whose page is a frame of the console (the value is its ?only= page).
+  const FRAMES = { Rules: 'rules', History: 'history' };
+  const PREF_TABS = ['System', 'Rules', 'History'];
+  const TAB_IDS = ['tabPlay', 'prefTabPeople', 'prefTabRules', 'prefTabHistory', 'prefTabSystem'];
+  function markTab(current) {
+    for (const id of TAB_IDS) {
+      $(id).setAttribute('aria-selected', String(id === current));
+      $(id).tabIndex = id === current ? 0 : -1;
+    }
+  }
+
+  let tabTurn = 0; // the last tab chosen wins while the saved game is still loading
   async function openPrefTab(name) {
-    if (name === 'Rules' && !$('prefRules').firstChild) {
-      // A saved game that waits is loaded for it, as Continue does: its rules are shown.
+    const turn = ++tabTurn;
+    if (FRAMES[name] && !$('pref' + name).firstChild) {
+      // A saved game that waits is loaded for it, as Continue does: its pages are shown.
       if (gm.restore) await master.ask('admin:restore', { restore: true });
-      if ($('prefs').hidden) return; // left meanwhile
+      if ($('prefs').hidden || turn !== tabTurn) return; // left meanwhile
       const frame = document.createElement('iframe');
-      frame.title = t('con.rules');
-      frame.src = '/admin?rules';
-      $('prefRules').replaceChildren(frame);
+      frame.title = t('con.' + FRAMES[name]);
+      hideWhileLoading(frame);
+      frame.addEventListener('load', () => frame.classList.remove('opening'));
+      frame.src = '/admin?only=' + FRAMES[name];
+      $('pref' + name).replaceChildren(frame);
     }
-    for (const x of PREF_TABS) {
-      $('pref' + x).hidden = x !== name;
-      $('prefTab' + x).setAttribute('aria-selected', String(x === name));
-      $('prefTab' + x).tabIndex = x === name ? 0 : -1;
-    }
+    for (const x of PREF_TABS) $('pref' + x).hidden = x !== name;
+    markTab('prefTab' + name);
+    $('prefsTitle').dataset.i18n = 'con.' + name.toLowerCase();
+    $('prefsTitle').textContent = t($('prefsTitle').dataset.i18n);
   }
 
-  function closePrefs() {
+  // The frame of the open tab (Ruleset or History) goes. What is open inside it closes first (false), for a tab only
+  // a dialog and not an explanation. A number still being typed counts.
+  function dropFrame(byTab) {
+    const box = Object.keys(FRAMES).map((x) => $('pref' + x)).find((el) => el.firstChild);
+    if (!box) return true;
+    const frame = box.firstChild;
+    const page = frame.contentWindow;
+    if (page.VL && (!byTab || page.VL.topDialog()) && page.VL.closeLayer()) return false;
+    if (page.document.activeElement) page.document.activeElement.blur();
+    frame.remove();
+    return true;
+  }
+
+  // Another tab: the settings open at it, or the open tab changes. Leaving a frame tab drops its frame, as leaving the settings does.
+  function goTab(name) {
+    if ($('prefs').hidden) return showPrefs(name);
+    const open = PREF_TABS.find((x) => !$('pref' + x).hidden);
+    if (FRAMES[open] && open !== name && !dropFrame(true)) return;
+    return openPrefTab(name);
+  }
+
+  // Play: back to the start screen. A question inside the open frame closes first, the frame goes.
+  function closePrefs(byTab = false) {
     if ($('prefs').hidden) return false;
-    const frame = $('prefRules').firstChild;
-    if (frame) {
-      const page = frame.contentWindow;
-      if (page.VL && page.VL.closeLayer()) return true; // a question of the page
-      if (page.document.activeElement) page.document.activeElement.blur(); // a number that is still being typed counts
-      frame.remove();
-    }
+    if (!dropFrame(byTab)) return true;
     $('prefs').hidden = true;
-    showStart($('prefsOpen'));
+    showStart($('tabPlay'));
     return true;
   }
 
@@ -533,12 +600,24 @@
   // Chosen on this screen: sent to the host before the next new game. Until then the list follows the settings.
   let quickChosen = false;
   let quickRules = ''; // the ruleset at that moment: a later change there counts more than the choice
+  // Rules changed on the start screen directly before: quickplay then uses them ('current'), not the defaults of a mode.
+  let rulesEdited = false;
+  let quietRules = false; // the shell changes the settings itself (freshGame, sendChosenMode): not a change of the rules
   const rulesKey = () => {
     const s = gm && gm.settings;
     return s ? JSON.stringify([s.format, s.startingLife, s.goal, s.steps, s.sharedLife, s.cmdLethal, s.parts, s.opts]) : '';
   };
+  const setKey = () => (gm && gm.settings ? rulesKey() + JSON.stringify([gm.settings.turnTimer, gm.settings.cmdAffectsLife]) : '');
+  // Not simply the defaults of a mode in the list.
+  const customRules = () => {
+    const s = gm && gm.settings;
+    return !!s && (!App.formats.some((f) => f.id === s.format && f.life != null && f.id !== 'custom') || !!s.turnTimer || s.cmdAffectsLife === false);
+  };
+  const currentOffered = () => rulesEdited && !!gm && customRules();
 
-  const quickFormat = () => App.formats.find((f) => f.id === quickMode);
+  const quickFormat = () => (quickMode === 'current'
+    ? { id: gm.settings.format, shared: !!gm.settings.sharedLife }
+    : App.formats.find((f) => f.id === quickMode));
 
   // How many can play here: 2 to 4 on a phone, up to 8 on a large screen.
   const quickCounts = () => window.VL.quickCounts(quickFormat(), window.VLShared.maxSeats(innerWidth, innerHeight));
@@ -547,13 +626,16 @@
     const formats = App.formats.filter((f) => f.life != null && f.id !== 'custom');
     const set = gm && gm.settings && gm.settings.format;
     if (!busy && quickRules && rulesKey() && quickRules !== rulesKey()) quickChosen = false;
-    if (!quickChosen && formats.some((f) => f.id === set)) quickMode = set;
-    if (!formats.some((f) => f.id === quickMode)) quickMode = formats[0].id;
+    const offer = currentOffered();
+    if (!quickChosen && offer) quickMode = 'current';
+    else if (!quickChosen && formats.some((f) => f.id === set)) quickMode = set;
+    if (!formats.some((f) => f.id === quickMode) && !(offer && quickMode === 'current')) quickMode = formats[0].id;
     const select = $('quickMode');
-    const key = formats.map((f) => f.id).join(' ');
+    const key = window.I18N.lang + ' ' + formats.map((f) => f.id).join(' ') + (offer ? ' current' : ''); // names change with the language
     if (select.dataset.key !== key) {
       select.dataset.key = key;
       select.textContent = '';
+      if (offer) select.add(new Option(t('app.quickCurrent'), 'current'));
       for (const f of formats) select.add(new Option(window.VL.formatName(f), f.id));
     }
     select.value = quickMode;
@@ -578,7 +660,9 @@
       b.setAttribute('aria-pressed', String(Number(b.textContent) === quickCount));
       b.disabled = busy;
     }
-    $('quickLine').textContent = t('app.quickLine', { n: quickCount, mode: window.VL.formatName(quickFormat()) });
+    // The text follows the language too: the attributes are what I18N.apply() reads.
+    $('quickGo').dataset.i18nParams = JSON.stringify({ n: quickCount });
+    $('quickGo').textContent = t('app.quickStart', { n: quickCount });
   }
 
   // The host makes the players and starts (server/core/quick.js). Their logins are stored as the seats of this device
@@ -591,9 +675,10 @@
 
   // The mode chosen here goes to the host before a new game; after that the list follows the settings again.
   async function sendChosenMode() {
-    if (!quickChosen) return;
+    if (!quickChosen || quickMode === 'current') return;
     quickChosen = false;
-    await master.ask('admin:settings', { format: quickMode });
+    quietRules = true;
+    try { await master.ask('admin:settings', { format: quickMode }); } finally { quietRules = false; }
   }
 
   async function quickplay() {
@@ -617,6 +702,7 @@
       return;
     }
     quickChosen = false; // quickSetup sent the mode
+    rulesEdited = false;
     rememberMode('device');
     goDevice();
   }
@@ -673,11 +759,14 @@
   async function freshGame() {
     await startHost();
     await openMaster();
-    if (wanted) await master.ask('admin:settings', wanted);
-    wanted = null;
-    const game = savedGame();
-    if (game && game.restore) await master.ask('admin:restore', { restore: false });
-    else if (game) await master.ask('admin:resetAll', {});
+    quietRules = true;
+    try {
+      if (wanted) await master.ask('admin:settings', wanted);
+      wanted = null;
+      const game = savedGame();
+      if (game && game.restore) await master.ask('admin:restore', { restore: false });
+      else if (game) await master.ask('admin:resetAll', {});
+    } finally { quietRules = false; }
     forgetLogins();
     stale = false;
   }
@@ -690,6 +779,7 @@
     try { await freshGame(); } catch (e) { /* the saved game stays, the button is still there */ }
     busy = false;
     renderPrefs();
+    renderTabs();
   }
 
   async function chooseNew(kind) {
@@ -729,6 +819,7 @@
       busy = false;
     }
     await sendChosenMode();
+    rulesEdited = false;
     if (kind === 'lan') {
       goLan();
     } else {
@@ -794,11 +885,20 @@
 
   // ---------- game: the pages and the menu
 
+  // A page that is still loading is not seen (shell.css): the page before it stays until then, at most this long.
+  const LOADING_MS = 1500;
+  function hideWhileLoading(frame) {
+    frame.classList.add('opening');
+    clearTimeout(frame.openTimer);
+    frame.openTimer = setTimeout(() => frame.classList.remove('opening'), LOADING_MS);
+  }
+
   function addView(name, route) {
     const frame = document.createElement('iframe');
     const v = views[name] = { frame, route, opening: route };
     if (name === 'other') givenUrl = null;
     frame.className = 'page-view';
+    hideWhileLoading(frame);
     frame.title = t('app.frame');
     frame.addEventListener('load', () => {
       if (views[name] !== v) return;
@@ -808,6 +908,7 @@
       try {
         if (v.opening && frame.contentWindow.location.pathname !== v.opening.split('?')[0]) return;
       } catch (e) { /* not reachable */ }
+      frame.classList.remove('opening');
       v.opening = null;
       focusPage(v);
     });
@@ -826,9 +927,13 @@
     return v.route;
   }
 
-  function removeView(name) {
-    if (views[name]) views[name].frame.remove();
+  // later: the page stays below the one that fades in (shell.css).
+  function removeView(name, later = false) {
+    const v = views[name];
     views[name] = null;
+    if (!v) return;
+    v.frame.inert = true;
+    if (later) setTimeout(() => v.frame.remove(), 200); else v.frame.remove();
   }
 
   // The page that is shown gets the focus, so keys work in it at once.
@@ -838,7 +943,7 @@
   }
 
   function showView(v) {
-    if (v === views.play) removeView('other');
+    if (v === views.play) removeView('other', true);
     shown = v;
     for (const x of [views.play, views.other]) {
       if (!x) continue;
@@ -856,19 +961,21 @@
       v = addView(name, route);
     } else if (routeOf(v) !== route) {
       if (name === 'other') givenUrl = null;
+      hideWhileLoading(v.frame);
       v.frame.src = v.route = v.opening = route;
     }
     showView(v);
   }
 
-  // The menu's entries: id, text, icon, page (none: Leave).
+  // The menu's entries: id, text, icon, page (none: Leave). While a game runs, the first entry says so.
   function menuItems() {
+    const game = gm && gm.phase === 'running' && 'app.backToGame';
     return [
       ...(mode === 'lan'
-        ? [['players', 'app.players', 'players', '/play'], ['dashboard', 'app.dashboard', 'dashboard', '/dash']]
-        : [['table', 'app.table', 'table', '/play']]),
+        ? [['players', game || 'app.players', 'players', '/play'], ['dashboard', 'app.dashboard', 'dashboard', '/dash']]
+        : [['table', game || 'app.table', 'table', '/play']]),
       ['settings', 'app.console', 'system', '/admin'],
-      ['leave', 'app.leave', 'leave'],
+      ['leave', 'app.toHome', 'leave'],
     ].map(([id, key, icon, route]) => ({ id, label: t(key), icon, route }));
   }
 
@@ -889,6 +996,14 @@
     bars, // for the pages: themes.js
     cut: null, // the same; tellCut
     hosting: () => mode === 'lan', // other phones can join
+    // The dashboard for other devices (/dash): the setting is kept here and the host app shows the new link.
+    dashboard: {
+      on: dashOn,
+      set(on) {
+        try { localStorage.setItem(DASH_KEY, on ? '1' : '0'); } catch (e) { /* storage blocked */ }
+        app.refresh();
+      },
+    },
     openMenu,
     // The Cancel of the join form: back to the lobby while other phones can join, else to the start screen.
     leave: () => (mode === 'lan' ? showGame('/admin') : leaveGame()),
@@ -899,6 +1014,8 @@
     },
     // From the end of a game to the start screen. It only asks when other phones would lose the game.
     home: () => leaveGame(mode === 'lan' && remotes.size > 0),
+    // The red Stop of an own network server: asks, then back to the start screen (the phones lose the game).
+    stopServer: async () => { if (await askDialog(t('app.stopServerQ'), t('app.stopServer'), true)) leaveGame(false); },
     ...(lan && { syncAwake }), // the setting has changed (keepawake.js)
     haptic(kind, from) {
       if (vibrate() && (!from || !shown || from === shown.frame.contentWindow)) ui.haptic(kind);
@@ -934,6 +1051,7 @@
     inGame(false);
     $('game').hidden = true;
     $('start').hidden = false;
+    markTab('tabPlay');
     renderStart();
     // The first button that can be used, so a keyboard or a screen reader starts where the eye does.
     (from || ($('continueBox').hidden ? $('quickGo') : $('continue'))).focus();
@@ -1025,13 +1143,17 @@
   $('join').onclick = joining.show;
   $('joinAgain').onclick = joining.openLast;
   $('startSettings').onclick = () => native.openSettings();
-  $('prefsOpen').onclick = showPrefs;
-  $('prefsBack').onclick = closePrefs;
-  for (const x of PREF_TABS) $('prefTab' + x).onclick = () => openPrefTab(x);
-  document.querySelector('.pref-tabs').onkeydown = (e) => {
+  $('tabPlay').onclick = () => closePrefs(true);
+  $('prefTabSystem').onclick = () => goTab('System');
+  $('prefTabRules').onclick = () => goTab('Rules');
+  $('prefTabHistory').onclick = () => goTab('History');
+  // Arrow keys move the focus between the enabled tabs, as before.
+  $('tabs').onkeydown = (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const to = $(document.activeElement.id === 'prefTabRules' ? 'prefTabSystem' : 'prefTabRules');
-    if (!to.disabled) to.focus();
+    const tabs = TAB_IDS.map((id) => $(id)).filter((b) => !b.disabled);
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length].focus();
   };
   $('prefLang').onchange = (e) => setPref({ language: e.target.value });
   $('prefTheme').onchange = (e) => setPref({ theme: e.target.value });
@@ -1048,7 +1170,7 @@
     try { localStorage.setItem(VIBRATE_KEY, e.target.checked ? '1' : '0'); } catch (err) { /* storage blocked */ }
   };
   $('prefReset').onclick = resetAll;
-  $('quickMode').onchange = (e) => { quickMode = e.target.value; quickChosen = true; quickRules = rulesKey(); renderQuick(); };
+  $('quickMode').onchange = (e) => { quickMode = e.target.value; quickChosen = true; quickRules = rulesKey(); rulesEdited = false; renderQuick(); };
   $('quickGo').onclick = quickplay;
   // A window that gets larger or smaller changes how many can play here.
   window.addEventListener('resize', () => { if (!mode) renderQuick(); });
@@ -1062,6 +1184,7 @@
   });
   window.addEventListener('pagehide', () => { app.flush().catch(() => {}); });
 
-  joining.init({ native, ui, inGame, close: () => showStart($('join')) });
+  joining.init({ native, ui, inGame, close: () => showStart($('join')), ports: PORTS });
+  window.VL.infoButtons();
   boot();
 })();

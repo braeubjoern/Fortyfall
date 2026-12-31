@@ -119,6 +119,7 @@ test('own address: from ALLOWED_HOSTS or the console, used in links and QR codes
     }
     assert.equal((await get(own.port, 'magic.example.org')).status, 403);
     assert.deepEqual(await call(gm, 'admin:settings', { publicUrl: 'Magic.example.org/' }), { ok: true });
+    assert.equal(JSON.parse((await get(own.port, `192.168.1.5:${own.port}`, '/healthz')).body).name, 'magic.example.org', 'found by its IP, shown with its domain');
     await nextState(gm, (st) => st.ownAddress === 'https://magic.example.org');
     const [p] = await joinPlayers(own, 1);
     assert.match((await call(gm, 'admin:claimCode', { id: p.id })).url, /^https:\/\/magic\.example\.org\/play\?claim=/);

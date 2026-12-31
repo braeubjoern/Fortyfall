@@ -216,11 +216,17 @@ check('unknown paths get 404', async () => {
   expect(r.status === 404, `status ${r.status}`);
 });
 
+// /dash is the dashboard (the console's page, see routes.json "lan"); its scripts are served too. The shell and the host are not.
 check('the pages of the app are not served', async () => {
-  for (const target of ['/admin', '/dash', '/dashboard.html', '/index.html', '/console.js', '/host.js', '/shell.js', '/native.js']) {
+  for (const target of ['/admin', '/index.html', '/host.js', '/shell.js', '/native.js']) {
     const r = await raw({ target });
     expect(r.status === 404, `${target} status ${r.status}`);
   }
+});
+
+check('GET /dash gives the dashboard as HTML', async () => {
+  const r = await raw({ target: '/dash' });
+  expect(r.status === 200 && /^text\/html/.test(r.headers['content-type'] || ''), `status ${r.status}`);
 });
 
 check('no file outside lan/ is served', async () => {

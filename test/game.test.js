@@ -14,7 +14,7 @@ before(() => { srv = startCore(); });
 async function reset(gm) {
   await call(gm, 'admin:resetAll');
   await call(gm, 'admin:toLobby');
-  await call(gm, 'admin:settings', { format: 'commander', cmdAffectsLife: true, autoStart: true, turnTimer: null, parts: { attack: false } });
+  await call(gm, 'admin:settings', { format: 'commander', cmdAffectsLife: true, startMode: 'auto', turnTimer: null, parts: { attack: false } });
 }
 const playerIn = (st, id) => st.players.find((p) => p.id === id);
 
@@ -233,6 +233,21 @@ test('markers: cleared on a new game and when the holder leaves', async () => {
   await nextState(gm, (st) => st.phase === 'lobby' && st.markers.monarch === null);
 });
 
+test('markers: a player who conceded cannot take one, a living player can', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const [a, b] = await joinPlayers(srv, 2);
+  await call(gm, 'admin:start');
+  await nextState(gm, (st) => st.phase === 'running');
+  await call(a.socket, 'player:concede', { on: true });
+  await nextState(gm, (st) => playerIn(st, a.id).conceded);
+  assert.deepEqual(await call(a.socket, 'player:marker', { kind: 'monarch', on: true }), { error: 'err.notPossible' }, 'conceded');
+  assert.deepEqual(await call(a.socket, 'player:marker', { kind: 'initiative', on: true }), { error: 'err.notPossible' }, 'conceded');
+  assert.deepEqual(await call(b.socket, 'player:marker', { kind: 'monarch', on: true }), { ok: true }, 'alive');
+  const st = await nextState(gm, (st) => st.markers.monarch === b.id);
+  assert.equal(st.markers.initiative, null);
+});
+
 test('changes: taps merge within 3 seconds, the console is marked', async () => {
   const gm = await admin(srv);
   await reset(gm);
@@ -449,16 +464,16 @@ test('Two-Headed Giant: team mates share one life total, one loss loses the team
 test('settings: the automatic draw of the starting player can be turned off', async () => {
   const gm = await admin(srv);
   await reset(gm);
-  assert.equal(gm.last.settings.autoStart, true);
+  assert.equal(gm.last.settings.startMode, 'auto');
   await joinPlayers(srv, 2);
   await call(gm, 'admin:start');
   let st = await nextState(gm, (st) => st.phase === 'running');
   assert.ok(st.startPlayerId, 'drawn by default');
 
   await call(gm, 'admin:toLobby');
-  await call(gm, 'admin:settings', { autoStart: false, turnTimer: 0 });
+  await call(gm, 'admin:settings', { startMode: 'manual', turnTimer: 0 });
   await call(gm, 'admin:start');
-  st = await nextState(gm, (st) => st.phase === 'running' && st.settings.autoStart === false);
+  st = await nextState(gm, (st) => st.phase === 'running' && st.settings.startMode === 'manual');
   assert.equal(st.startPlayerId, null, 'no starting player');
   assert.equal(st.turn.status, 'off', 'turns wait for the draw');
   assert.equal((await call(gm, 'admin:turn', { action: 'fixOrder' })).error !== undefined, true);
@@ -652,6 +667,53 @@ test('drain: team mates are no opponents; a team with shared life loses for each
   await call(gm, 'admin:settings', { sharedLife: false });
 });
 
+test('drain sum: only the life that was really lost comes back (an opponent stops at 0)', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const [a, b, c] = await joinPlayers(srv, 3);
+  await call(gm, 'admin:settings', { opts: { belowZero: false } });
+  await call(gm, 'admin:start');
+  await call(gm, 'admin:life', { id: b.id, value: 3 });
+  const lives = (st) => [a, b, c].map((x) => playerIn(st, x.id).life);
+  await call(a.socket, 'player:drain', { n: 10, gain: 'sum' });
+  await nextState(gm, (st) => String(lives(st)) === String([53, 0, 30]));
+  await call(a.socket, 'player:undo');
+  await nextState(gm, (st) => String(lives(st)) === String([40, 3, 40]));
+  await call(gm, 'admin:settings', { opts: { belowZero: true } });
+});
+
+test('commander damage that took no life: switching back to one commander gives nothing back', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const [a, b] = await joinPlayers(srv, 2);
+  await call(gm, 'admin:settings', { opts: { belowZero: false } });
+  await call(gm, 'admin:start');
+  await call(gm, 'admin:life', { id: a.id, value: 4 });
+  await call(b.socket, 'player:partner', { on: true });
+  await nextState(gm, (st) => playerIn(st, b.id).partner);
+  await call(gm, 'admin:cmd', { id: a.id, fromId: b.id, delta: 5, slot: 2 });
+  await call(gm, 'admin:cmd', { id: a.id, fromId: b.id, delta: 5, slot: 2 });
+  await nextState(gm, (st) => playerIn(st, a.id).life === 0 && VL.cmdValue(playerIn(st, a.id), b.id, 2) === 10);
+  await call(b.socket, 'player:partner', { on: false });
+  const st = await nextState(gm, (st) => !playerIn(st, b.id).partner);
+  assert.equal(playerIn(st, a.id).life, 4, 'the damage that took no life gives no life back');
+  await call(gm, 'admin:settings', { opts: { belowZero: true } });
+});
+
+test('commander damage that took no life: counting it down gives back only the life taken', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const [a, b] = await joinPlayers(srv, 2);
+  await call(gm, 'admin:settings', { opts: { belowZero: false } });
+  await call(gm, 'admin:start');
+  await call(gm, 'admin:life', { id: a.id, value: 4 });
+  await call(gm, 'admin:cmd', { id: a.id, fromId: b.id, delta: 5, slot: 1 });
+  await nextState(gm, (st) => playerIn(st, a.id).life === 0);
+  await call(gm, 'admin:cmd', { id: a.id, fromId: b.id, delta: -5, slot: 1 });
+  await nextState(gm, (st) => playerIn(st, a.id).life === 4 && VL.cmdValue(playerIn(st, a.id), b.id) === 0);
+  await call(gm, 'admin:settings', { opts: { belowZero: true } });
+});
+
 test('concede: out of the game but still shown, can be taken back, cleared by a new game', async () => {
   const gm = await admin(srv);
   await reset(gm);
@@ -712,6 +774,16 @@ test('rules: format and goal are locked while a game runs, not after it is won',
   await call(b.socket, 'player:concede', { on: true });
   assert.equal((await call(gm, 'admin:settings', { format: 'brawl' })).ok, true);
   assert.equal(playerIn(await nextState(gm, (s) => s.settings.format === 'brawl'), a.id).life, 40, 'the finished game stays as it was');
+});
+
+test('rules: in a running game with a goal, points and life cannot change into each other', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  await joinPlayers(srv, 2);
+  assert.equal((await call(gm, 'admin:settings', { startingLife: 0, goal: 20 })).ok, true);
+  await call(gm, 'admin:start');
+  assert.equal((await call(gm, 'admin:settings', { startingLife: 20 })).error, 'err.modeLocked');
+  assert.equal((await call(gm, 'admin:settings', { startingLife: 0, language: 'en' })).ok, true, 'the rest can be changed');
 });
 
 test('rules: life buttons follow the steps, parts that are off are refused', async () => {

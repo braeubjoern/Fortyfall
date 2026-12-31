@@ -20,12 +20,18 @@
   // Not in the Android TV app, which adds VibeLifeTV/<version> to its user agent: there they are plain text.
   // keeps the old name: the token of the TV app's user agent, see DashActivity.java
   const TV_APP = /\bVibeLifeTV\//.test(navigator.userAgent);
+  // In the phone app they open in the app, like the join button.
   function link(el, url) {
     if (TV_APP) { el.textContent = url; return; }
     const a = document.createElement('a');
-    a.href = url;
-    a.target = '_blank';
-    a.rel = 'noopener';
+    if ((VL.shell() || VL.inServerView) && url) {
+      const u = new URL(url);
+      a.href = u.pathname + u.search;
+    } else {
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+    }
     a.textContent = url;
     el.replaceChildren(a);
   }
@@ -41,15 +47,19 @@
       link($('joinUrl'), info.url);
       $('consoleQr').innerHTML = info.svg;
       link($('consoleJoinUrl'), info.url);
-      // The help is about the firewall of the computer that runs the app: not for a container.
-      $('fwHint').parentElement.classList.toggle('hidden', !!info.container);
       if (join) {
-        // Firewall hint with the port the phones actually use.
-        $('fwHint').dataset.i18nParams = JSON.stringify({ port: new URL(info.url).port || (info.url.startsWith('https:') ? '443' : '80') });
-        I18N.apply($('fwHint').parentElement);
+        // The help names the port the phones actually use.
+        const port = JSON.stringify({ port: new URL(info.url).port || (info.url.startsWith('https:') ? '443' : '80') });
+        for (const el of document.querySelectorAll('[data-help="loads"]')) el.dataset.i18nParams = port;
+        I18N.apply($('consoleHelp'));
       }
       $('dashUrl').classList.toggle('hidden', !info.dashUrl);
       link($('dashUrl'), info.dashUrl);
+      // The phone app's dashboard address: only while it is on (empty = off).
+      for (const el of document.querySelectorAll('.app-dash-url')) {
+        el.classList.toggle('hidden', !info.dashUrl);
+        link(el, info.dashUrl || '');
+      }
       $('leadQr').parentElement.classList.toggle('hidden', !info.adminUrl);
       $('leadQr').innerHTML = info.adminSvg || '';
       link($('leadUrl'), info.adminUrl || '');
@@ -78,34 +88,54 @@
   socket.on('state', (s) => {
     if (VL.checkVersion(s)) return; // server updated: reloading with fresh files
     state = s;
-    $('appVersion').textContent = s.version ? `v${s.version}` : '';
-    const adr = `${s.localHost || ''} ${s.ownAddress || ''}`;
+    $('appVersion').textContent = s.version ? `v${s.shownVersion || s.version}` : '';
+    const adr = `${s.localHost || ''} ${s.ownAddress || ''} ${!!s.dash}`; // s.dash: the link is loaded again when it changes
     if (adr !== addresses) { addresses = adr; loadQr(); }
     clockOffset = s.serverNow - Date.now();
     VLThemes.set(s.settings.theme);
-    if (I18N.setLang(s.settings.language)) { setTitle(); $('board').innerHTML = ''; } // rebuild everything in the new language
+    if (I18N.setLang(s.settings.language)) { setTitle(); VL.setHtml($('board'), ''); } // rebuild everything in the new language
     render();
-    if (MODE !== 'admin') { drawView.seen(s); rollSeen(s.roll); }
+    if (MODE !== 'admin' && !dashOff()) { drawView.seen(s); startRoll.sync(); rollSeen(s.roll); }
   });
+
+  // A dashboard on another device of the phone app while the phone's dashboard is off: no game, only a text.
+  function dashOff() {
+    return MODE !== 'admin' && !!state.app && !state.dash && !VL.shell();
+  }
 
   function render() {
     const running = state.phase === 'running';
     $('formatName').textContent = VL.formatLabel(state);
-    $('turnInfo').innerHTML = turnInfoHtml();
+    VL.setHtml($('turnInfo'), turnInfoHtml());
     const bar = VL.gameBarHtml(state);
-    if ($('gameBar').dataset.html !== bar) { $('gameBar').dataset.html = bar; $('gameBar').innerHTML = bar; }
+    VL.setHtml($('gameBar'), bar);
     $('lobby').classList.toggle('hidden', running);
     $('board').classList.toggle('hidden', !running);
+    const off = dashOff();
+    document.body.classList.toggle('dash-off', off);
+    // Another device of the phone app: no link to the game master.
+    $('adminBtn').classList.toggle('hidden', MODE !== 'admin' && !!state.app && !VL.shell());
+    document.body.classList.toggle('no-anim', state.settings.animations === false); // display.css: no flashing, glow or entrance
+    if (off) { clearGameOverlays(); return; }
     if (MODE !== 'admin') {
       if (running) renderBoard();
       else { clearGameOverlays(); renderLobby(); }
+      // Guests for the next game: one quiet line while a game runs.
+      const next = running ? state.waiting || [] : [];
+      $('nextGame').classList.toggle('hidden', !next.length);
+      $('nextGame').innerHTML = next.length ? t('next.dash', { names: next.map((p) => VL.esc(p.name)).join(', ') }) : '';
+    } else {
+      VLConnectHelp.update($('consoleHelp'), state);
     }
     if (MODE === 'admin') consoleUi.render();
   }
 
-  // Avatar with a green (connected) or red (not connected) frame.
-  const avatar = (p, cls = '') =>
-    `<span class="av ${cls} ${p.connected ? 'on' : 'off'}" title="${t(p.connected ? 'av.on' : 'av.off')}">${VL.avatarSvg(state, p)}</span>`;
+  // Avatar; a disconnected player gets a symbol, low life a red outline (class 'low').
+  const avatar = (p, cls = '') => {
+    const low = VL.lowLife(p, state);
+    const title = t(p.connected ? 'av.on' : 'av.off') + (low ? ', ' + t('av.low') : '');
+    return `<span class="av ${cls} ${p.connected ? 'on' : 'off'}${low ? ' low' : ''}" title="${title}">${VL.avatarSvg(state, p)}</span>`;
+  };
 
   // ---------------------------------------------------------------- turn info (top bar)
   function turnInfoHtml() {
@@ -120,7 +150,7 @@
     return t('turn.now', { n: tn.number, name: VL.esc(p ? p.name : '–') }) + '<span class="tt" data-turn-timer></span>'
       + (VL.inCombat(state) ? ` <span class="tt-combat">${VL.icon('attack')}${t('turn.combat')}</span>` : '');
   }
-  setInterval(() => VL.tickTimers(state, clockOffset), 250);
+  setInterval(() => { VL.tickTimers(state, clockOffset); drawNext(); }, 250);
   // The change badge on a tile goes away 4 s after the change (a new state brings the next one).
   setInterval(() => {
     const now = Date.now() + clockOffset;
@@ -135,7 +165,7 @@
     rollView.drop();
     rollView.hide();
     $('fx').innerHTML = '';
-    $('board').innerHTML = ''; // next game starts without "life changed" comparisons
+    VL.setHtml($('board'), ''); // next game starts without "life changed" comparisons
   }
 
   // ---------------------------------------------------------------- lobby
@@ -145,7 +175,7 @@
     // A saved game waits for the game master: no count and no seats, the sentence takes their place (names stay hidden).
     if (state.restore) {
       $('lobbyCount').textContent = '';
-      $('lobbyList').innerHTML = '';
+      VL.setHtml($('lobbyList'), '');
       return;
     }
     $('lobbyCount').textContent = `${state.players.length} / ${state.maxPlayers}`;
@@ -158,7 +188,7 @@
       </li>`;
     });
     for (let i = state.players.length; i < state.maxPlayers; i++) items.push(`<li class="empty">${t('lobby.free')}</li>`);
-    $('lobbyList').innerHTML = items.join('');
+    VL.setHtml($('lobbyList'), items.join(''));
   }
 
   // ---------------------------------------------------------------- board
@@ -322,7 +352,7 @@
       board.style.setProperty('--rows', rows);
       board.style.setProperty('--fs', fallbackFs(W, H, cols, rows));
       place = tablePlacement(cols, rows);
-      board.innerHTML = state.players.map(tile).join('') + (n > 1 && cols * rows > n ? statTile(cols * rows - n) : '');
+      VL.setHtml(board, state.players.map(tile).join('') + (n > 1 && cols * rows > n ? statTile(cols * rows - n) : ''));
     } else {
       // One framed box per team; players without a team get their own unframed box.
       const sides = VL.sides(state);
@@ -331,7 +361,7 @@
       board.style.setProperty('--cols', gc);
       board.style.setProperty('--rows', gr);
       const cw = W / gc, ch = H / gr;
-      board.innerHTML = sides.map((sd) => {
+      VL.setHtml(board, sides.map((sd) => {
         const n = sd.players.length;
         const ih = ch - (sd.team ? 50 : 0);
         const c = bestCols(n, cw, ih);
@@ -342,7 +372,7 @@
           ${sd.team ? `<div class="side-label">${t('team', { n: sd.team })}${state.settings.sharedLife ? t('side.shared', { life: sd.players[0].life }) : ''}${out ? t('side.out') : ''}</div>` : ''}
           <div class="side-tiles">${sd.players.map(tile).join('')}</div>
         </div>`;
-      }).join('') + (gc * gr > sides.length ? statTile(gc * gr - sides.length) : '');
+      }).join('') + (gc * gr > sides.length ? statTile(gc * gr - sides.length) : ''));
     }
 
     if (state.settings.animations !== false) {
@@ -356,6 +386,16 @@
   }
 
   // ---------------------------------------------------------------- winner
+  // The countdown to the next game (state.next): a line under the recap, for the room. Not a button.
+  function drawNext() {
+    const el = $('winNext');
+    const n = state && state.next;
+    el.classList.toggle('hidden', !n);
+    if (!n) return;
+    const p = state.players.find((x) => x.id === n.by);
+    const left = Math.max(0, Math.ceil((n.at - (Date.now() + clockOffset)) / 1000));
+    el.textContent = t('next.starts', { name: p ? p.name : '–', n: left });
+  }
   let shownWinner = null; // key of the winner currently on screen, so it animates only once
   let shownRecap = null; // its HTML, so other updates do not draw the lines again
   function renderWinner(win) {
@@ -366,6 +406,7 @@
     ov.classList.toggle('has-recap', !!state.recap);
     const recap = VLRecap.html(state);
     if (recap !== shownRecap) { $('winRecap').innerHTML = recap; shownRecap = recap; }
+    drawNext();
     if (shownWinner !== key) {
       ov.classList.remove('hidden', 'pop');
       void ov.offsetWidth;
@@ -398,32 +439,26 @@
   // ---------------------------------------------------------------- start-player draw
   // public/draw-view.js, not in the console.
   const drawView = VLDraw.attach({ state: () => state, onStart: () => rollView.stop(), onEnd: () => rollView.flush() });
+  const startRoll = VLStartRoll.attach({ state: () => state, offset: () => clockOffset, mine: () => null, onEnd: () => rollView.flush() });
 
   // ---------------------------------------------------------------- dice and coin
   // The picture of a roll (public/roll-view.js). The start-player draw wins: a roll that arrives while it runs
   // is shown right after it.
-  const rollView = VLRoll.attach({ state: () => state, offset: () => clockOffset, busy: () => drawView.running });
+  const rollView = VLRoll.attach({ state: () => state, offset: () => clockOffset, busy: () => drawView.running || startRoll.running });
   const rollSeen = (roll) => rollView.seen(roll);
 
   // ---------------------------------------------------------------- dashboard extras
-  $('fsBtn').onclick = () => {
-    const el = document.documentElement;
-    if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-    else if (el.requestFullscreen || el.webkitRequestFullscreen) (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
-  };
-  if (VL.shell() || VL.inServerView) $('fsBtn').style.display = 'none'; // the phone app fills the screen anyway
   // The Android TV app shows the dashboard full screen anyway; instead it gets a reload button,
   // which keeps the focus (nothing else to select on the TV), so OK on the remote reloads.
   if (TV_APP) {
     document.body.classList.add('tv-app'); // lighter effects for the weak GPUs of TV boxes (display.css)
-    $('fsBtn').style.display = 'none';
     const reload = $('reloadBtn');
     reload.classList.remove('hidden');
     reload.onclick = () => location.reload();
     reload.focus();
   }
   if (MODE === 'dash') {
-    // Hide the mouse pointer and the fullscreen button when nobody is touching the dashboard.
+    // Hide the mouse pointer when nobody is touching the dashboard.
     let idleTimer;
     const wake = () => {
       document.body.classList.remove('idle');

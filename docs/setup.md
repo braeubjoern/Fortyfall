@@ -59,14 +59,14 @@ If phones cannot load the page while the computer can:
    - Fedora (firewalld): `sudo firewall-cmd --add-port=3000/tcp --permanent && sudo firewall-cmd --reload`
    - macOS/Windows: allow Node.js or Fortyfall when asked.
 
-The console shows the same help under **Phones can't connect?**, but not in the container.
+The console shows the same help under **Problems?**.
 
 ### Local name (`fortyfall.local`)
 
 Besides the IP address, the server is reachable as **`http://fortyfall.local:3000`** (`/play` for
 phones, `/dash` for the TV). The server answers the name queries itself (multicast DNS, also called
 Bonjour or Zeroconf), so the router needs no setup. The console shows this address beside the QR code.
-The QR code keeps the IP, which works on every device.
+The QR code takes the address the page was opened with. It keeps the IP only if the page was opened with the IP or on the server itself (localhost), so open the page with the IP if older Android phones are at the table.
 
 - It works on iPhone/iPad, macOS, Windows 10/11, Linux with Avahi (usually preinstalled) and Android 12
   or newer. Older Android devices may not resolve `.local` names: use the QR code or the IP there.
@@ -78,7 +78,7 @@ The QR code keeps the IP, which works on every device.
   keeps it.
 - The server also announces itself as the service `_vibelife._tcp` (DNS-SD, with port and version), so
   the TV app finds it without an address. The service keeps the project's old name. `/healthz` answers
-  with the version and the local name.
+  with the version, the name (the own address, if one is set) and `kind`: `docker`, `desktop`, `tv` or `server`.
 - On macOS the server only sees the answers of other devices with the permission *Privacy & Security →
   Local Network*, for the Fortyfall app or for Terminal.
 - **Change the name** in the console under *System → Network name*, or turn it off there. It takes effect
@@ -157,6 +157,8 @@ The address can also come from the [settings](#settings) at the start:
 | File | Contents |
 |------|----------|
 | `data/state.json` | Players, points, settings, table, turns (also the players' login tokens) |
+| `data/archive.json` | Saved players and played games (also the secret keys of the players) |
+| `data/archive.json.before-import` | Copy of it from before the latest import. To go back, stop the server and rename it to `archive.json` |
 | `data/admin.json` | PIN hash |
 | `data/proxy.json` | Address of the recognised reverse proxy |
 

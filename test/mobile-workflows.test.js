@@ -151,7 +151,7 @@ test('mobile-android.yml: builds, tests, runs the conformance suite and signs or
     'assembleRelease',
     'bundleRelease',
   ]) assert.ok(src.includes(step), `step: ${step}`);
-  for (const secret of ['FORTYFALL_ANDROID_KEYSTORE_BASE64', 'FORTYFALL_ANDROID_KEYSTORE_PASSWORD', 'FORTYFALL_ANDROID_KEY_ALIAS']) {
+  for (const secret of ['VIBELIFE_KEYSTORE_BASE64', 'VIBELIFE_KEYSTORE_PASSWORD', 'VIBELIFE_KEY_ALIAS']) {
     assert.ok(src.includes(`secrets.${secret}`), `uses ${secret}`);
   }
   assert.match(src, /RUNNER_TEMP/);
@@ -166,13 +166,31 @@ test('mobile-android.yml: builds, tests, runs the conformance suite and signs or
 
 test('mobile-ios.yml: macOS, Swift tests, conformance, simulator build without signing, screenshot', () => {
   const src = text('mobile-ios.yml');
-  assert.match(src, /runs-on: macos-/);
+  assert.match(src, /runs-on: xcode-27/);
   for (const step of ['swift test', 'lanserver-cli', 'mobile/conformance/bridge.mjs', 'CODE_SIGNING_ALLOWED=NO', 'iphonesimulator']) {
     assert.ok(src.includes(step), `step: ${step}`);
   }
   assert.match(src, /iOS 27|iPhoneSimulator27|27/, 'selects the Xcode with the iOS 27 SDK');
   assert.match(src, /signing|Signing/, 'says what the App Store signing still needs');
   assert.doesNotMatch(src, /FORTYFALL_LAN_URL|simctl|screenshot/, 'the app in the simulator is not checked here');
+});
+
+test('desktop.yml: the release also has the phone app, signed with the same key as the Android TV app', () => {
+  const src = text('desktop.yml');
+  for (const job of ['phone-android', 'phone-ios']) {
+    assert.match(src, new RegExp(`^  ${job}:$`, 'm'), `job: ${job}`);
+  }
+  assert.match(src, /^  release:\n[\s\S]*?needs: \[[^\]]*phone-android[^\]]*phone-ios[^\]]*\]/m, 'the release needs both phone jobs');
+  for (const line of src.split('\n')) {
+    if (!line.includes('secrets.')) continue;
+    assert.match(line, /^\s+[A-Z0-9_]+: \$\{\{ secrets\.[A-Z0-9_]+ \}\}$/, `secret only as an env value: ${line.trim()}`);
+  }
+  for (const step of ['mobile/scripts/ios-ipa.sh', 'mobile/scripts/altstore.mjs']) {
+    assert.ok(src.includes(step), `step: ${step}`);
+  }
+  assert.match(src, /cd mobile\/android[^\n]*assembleRelease/, 'assembleRelease for mobile/android');
+  const phoneIos = /^  phone-ios:\n([\s\S]*?)(?=^  release:)/m.exec(src)[1];
+  assert.match(phoneIos, /^    runs-on: xcode-27$/m, 'the job phone-ios runs on xcode-27');
 });
 
 test('CHANGELOG: the phone app has an entry for users, marked as test version', () => {

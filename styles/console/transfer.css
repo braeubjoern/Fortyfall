@@ -1,0 +1,12 @@
+/* Console: the transfer fold in tab System (console-transfer.js). Imported by styles/display.css. */
+@layer components {
+  .his-share { @apply mt-3 flex flex-col items-start gap-2; }
+  .his-pin { @apply font-heading font-bold tabular-nums text-accent-100; font-size: 2.4rem; letter-spacing: 0.1em; }
+  .his-find { @apply mt-3 grid gap-3; }
+  .his-start { @apply mt-3; }
+  .his-find .btn, .his-server { min-height: var(--tap); }
+  .his-server { @apply flex w-full min-w-0 items-center text-left; }
+  .his-phone { @apply flex min-w-0 flex-col gap-1 p-2 text-[0.85rem] text-ink-300; }
+  .his-field { @apply grid gap-1; }
+  .his-field input { min-height: var(--tap); }
+}

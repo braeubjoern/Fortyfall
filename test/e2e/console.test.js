@@ -4,6 +4,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { startServer, admin, call, nextState, joinPlayers, waitFor, PIN, AVATARS, launch } = require('../helpers');
+const { tab, openRules } = require('./browser-kit');
 
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { /* not installed: the tests are skipped */ }
@@ -41,8 +42,7 @@ async function login(p) {
   await p.waitForSelector('#adminView:not(.hidden)');
   return p;
 }
-const NAMES = ['game', 'players', 'seats', 'rules', 'system'];
-const tab = (p, name) => p.click('#tab-' + name);
+const NAMES = ['game', 'players', 'seats', 'rules', 'history', 'system'];
 const isOpen = (p, name) => p.waitForFunction((n) => document.querySelector('.con-panel:not([hidden])').getAttribute('aria-labelledby') === 'tab-' + n, name);
 const focused = (p) => p.evaluate(() => document.activeElement.id);
 // The server drops more than 20 messages per second of one page, a script is quicker than a hand.
@@ -70,8 +70,8 @@ test('console frame: no top bar, the page does not scroll, only the panel, at ev
             page: [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth],
             side: panel.scrollWidth - panel.clientWidth,
             content: panel.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight),
-            first: first.getBoundingClientRect().top,
-            tabs: [...document.querySelectorAll('.con-tab')].map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height, r.right <= innerWidth, r.bottom <= innerHeight, e.querySelector('span').scrollWidth <= e.clientWidth]; }),
+            first: first ? first.getBoundingClientRect().top : 0,
+            tabs: [...document.querySelectorAll('.con-tab')].filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height, r.right <= innerWidth, r.bottom <= innerHeight, e.querySelector('span').scrollWidth <= e.clientWidth]; }),
           };
         });
         assert.equal(m.bar, 0, `${at}: no top bar`);
@@ -80,7 +80,7 @@ test('console frame: no top bar, the page does not scroll, only the panel, at ev
         for (const t of m.tabs) assert.ok(t[0] >= 44 && t[1] >= 44 && t[2] && t[3] && t[4], `${at}: tab ${t}`);
         if (width === 390) {
           assert.ok(m.content >= 360, `${at}: content ${m.content} px wide`);
-          assert.ok(m.first < 110, `${at}: first control at ${m.first} px`);
+          if (name !== 'history') assert.ok(m.first < 110, `${at}: first control at ${m.first} px`); // the empty History starts with two hints, its import button is below them.
         }
       }
     }
@@ -97,6 +97,7 @@ test('console frame: no top bar, the page does not scroll, only the panel, at ev
 test('console login: field and button lie inside the screen, the addresses below them', { skip }, () => run(async ({ on, open }) => {
   await call(on, 'admin:settings', { language: 'de' });
   const p = await open();
+  await p.locator('#consoleQr').waitFor(); // drawn a moment after the page
   for (const theme of ['woodcut', 'fantasy', 'collective']) {
     await call(on, 'admin:settings', { theme });
     await p.waitForSelector(`html[data-theme="${theme}"]`);
@@ -124,12 +125,12 @@ test('console tabs: the ARIA pattern by keyboard, at the bottom and at the side'
     const panel = document.getElementById(e.getAttribute('aria-controls'));
     return [e.getAttribute('aria-selected'), e.tabIndex, panel.getAttribute('role'), panel.getAttribute('aria-labelledby') === e.id, panel.hidden];
   }));
-  assert.deepEqual(tabs, [['true', 0, 'tabpanel', true, false], ...Array(4).fill(['false', -1, 'tabpanel', true, true])]);
+  assert.deepEqual(tabs, [['true', 0, 'tabpanel', true, false], ...Array(5).fill(['false', -1, 'tabpanel', true, true])]);
   assert.equal(await p.getAttribute('#conTabs', 'aria-label'), 'Console sections');
   assert.equal(await p.getAttribute('#conTabs', 'aria-orientation'), 'horizontal');
   await p.focus('#tab-game');
   await p.keyboard.press('ArrowRight');
-  assert.equal(await focused(p), 'tab-players');
+  assert.equal(await focused(p), 'tab-people', 'Players is the first stop after Game');
   assert.equal(await p.isVisible('#tabGame'), true, 'moving the focus does not open a tab');
   await p.keyboard.press('Enter');
   await isOpen(p, 'players');
@@ -227,7 +228,7 @@ test('console: a new phase opens the tab Game, but not while somebody types', { 
   await tab(p, 'players');
   await p.focus('#adminPlayers [data-setlife] >> nth=0');
   await call(on, 'admin:toLobby');
-  await p.waitForFunction(() => /Lobby/.test(document.querySelector('#conText').textContent));
+  await p.waitForFunction(() => /Set up the round/.test(document.querySelector('#conText').textContent));
   await isOpen(p, 'players');
 }));
 
@@ -253,6 +254,7 @@ test('console: updates keep the focus, the typed text and the rows that did not 
     await p.waitForFunction(([id, v]) => document.querySelector(`#adminPlayers [data-setlife="${id}"]`).value === v, [a.id, want]);
   }
   await tab(p, 'rules');
+  await openRules(p);
   await p.focus('#setTimer');
   await call(b.socket, 'player:life', { delta: -1 });
   await p.waitForTimeout(200);
@@ -271,7 +273,7 @@ test('console: status line, the error of the last action, connection lost', { sk
   const ps = await joinPlayers(srv, 2);
   const p = await login(await open());
   const text = (want) => p.waitForFunction((w) => document.querySelector('#conText').textContent === w, want);
-  await text('Lobby · 2/8');
+  await text('Set up the round · 2/8');
   assert.equal(await p.isVisible('#conOffline'), false);
   ps[1].socket.close();
   await p.click('#conOffline');
@@ -283,7 +285,8 @@ test('console: status line, the error of the last action, connection lost', { sk
   await call(on, 'admin:settings', { sharedLife: false, turnTimer: 120 });
   await call(on, 'admin:start');
   await text('Seating order is being set …');
-  await p.waitForSelector('#tab-seats .con-badge', { state: 'visible' });
+  // Seats is under People: the badge shows on People, where the bar of Players and Seats may be closed (a phone).
+  await p.waitForSelector('#tab-people .con-badge', { state: 'visible' });
   await call(on, 'admin:table', { action: 'autofill' });
   await call(on, 'admin:turn', { action: 'fixOrder' });
   for (let i = 0; i < 3; i++) await call(on, 'admin:turn', { action: 'skipConfirm' });
@@ -324,7 +327,7 @@ test('console: after a restart the question takes the place of the tabs, logging
     await login(p);
     await p.click('#restoreYes');
     await p.waitForSelector('#conTabs', { state: 'visible' });
-    assert.equal(await p.textContent('#conText'), 'Lobby · 2/8');
+    assert.equal(await p.textContent('#conText'), 'Set up the round · 2/8');
   } finally {
     await ctx.close();
     await srv.stop();
@@ -336,6 +339,8 @@ test('console in the phone app: the menu button stands in the status line, on th
   const p = await open({ userAgent });
   const login_ = await p.locator('#pinView > .app-menu').boundingBox();
   assert.ok(login_.x + login_.width <= 390 && login_.width >= 44);
+  const title = await p.locator('#pinLogin h1').boundingBox();
+  assert.ok(title.y >= login_.y + login_.height, 'the title starts below the menu button');
   await login(p);
   const b = await p.locator('#conStatus > :first-child').boundingBox();
   assert.equal(await p.getAttribute('#conStatus > :first-child', 'data-app-menu'), 'start');
@@ -561,6 +566,12 @@ test('console: every control of a player, the game and the seats does its job', 
   const round = on.last.round;
   await tab(p, 'game');
   await p.click('#gameReroll');
+  await p.locator('.vl-dialog[open]').waitFor();
+  await p.click('.vl-dialog[open] [data-answer="no"]');
+  await p.waitForTimeout(300);
+  assert.equal(on.last.round, round, 'Cancel changes nothing');
+  await p.click('#gameReroll');
+  await yes(p);
   await state('draw again', (s) => s.round !== round);
   await p.click('[data-act="1"]');
   await yes(p);
@@ -573,7 +584,7 @@ test('console: every control of a player, the game and the seats does its job', 
   await yes(p);
   await state('kick', (s) => s.players.length === 2);
   // Without turns and without a draw, the button for it.
-  await call(on, 'admin:settings', { turnTimer: null, autoStart: false });
+  await call(on, 'admin:settings', { turnTimer: null, startMode: 'manual' });
   await tab(p, 'game');
   await p.click('[data-act="0"]');
   await state('start without a draw', (s) => s.phase === 'running' && !s.startPlayerId);
@@ -585,6 +596,7 @@ test('console: with three players on a device the attack button is off and locke
   const players = await joinPlayers(srv, 3);
   const p = await login(await open());
   await tab(p, 'rules');
+  await openRules(p);
   const show = () => p.$eval('#setDirectAttack', (e) => [e.checked, e.disabled]);
   assert.deepEqual([await show(), await p.isVisible('#attackHint')], [[true, false], false]);
   for (const x of players) await call(x.socket, 'player:hello', { token: x.token, device: 'one-device' });
@@ -601,6 +613,7 @@ test('console: every setting is sent and shown, reset and log out', { skip }, ()
   const p = await login(await open());
   const setting = (name, pred) => waitFor(() => pred(name === 'attack' ? on.last.settings.parts.attack : on.last.settings[name])).then(pace, () => assert.fail(name));
   await tab(p, 'rules');
+  await openRules(p);
   const format = on.last.formats.find((f) => f.life === 20).id;
   await p.selectOption('#setFormat', format);
   await setting('format', (v) => v === format);
@@ -621,7 +634,11 @@ test('console: every setting is sent and shown, reset and log out', { skip }, ()
     await p.click(id);
     await setting(name, (v) => v === was);
   };
-  for (const [id, name] of [['#setAutoStart', 'autoStart'], ['#setCmdLife', 'cmdAffectsLife'], ['#setDirectAttack', 'attack'], ['#setShared', 'sharedLife']]) await flip(id, name);
+  for (const [id, name] of [['#setCmdLife', 'cmdAffectsLife'], ['#setDirectAttack', 'attack'], ['#setShared', 'sharedLife']]) await flip(id, name);
+  for (const mode of ['roll', 'manual', 'auto']) {
+    await p.selectOption('#setStartMode', mode);
+    await setting('startMode', (v) => v === mode);
+  }
   await p.click('#setShared');
   await p.waitForSelector('#sharedHint', { state: 'visible' });
   assert.match(await p.textContent('#sharedHint'), /P1, P2/);
@@ -639,7 +656,7 @@ test('console: every setting is sent and shown, reset and log out', { skip }, ()
   await setting('theme', (v) => v === 'collective');
   await p.selectOption('#setLanguage', 'de');
   await setting('language', (v) => v === 'de');
-  await p.waitForFunction(() => document.querySelector('#tab-seats').textContent.includes('Plätze'));
+  await p.waitForFunction(() => document.querySelector('#tab-seats').textContent.includes('Sitze'));
   assert.match(await p.textContent('#conVersion'), /^v\d/);
   const size = await p.$$eval('#resetAllBtn, #logoutBtn', (l) => l.map((e) => [e.offsetWidth, e.offsetHeight]));
   assert.deepEqual(size[0], size[1], 'reset and log out have the same size');
@@ -652,6 +669,30 @@ test('console: every setting is sent and shown, reset and log out', { skip }, ()
   await p.reload();
   await p.waitForSelector('#pinView', { state: 'visible' });
   assert.equal(await p.isVisible('#adminView'), false);
+}));
+
+test('console on a phone: Players is off without players; with one, it opens Active players and Seats switches', { skip }, () => run(async ({ srv, open }) => {
+  const p = await login(await open());
+  for (const id of ['#tab-people', '#tab-players', '#tab-seats']) assert.equal(await p.isDisabled(id), true, `${id} without players`);
+  await joinPlayers(srv, 1);
+  await p.waitForFunction(() => !document.querySelector('#tab-people').disabled);
+  assert.equal(await p.isVisible('#conSub'), false, 'the bar stays closed on a phone');
+  await p.click('#tab-people');
+  await isOpen(p, 'players');
+  assert.equal(await p.getAttribute('#tab-players', 'aria-selected'), 'true');
+  assert.equal(await p.getAttribute('#tab-people', 'aria-expanded'), 'true');
+  await p.click('#tab-seats');
+  await isOpen(p, 'seats');
+  assert.equal(await p.getAttribute('#tab-seats', 'aria-selected'), 'true');
+}));
+
+test('console from 1024 px wide: the bar of Players stays in view beside the game', { skip }, () => run(async ({ srv, open }) => {
+  await joinPlayers(srv, 2);
+  const p = await login(await open({ viewport: { width: 1024, height: 768 } }));
+  await p.waitForSelector('#conSub', { state: 'visible' });
+  assert.equal(await p.isVisible('#tab-players'), true);
+  assert.equal(await p.isVisible('#tab-seats'), true);
+  assert.equal(await p.isVisible('#tabGame'), true, 'the game is open');
 }));
 
 test('console: the first PIN, and changing it', { skip }, async () => {

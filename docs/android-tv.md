@@ -43,7 +43,7 @@ On Android 11+ (wireless debugging) the TV shows its own address and port and fi
   usually only the last number is missing. **Back** closes the TV's keyboard, a second **Back** the entry.
 - **Back** on the remote returns from the dashboard to the server list.
 - **↻** in the dashboard's top bar reloads it. It is always selected, so **OK** is enough.
-- The dashboard has no fullscreen button in the app, and its addresses and links are plain text.
+- The addresses and links on the dashboard are plain text in the app.
 - If the connection drops, the app keeps retrying every few seconds.
 
 ### Server on this TV
@@ -77,7 +77,7 @@ A server on another port or in another subnet can always be entered by hand.
 
 ## Build
 
-You need JDK 21, Node.js 22+ with npm, the Android SDK (`ANDROID_HOME`) with platform 36 and build
+You need JDK 21, Node.js 24 with npm, the Android SDK (`ANDROID_HOME`) with platform 36 and build
 tools, and Node.js for Android (below).
 
 ```bash

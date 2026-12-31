@@ -153,3 +153,28 @@ test('themes: every look has its own logo and sets it', () => {
   });
   assert.equal(new Set(logos).size, THEMES.ids.length);
 });
+
+test('themes: another look fades in, or changes at once', () => {
+  const run = ({ hidden = false, matches = false, hasTransition = true } = {}, on = true) => {
+    let changed = 0, transitions = 0;
+    const startViewTransition = (change) => { transitions++; change(); return { ready: Promise.reject(new Error('skipped')) }; };
+    globalThis.matchMedia = () => ({ matches });
+    globalThis.document = hasTransition ? { hidden, startViewTransition } : { hidden };
+    try { THEMES.fade(() => { changed++; }, on); } finally { delete globalThis.document; delete globalThis.matchMedia; }
+    assert.equal(changed, 1);
+    return transitions;
+  };
+  assert.equal(run(), 1); // normal: fades in
+  assert.equal(run({}, false), 0); // on = false: at once
+  assert.equal(run({ matches: true }), 0); // reduced motion: at once
+  assert.equal(run({ hidden: true }), 0); // hidden page: at once
+  assert.equal(run({ hasTransition: false }), 0); // browser without it: at once
+});
+
+test('themes: every page fades in', () => {
+  for (const page of ['display', 'play', 'about']) {
+    const css = fs.readFileSync(path.join(ROOT, `public/css/${page}.css`), 'utf8');
+    assert.match(css, /@keyframes page-in/);
+    assert.match(css, /animation:[^;}]*page-in/);
+  }
+});

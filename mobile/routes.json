@@ -1,4 +1,4 @@
 {
   "app": { "/play": "play.html", "/about": "about.html", "/dash": "dashboard.html", "/admin": "dashboard.html" },
-  "lan": { "/play": "play.html", "/about": "about.html" }
+  "lan": { "/play": "play.html", "/about": "about.html", "/dash": "dashboard.html" }
 }

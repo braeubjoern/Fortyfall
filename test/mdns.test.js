@@ -183,7 +183,7 @@ test('the server announces the service _vibelife._tcp with port, version and its
 
     const health = await (await fetch(srv.url + '/healthz')).json();
     // keeps the old name: the app field of /healthz (server/http.js)
-    assert.deepEqual(health, { ok: true, app: 'vibelife', version: require('../package.json').version, name: `${name}.local` });
+    assert.deepEqual(health, { ok: true, app: 'vibelife', version: require('../package.json').version, shownVersion: require('../server/config').SHOWN_VERSION, name: `${name}.local`, kind: 'server' });
   } finally {
     b.stop();
     await srv.stop();

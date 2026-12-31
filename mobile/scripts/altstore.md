@@ -42,4 +42,4 @@ The graphics are AI-generated.
 
 ## What is new
 
-The first version of Fortyfall for phones and tablets.
+The first test version of Fortyfall for phones and tablets.

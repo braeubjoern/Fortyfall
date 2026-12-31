@@ -72,6 +72,24 @@ const Rules = {
   canUndo(e, pid) {
     return e.by === pid && (e.pid === pid || !!e.drain);
   },
+  // The player's newest n changes to their own scores, newest first: [{ e, life }], life = their life total right
+  // after the change. It counts back from the current total; null when the change does not touch life, and for
+  // all of them with shared life.
+  lastChanges(state, pid, n = 5) {
+    const p = state.players.find((x) => x.id === pid);
+    if (!p) return [];
+    const shared = !!state.settings.sharedLife;
+    const mine = (state.recent || []).filter((e) => e.pid === pid);
+    const out = [];
+    let life = p.life;
+    for (let i = mine.length - 1; i >= 0 && out.length < n; i--) {
+      const e = mine[i];
+      const lifeChange = e.kind === 'life' ? e.delta : e.kind === 'cmd' && e.life ? -(e.lost ?? e.delta) : null; // cmd: damage taken as life
+      out.push({ e, life: shared || lifeChange === null ? null : life });
+      if (lifeChange !== null && !shared) life -= lifeChange; // the total before this change
+    }
+    return out;
+  },
   // Commander damage that p received from the opponent's commander n (1 or 2).
   // p.cmd = { [fromId]: [first commander, second commander] }.
   cmdValue(p, fromId, n = 1) {
@@ -174,8 +192,17 @@ const Rules = {
     if (typeof c.extra === 'number') return { left, extra: c.extra, phase: 'extra' };
     return { left, extra: null, phase: state.turn.status === 'running' ? 'last' : 'noTurns' };
   },
+  // Time is up with no winner and the extra turns over, or time is up without turns tracked at all: the question
+  // whether the game goes on. Asked once per game: clock.goOn is set when it goes on.
+  clockAsk(state, now) {
+    const c = Rules.clockState(state, now);
+    if (!c || state.clock.goOn) return false;
+    return c.phase === 'over' || (c.phase === 'noTurns' && !Rules.turnsOn(state));
+  },
   // Whether the turn timer can be stopped for the combat phase.
   canPause: (state) => state.settings.turnTimer > 0 && state.settings.combatPause !== false,
+  // How the starting player is found: everybody rolls a d20, drawn at random at once, or drawn by the game master later.
+  START_MODES: ['roll', 'auto', 'manual'],
   // While a game runs, until somebody has won, the mode and the goal stay as they are.
   modeLocked(state) { return state.phase === 'running' && !Rules.winner(state); },
   // The score to reach, or null. A running game keeps the goal it started with (state.goal): its scores fit no other.
@@ -222,6 +249,22 @@ const Rules = {
       if (hit) return hit;
     }
     return alive.length === 1 ? alive[0] : null;
+  },
+  // Everybody from the winner down, the last one out first: [{ p, won, out, place }]. outs = [{ pid, t }] of the recap.
+  // Players who went out together, a shared team and the winning team hold one place.
+  places(state, outs) {
+    const win = Rules.winner(state);
+    const won = (p) => !!win && (win.team ? p.team === win.team : win.players.some((q) => q.id === p.id));
+    const at = (x) => (x.out ? x.out.t : Infinity);
+    const rows = state.players.map((p) => ({ p, won: won(p), out: outs.find((o) => o.pid === p.id) || null }));
+    rows.sort((a, b) => (b.won - a.won) || (at(a) === at(b) ? 0 : at(b) - at(a)));
+    let place = 0;
+    rows.forEach((x, i) => {
+      const prev = rows[i - 1];
+      if (!prev || x.won !== prev.won || (!x.won && at(x) !== at(prev))) place += 1;
+      x.place = place;
+    });
+    return rows;
   },
   // Games won in a match (OPTIONS.bestOf > 1). A side is keyed by its team, or by its player when it has none.
   sideKeyOf(side) { return side.team ? 't' + side.team : side.players[0].id; },
@@ -319,6 +362,10 @@ const Rules = {
   // Below 30 % of the starting life a player's avatar looks battered (only while the game runs).
   isHurt(p, state) {
     return state.phase === 'running' && p.life < state.settings.startingLife * 0.3;
+  },
+  // Hurt, still in the game and no goal: the life counts down (with a goal the points count up).
+  lowLife(p, state) {
+    return Rules.isHurt(p, state) && p.life > 0 && !Rules.isDead(p, state) && !Rules.goalOf(state);
   },
   // The free avatars offered in a look: those of its set, or all others when none of them is left. Without a look: all.
   freeAvatars(look, ok) {

@@ -4,10 +4,11 @@
 const path = require('path');
 const express = require('express');
 const QRCode = require('qrcode');
-const { ROOT, PORT, VERSION, IN_CONTAINER } = require('./config');
+const { ROOT, PORT, VERSION, SHOWN_VERSION, IN_CONTAINER, KIND } = require('./config');
 const { hostAllowed, refuseHost, ownAddress, baseUrl, joinUrl } = require('./network');
 const mdns = require('./mdns');
 const { store } = require('./state');
+const transfer = require('./transfer');
 
 // sendFile with a root: only the part below public/ is checked for dotfiles. The app may live
 // under a hidden folder (the Linux AppImage is mounted at /tmp/.mount_…), which would give 404.
@@ -49,11 +50,13 @@ function createApp() {
   app.use(express.static(PUBLIC_DIR));
   // Fonts are served locally from the @fontsource packages, so the game works without internet.
   app.use('/fonts', express.static(path.join(ROOT, 'node_modules', '@fontsource'), { maxAge: '30d', immutable: true }));
+  // The host name of the own address (reverse proxy), so that a server found by its IP shows its domain.
+  const ownName = () => { const own = ownAddress(); return own ? new URL(own).hostname : null; };
   // For container health checks and monitoring.
   // Also tells apps that scan the network (Android TV) that this is Fortyfall, which version, and its
   // local name.
   // keeps the old name: the app field is what the TV app checks (Discovery.java)
-  app.get('/healthz', (_req, res) => res.json({ ok: true, app: 'vibelife', version: VERSION, name: mdns.status().host }));
+  app.get('/healthz', (_req, res) => res.json({ ok: true, app: 'vibelife', version: VERSION, shownVersion: SHOWN_VERSION, name: ownName() || mdns.status().host, kind: KIND }));
   app.get('/play', (_req, res) => res.sendFile('play.html', { root: PUBLIC_DIR }));
   app.get('/about', (_req, res) => res.sendFile('about.html', { root: PUBLIC_DIR }));
   // Same page, different mode: /dash = dashboard (display only, e.g. on the TV), /admin = game master console (laptop).
@@ -68,6 +71,9 @@ function createApp() {
     const localUrl = host && !ownAddress() ? `http://${host}${PORT === 80 ? '' : ':' + PORT}/play` : null;
     res.json({ url, svg, dashUrl: baseUrl(req.headers.host) + '/dash', adminUrl, adminSvg: await qrSvg(adminUrl), localUrl: localUrl !== url ? localUrl : null, container: IN_CONTAINER });
   });
+
+  // History transfer with a PIN (see transfer.js): another device fetches or sends the history.
+  transfer.routes(app);
 
   return app;
 }

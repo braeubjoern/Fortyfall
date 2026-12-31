@@ -66,8 +66,16 @@ async function join(p, name) {
   await p.waitForSelector('#waitScreen:not(.hidden)');
 }
 
-// Opens a tab of the console: game, players, seats, rules or system.
-const tab = (gm, name) => gm.click('#tab-' + name);
+// Opens a tab of the console: game, people (players, seats), rules, history or system. Players and Seats are under
+// People: where their bar is hidden (phones), People opens first.
+const PEOPLE_TABS = ['players', 'seats'];
+const tab = async (gm, name) => {
+  if (PEOPLE_TABS.includes(name) && !(await gm.isVisible('#tab-' + name))) await gm.click('#tab-people');
+  await gm.click('#tab-' + name);
+};
+
+// Opens every fold of the ruleset.
+const openRules = (p) => p.$$eval('#tabRules details', (l) => { for (const d of l) d.open = true; });
 
 const start = async (gm) => { await tab(gm, 'game'); await gm.click('[data-act="0"]'); };
 
@@ -80,4 +88,4 @@ const layoutBoxes = (p, selectors) => p.evaluate((qs) => qs.map((q) => {
   return box;
 }), selectors);
 
-module.exports = { srv, skip, devices, run, page, phone, console_, join, tab, start, layoutBoxes };
+module.exports = { srv, skip, devices, run, page, phone, console_, join, tab, openRules, start, layoutBoxes };

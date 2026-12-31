@@ -2,7 +2,7 @@
 // shown in the console; nothing is downloaded or installed. Off with UPDATE_CHECK=0 or in the console.
 'use strict';
 
-const { VERSION, IN_CONTAINER, UPDATE_CHECK, UPDATE_URL, RELEASES_URL } = require('./config');
+const { VERSION, SHOWN_VERSION, IN_CONTAINER, UPDATE_CHECK, UPDATE_URL, RELEASES_URL } = require('./config');
 const { store } = require('./state');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -52,7 +52,7 @@ async function checkForUpdate() {
       if (found !== latest) {
         latest = found;
         if (status()) {
-          console.log(`Fortyfall ${latest} is available (this is ${VERSION}): ${status().url}`);
+          console.log(`Fortyfall ${latest} is available (this is ${SHOWN_VERSION}): ${status().url}`);
           broadcast();
         }
       }

@@ -1,7 +1,7 @@
 // Console, tab Seats: the table editor (who sits where), and the order of the turns. console.js handles data-turn.
 //   VLConsoleTabs.seats.order(state)   the list with the order of the turns, also for the tab Game
 //   VLConsoleTabs.seats.issue(state)   the line with what a player reported about the order, or ''
-// A seat moves by dragging it, or with the arrow keys. A click, Enter or Space picks a player and then a seat.
+// A seat moves by dragging it, or with the arrow keys. A free player is seated by dragging it onto a seat, or a click, Enter or Space picks a player and then a seat.
 window.VLConsoleTabs = window.VLConsoleTabs || {};
 window.VLConsoleTabs.seats = (ctx) => {
   const { $, t, send, word } = ctx;
@@ -10,6 +10,7 @@ window.VLConsoleTabs.seats = (ctx) => {
   const tbl = $('tbl');
   let picked = null; // id of the player picked for placing
   let drag = null; // the seat that is being moved
+  let chip = null; // the free player that is being dragged to a seat
   let keyed = null; // { i, x, y, n, timer }: a seat moved by keys, the server does not know its place yet
   $('tblHint').setAttribute('aria-live', 'polite');
   const show = (el, on) => el.classList.toggle('hidden', !on);
@@ -18,7 +19,7 @@ window.VLConsoleTabs.seats = (ctx) => {
   window.VLConsoleTabs.seats.order = (s) => {
     const tn = s.turn;
     const confirm = tn.status === 'confirm';
-    const name = (id) => { const p = s.players.find((x) => x.id === id); return VL.esc(p ? p.name : '?'); };
+    const name = (id) => VL.nameHtml(s, id);
     // A word says what a sign would only hint at.
     const mark = (done, now) => (done ? word('pturn.confirmed').replace(/[.\s]+$/, '') : !now ? '' : confirm ? t('atk.waiting') : word('tile.turn'));
     return `<ol class="order">${tn.order.map((id, i) => {
@@ -37,7 +38,7 @@ window.VLConsoleTabs.seats = (ctx) => {
   const seatY = (y) => `clamp(2.2rem, ${y * 100}%, calc(100% - 1.8rem))`;
 
   function render(s) {
-    if (drag) return; // don't pull the seat away under the finger
+    if (drag || chip) return; // don't pull the seat away under the finger
     if (keyed && keyed.n !== s.table.seats.length) { clearTimeout(keyed.timer); keyed = null; } // other seats now
     if (picked && !s.players.some((p) => p.id === picked)) picked = null;
     const { table, players, turn } = s;
@@ -189,9 +190,55 @@ window.VLConsoleTabs.seats = (ctx) => {
     if (el && (!was || e.detail === 0)) clickSeat(Number(el.dataset.seat));
   });
 
+  // Dragging a free player onto a seat. A press without a move picks the player (click).
+  let chipMoved = false; // the click after a move is not a click on the player
+  const seatAt = (x, y) => document.elementsFromPoint(x, y).find((el) => el.matches('.seat')) || null;
+  const aim = (seat) => {
+    if (chip.seat === seat) return;
+    if (chip.seat) chip.seat.classList.remove('drop');
+    if (seat) seat.classList.add('drop');
+    chip.seat = seat;
+  };
+  $('tblFree').addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('.free-chip');
+    if (!el || e.button !== 0 || chip) return;
+    chipMoved = false;
+    chip = { el, pid: el.dataset.free, id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, seat: null };
+    el.setPointerCapture(e.pointerId);
+  });
+  $('tblFree').addEventListener('pointermove', (e) => {
+    if (!chip || e.pointerId !== chip.id) return;
+    const [dx, dy] = [e.clientX - chip.x0, e.clientY - chip.y0];
+    if (!chip.moved && Math.hypot(dx, dy) < 5) return;
+    chip.moved = true;
+    chip.el.classList.add('dragging');
+    chip.el.style.transform = `translate(${dx}px, ${dy}px)`;
+    aim(seatAt(e.clientX, e.clientY));
+  });
+  const drop = (e) => {
+    if (!chip || e.pointerId !== chip.id) return;
+    const c = chip;
+    const seat = c.seat;
+    aim(null);
+    chip = null;
+    chipMoved = c.moved;
+    c.el.classList.remove('dragging');
+    c.el.style.transform = '';
+    if (c.moved && seat && e.type === 'pointerup') {
+      picked = null;
+      send('admin:seat', { seat: Number(seat.dataset.seat), pid: c.pid });
+    }
+    redraw(); // what came in meanwhile
+  };
+  $('tblFree').addEventListener('pointerup', drop);
+  $('tblFree').addEventListener('pointercancel', drop);
+
   $('tabSeats').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    const was = chipMoved;
+    chipMoved = false;
+    if (was && b.dataset.free && e.detail !== 0) return;
     if (b.dataset.free) { picked = picked === b.dataset.free ? null : b.dataset.free; redraw(); }
     else if (b.id === 'tblUnseat') {
       const i = ctx.state.table.seats.findIndex((x) => x.pid === picked);

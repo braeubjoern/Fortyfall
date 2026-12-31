@@ -246,7 +246,9 @@ final class Discovery {
             // keeps the old name: servers of existing installs answer with app "vibelife"
             if (!"vibelife".equals(j.optString("app"))) return null;
             String name = j.isNull("name") ? null : j.optString("name", null);
-            String version = j.isNull("version") ? null : j.optString("version", null);
+            // shownVersion has the build number (0.6.0pr93); older servers do not send it.
+            String key = j.isNull("shownVersion") ? "version" : "shownVersion";
+            String version = j.isNull(key) ? null : j.optString(key, null);
             return new Server(url, name, version);
         } catch (Exception e) {
             return null;

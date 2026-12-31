@@ -17,7 +17,7 @@
 <script src="shared.js"></script>
 </head>
 <body>
-<section id="start" class="start" aria-label="Fortyfall">
+<section id="start" class="start" role="tabpanel" aria-labelledby="tabPlay">
   <div class="start-inner">
     <div class="logo">
       <i class="logo-mark" aria-hidden="true"></i>
@@ -32,67 +32,83 @@
         <span class="way-text"><span class="way-title" data-i18n="app.continue">Continue game</span> <span id="continueLine" class="way-line"></span></span>
       </button>
     </div>
-    <div class="group" role="group" aria-labelledby="groupOne">
-      <h2 id="groupOne" data-i18n="app.groupOne">One phone for everybody</h2>
-      <!-- A game on this device at once: players and mode are chosen below the button, the rest is the default -->
-      <button id="quickGo" type="button" class="btn way">
-        <i class="ico ico-quick" aria-hidden="true"></i>
-        <span class="way-text"><span class="way-title" data-i18n="app.quick">Quickplay</span> <span class="way-line" data-i18n="app.quickText">Random names and avatars, starts at once</span></span>
-      </button>
-      <details id="quickBox" class="quick">
-        <summary><span id="quickLine"></span><i class="ico ico-chevron" aria-hidden="true"></i></summary>
-        <div class="quick-in">
-          <div id="quickCount" class="counts" role="group" data-i18n-aria="app.quickPlayers"></div>
-          <label class="mode"><span data-i18n="app.quickMode">Game mode</span><select id="quickMode"></select></label>
+    <h2 class="how" data-i18n="app.how">How do you play today?</h2>
+    <div class="cards">
+      <!-- A game on this device at once: the players and the mode are chosen here, the rest is the default -->
+      <section class="card" aria-labelledby="groupOne">
+        <div class="card-top">
+          <i class="ico ico-table card-ico" aria-hidden="true"></i>
+          <div class="card-text">
+            <h3 id="groupOne" data-i18n="app.groupOne">One phone for everybody</h3>
+            <p data-i18n="app.oneLine">Put it in the middle. Everyone gets their own field.</p>
+          </div>
         </div>
-      </details>
-      <button id="device" type="button" class="btn way">
-        <i class="ico ico-device" aria-hidden="true"></i>
-        <span class="way-text"><span class="way-title" data-i18n="app.device">On this device</span> <span class="way-line" data-i18n="app.deviceLine">Everyone picks a name, avatar and colour</span></span>
-      </button>
+        <div id="quickCount" class="counts" role="group" data-i18n-aria="app.quickPlayers"></div>
+        <label class="mode"><span data-i18n="app.quickMode">Game mode</span><select id="quickMode"></select></label>
+        <button id="quickGo" type="button" class="btn big" data-i18n="app.quickStart" data-i18n-params='{"n":4}'></button>
+        <button id="device" type="button" class="btn">
+          <i class="ico ico-device" aria-hidden="true"></i>
+          <span data-i18n="app.deviceFirst">Choose names and avatars first</span>
+        </button>
+      </section>
+      <section class="card" aria-labelledby="groupMany">
+        <div class="card-top">
+          <i class="ico ico-players card-ico" aria-hidden="true"></i>
+          <div class="card-text">
+            <h3 id="groupMany" data-i18n="app.groupMany">Everyone with their own phone</h3>
+            <p data-i18n="app.manyNet">Full network functionality.</p>
+            <p data-i18n="app.manyLine">One opens the game, the others scan the code.</p>
+          </div>
+        </div>
+        <div class="pair">
+          <div class="pair-col">
+            <button id="lan" type="button" class="btn pair-btn" aria-describedby="lanLine">
+              <i class="ico ico-host" aria-hidden="true"></i>
+              <span data-i18n="app.lan">Open</span>
+            </button>
+            <p id="lanLine" class="off-line" hidden></p>
+          </div>
+          <div class="pair-col">
+            <button id="join" type="button" class="btn pair-btn" aria-describedby="joinLine">
+              <i class="ico ico-scan" aria-hidden="true"></i>
+              <span data-i18n="app.join">Join</span>
+            </button>
+            <p id="joinLine" class="off-line" hidden></p>
+          </div>
+        </div>
+        <button id="joinAgain" type="button" class="btn again" hidden></button>
+      </section>
     </div>
-    <div class="group" role="group" aria-labelledby="groupMany">
-      <h2 id="groupMany" data-i18n="app.groupMany">Everyone with their own phone</h2>
-      <button id="join" type="button" class="btn way">
-        <i class="ico ico-scan" aria-hidden="true"></i>
-        <span class="way-text"><span class="way-title" data-i18n="app.join">Join a game</span> <span id="joinLine" class="way-line"></span></span>
-      </button>
-      <button id="joinAgain" type="button" class="btn again" hidden></button>
-      <button id="lan" type="button" class="btn way">
-        <i class="ico ico-host" aria-hidden="true"></i>
-        <span class="way-text"><span class="way-title" data-i18n="app.lan">Host a game</span> <span id="lanLine" class="way-line"></span></span>
-      </button>
-    </div>
-    <button id="prefsOpen" type="button" class="btn way">
-      <i class="ico ico-system" aria-hidden="true"></i>
-      <span class="way-text"><span class="way-title" data-i18n="app.console">Settings</span> <span class="way-line" data-i18n="app.prefsLine">Look, language and ruleset</span></span>
-    </button>
   </div>
 </section>
 <!-- The settings of the app without a game: the same ones as in the console's tab System (prefs in shell.js) -->
 <section id="prefs" class="start prefs" aria-labelledby="prefsTitle" hidden>
   <div class="conn-head">
-    <button id="prefsBack" type="button" class="btn conn-back"><i class="ico ico-chevron" aria-hidden="true"></i><span data-i18n="app.backBtn">Back</span></button>
     <h1 id="prefsTitle" tabindex="-1" data-i18n="app.console">Settings</h1>
   </div>
   <div id="prefSystem" class="pref-panel" role="tabpanel" aria-labelledby="prefTabSystem">
     <div class="conn">
-      <label class="mode"><span data-i18n="set.language">Language</span><select id="prefLang"></select></label>
-      <label class="mode"><span data-i18n="set.theme">Look</span><select id="prefTheme"></select></label>
-      <label class="pref-switch"><span data-i18n="set.anim">Animations enabled</span><input id="prefAnim" type="checkbox" role="switch" switch></label>
-      <label id="prefBarRow" class="pref-switch" hidden><span data-i18n="app.hideBar">Hide the status bar in a game</span><input id="prefBar" type="checkbox" role="switch" switch></label>
-      <label class="pref-switch"><span data-i18n="awake">Keep screen on</span><input id="prefAwake" type="checkbox" role="switch" switch></label>
-      <label class="pref-switch"><span data-i18n="app.vibrate">Vibration</span><input id="prefVibrate" type="checkbox" role="switch" switch></label>
+      <div class="info-row"><label class="mode"><span data-i18n="set.language">Language</span><select id="prefLang"></select></label> <button type="button" class="info-btn" data-info="set.languageInfo" aria-expanded="false">i</button></div>
+      <div class="info-row"><label class="mode"><span data-i18n="set.theme">Look</span><select id="prefTheme"></select></label> <button type="button" class="info-btn" data-info="set.themeInfo" aria-expanded="false">i</button></div>
+      <div class="info-row"><label class="pref-switch"><span data-i18n="set.anim">Animations enabled</span><input id="prefAnim" type="checkbox" role="switch" switch></label> <button type="button" class="info-btn" data-info="set.animInfo" aria-expanded="false">i</button></div>
+      <div id="prefBarRow" class="info-row" hidden><label class="pref-switch"><span data-i18n="app.hideBar">Hide the status bar in a game</span><input id="prefBar" type="checkbox" role="switch" switch></label> <button type="button" class="info-btn" data-info="app.hideBarInfo" aria-expanded="false">i</button></div>
+      <div class="info-row"><label class="pref-switch"><span data-i18n="awake">Keep screen on</span><input id="prefAwake" type="checkbox" role="switch" switch></label> <button type="button" class="info-btn" data-info="awakeAppInfo awakeHostInfo" aria-expanded="false">i</button></div>
+      <div class="info-row"><label class="pref-switch"><span data-i18n="app.vibrate">Vibration</span><input id="prefVibrate" type="checkbox" role="switch" switch></label> <button type="button" class="info-btn" data-info="app.vibrateInfo" aria-expanded="false">i</button></div>
       <button id="prefReset" type="button" class="btn" data-i18n="reset.btn">Reset everything</button>
     </div>
   </div>
-  <!-- The ruleset: the tab of the console in a frame (/admin?rules), loaded when it is opened -->
+  <!-- The ruleset and the history: the tabs of the console in a frame (/admin?only=rules, /admin?only=history), loaded when they are opened -->
   <div id="prefRules" class="pref-panel" role="tabpanel" aria-labelledby="prefTabRules" hidden></div>
-  <div class="pref-tabs" role="tablist" data-i18n-aria="app.console" aria-label="Settings">
-    <button id="prefTabSystem" type="button" role="tab" aria-controls="prefSystem"><i class="ico ico-system" aria-hidden="true"></i><span data-i18n="con.system">System</span></button>
-    <button id="prefTabRules" type="button" role="tab" aria-controls="prefRules"><i class="ico ico-rules" aria-hidden="true"></i><span data-i18n="con.rules">Ruleset</span></button>
-  </div>
+  <div id="prefHistory" class="pref-panel" role="tabpanel" aria-labelledby="prefTabHistory" hidden></div>
 </section>
+<!-- The five tabs at the bottom, as in the console: Play (the start screen), Players (never here: no game yet), Ruleset, History and System (the settings section). Not in a game, not while joining. -->
+<div id="tabs" class="tabbar" role="tablist" data-i18n-aria="app.title" aria-label="Fortyfall" hidden>
+  <button id="tabPlay" type="button" role="tab" aria-selected="true" aria-controls="start"><i class="ico ico-game" aria-hidden="true"></i><span data-i18n="app.tabPlay">Play</span></button>
+  <button id="prefTabPeople" type="button" role="tab" aria-selected="false" tabindex="-1" disabled><i class="ico ico-players" aria-hidden="true"></i><span data-i18n="con.players">Players</span></button>
+  <button id="prefTabRules" type="button" role="tab" aria-selected="false" aria-controls="prefRules" tabindex="-1"><i class="ico ico-rules" aria-hidden="true"></i><span data-i18n="con.rules">Ruleset</span></button>
+  <button id="prefTabHistory" type="button" role="tab" aria-selected="false" aria-controls="prefHistory" tabindex="-1"><i class="ico ico-history" aria-hidden="true"></i><span data-i18n="con.history">History</span></button>
+  <button id="prefTabSystem" type="button" role="tab" aria-selected="false" aria-controls="prefSystem" tabindex="-1"><i class="ico ico-system" aria-hidden="true"></i><span data-i18n="con.system">System</span></button>
+</div>
 <!-- Joining a game on a server (connect.js): one of the three views at a time -->
 <section id="connect" class="start" aria-labelledby="connTitle" hidden>
   <div class="conn">
@@ -156,9 +172,6 @@
     <button id="noticeLeave" type="button" class="btn big" data-i18n="app.leave">Leave</button>
   </div>
 </div>
-<dialog id="menu" class="sheet" data-i18n-aria="app.menu" aria-label="Menu">
-  <div role="menu" data-i18n-aria="app.menu" aria-label="Menu"></div>
-</dialog>
 <script src="native.js"></script>
 <script src="host.js"></script>
 <script src="address.js"></script>

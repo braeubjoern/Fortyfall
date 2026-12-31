@@ -230,7 +230,7 @@ test('every Swift file of the app is in the project once: build file, file refer
 test('AppUi and ServerView have the methods, codes and event of the plan, and are registered', () => {
   const ui = swiftFile('AppUiPlugin.swift');
   assert.match(ui, /public let jsName = "AppUi"/);
-  assert.deepEqual(pluginMethods(ui), ['confirm', 'haptic', 'menu', 'scan', 'share', 'statusBar']);
+  assert.deepEqual(pluginMethods(ui), ['haptic', 'scan', 'share', 'statusBar']);
   assert.deepEqual(pluginFuncs(ui), pluginMethods(ui));
   const codes = ui + swiftFile('NativeSheets.swift');
   for (const code of ['ARGS', 'BUSY', 'UNAVAILABLE', 'CAMERA', 'SCAN']) assert.ok(codes.includes(`"${code}"`), code);
@@ -260,7 +260,7 @@ test('ServerSearch has the methods, codes and event of native.js, and asks for t
 test('the view of a server gets no way into the app and refuses what a page may not use', () => {
   const swift = swiftFile('ServerViewPlugin.swift');
   assert.doesNotMatch(swift, /WKScriptMessageHandler|addUserScript|WKUserScript|callAsyncJavaScript/);
-  assert.equal((swift.match(/evaluateJavaScript\(/g) || []).length, 2, 'one fixed question, and the place of the camera');
+  assert.equal((swift.match(/evaluateJavaScript\(/g) || []).length, 3, 'the page\'s menu, the page\'s menu button, and the place of the camera');
   assert.match(swift, /evaluateJavaScript\("window\.VLThemes && VLThemes\.setCut && VLThemes\.setCut\(\\\(value\)\)"\)/);
   assert.match(swift, /isInspectable = false/);
   assert.doesNotMatch(swift, /useCredential|URLCredential\(/, 'no certificate is accepted by hand');

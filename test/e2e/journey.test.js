@@ -82,7 +82,7 @@ test('phones: the draw of the starting player runs there too, and a tap shows th
   await shot(a, 'game-foot');
   await a.locator('#gameLeave').click();
   await a.locator('dialog[open] .danger, dialog[open] .primary').last().click();
-  await a.locator('#closedScreen').waitFor();
+  await a.locator('#joinScreen').waitFor();
 }));
 
 test('browser, one device: the next game and the end without the game master', { skip }, () => B.run(async () => {

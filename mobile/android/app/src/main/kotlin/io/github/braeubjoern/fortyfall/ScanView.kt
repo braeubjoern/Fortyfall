@@ -24,12 +24,14 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import java.util.concurrent.Executors
 
-// The scanner for the QR code of a game: the camera picture, a help text and a Cancel button, closed at the first
-// code. Nothing is stored. The caller has the camera permission. UI thread only, done is called once.
+// The scanner for the QR code of a game: the camera picture with a frame for the code, a help text and a Cancel
+// button, closed at the first code. Nothing is stored. The caller has the camera permission. UI thread only, done
+// is called once.
 internal class ScanView(
     private val activity: AppCompatActivity,
     help: String,
     cancel: String,
+    color: Int,
     private val done: (Result) -> Unit,
 ) {
     sealed interface Result {
@@ -46,9 +48,11 @@ internal class ScanView(
         scaleType = PreviewView.ScaleType.FILL_CENTER
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
+    private val frame = ScanFrame(activity, color)
     private val overlay = Overlay(activity, build(help, cancel))
     private var provider: ProcessCameraProvider? = null
     private var closed = false
+    private var hit = false
     private val back = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() = finish(Result.Cancelled)
     }
@@ -109,7 +113,15 @@ internal class ScanView(
         val luma = ByteArray(stride * image.height)
         plane.buffer.apply { rewind() }.let { it.get(luma, 0, minOf(it.remaining(), luma.size)) }
         val text = decoder.decode(luma, stride, image.width, image.height) ?: return
-        activity.runOnUiThread { finish(Result.Text(text)) }
+        activity.runOnUiThread { found(text) }
+    }
+
+    // The green corners stay for a moment, so the player sees that it worked. Cancel still works meanwhile.
+    private fun found(text: String) {
+        if (closed || hit) return
+        hit = true
+        frame.hit()
+        frame.postDelayed({ finish(Result.Text(text)) }, HIT_MS)
     }
 
     private fun build(help: String, cancel: String): View {
@@ -140,8 +152,12 @@ internal class ScanView(
             // The camera of a phone held sideways.
             (activity as? MainActivity)?.cutout?.let { if (it.size == 6) setPadding((it[4] * dp).toInt(), 0, (it[5] * dp).toInt(), 0) }
             addView(text, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(FrameLayout(activity).apply { addView(picture, MATCH_PARENT, MATCH_PARENT) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(FrameLayout(activity).apply { addView(picture, MATCH_PARENT, MATCH_PARENT); addView(frame, MATCH_PARENT, MATCH_PARENT) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(button, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(px(12), px(8), px(12), px(8)) })
         }
+    }
+
+    companion object {
+        const val HIT_MS = 350L
     }
 }

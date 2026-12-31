@@ -4,16 +4,18 @@
 'use strict';
 
 const { Server } = require('socket.io');
-const { VERSION } = require('../config');
+const { SHOWN_VERSION } = require('../config');
 const { findPlayer } = require('../state');
 const { sockets } = require('../core/clients');
 const { connect } = require('../core/connect');
 const { hostAllowed, refuseHost, sameOrigin, clientAddress } = require('../network');
 const { writeLog, logEvent, clientIp, who, logData, logResult, logAction } = require('../log');
 const { attach, publicState, broadcast } = require('../broadcast');
+const phones = require('../phones');
 const adminHandler = require('./admin');
 const quickHandler = require('./quick');
 const tvHandler = require('./tv');
+const transferHandler = require('./transfer');
 const { EVENTS_PER_SECOND, MAX_MESSAGE_BYTES } = require('../core/limits');
 
 function createIo(httpServer) {
@@ -28,6 +30,7 @@ function createIo(httpServer) {
     },
   });
   attach(io);
+  transferHandler.attach(io);
 
   io.on('connection', (socket) => {
     const on = logged(socket);
@@ -38,10 +41,11 @@ function createIo(httpServer) {
     // Empty on a browser's first visit: its files are then fresh from this server.
     const v = typeof auth.v === 'string' ? auth.v.slice(0, 20) : '';
     const client = v ? `client v${v}` : 'client first visit';
-    writeLog(`${new Date().toISOString()} ${clientIp(socket)} connected (${client}, server v${VERSION}; ${String(socket.handshake.headers['user-agent'] || '').slice(0, 100)})`);
+    writeLog(`${new Date().toISOString()} ${clientIp(socket)} connected (${client}, server v${SHOWN_VERSION}; ${String(socket.handshake.headers['user-agent'] || '').slice(0, 100)})`);
 
     socket.emit('state', publicState());
-    connect({ io, socket, on, broadcast, logEvent, hostSettings: adminHandler.hostSettings, handlers: [adminHandler, quickHandler, tvHandler] });
+    connect({ io, socket, on, broadcast, logEvent, hostSettings: adminHandler.hostSettings, handlers: [adminHandler, quickHandler, tvHandler, transferHandler] });
+    if (phones.arrived(socket.handshake)) broadcast();
   });
   return io;
 }

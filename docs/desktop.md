@@ -3,8 +3,8 @@
 Native app with the complete server, so no Node.js is needed. Built with [Electrobun](https://docs.electrobun.dev)
 (own Bun runtime, system web view). There is no installer.
 
-> [!WARNING]
-> The desktop builds are untested: they are built automatically and have not been tried on real machines.
+> [!NOTE]
+> The desktop builds are made automatically and tested.
 
 ## Download and start
 
@@ -26,7 +26,7 @@ Packages are under [Releases](https://github.com/braeubjoern/Fortyfall/releases/
 ## Use
 
 The window shows the game master console. Closing it asks first, then stops the app and the server (the
-game state is saved). While that question is open the server pauses. The tray or menu bar icon opens the
+game state is saved). The tray or menu bar icon opens the
 console, opens the dashboard in the browser, copies the player address, opens the data folder and quits.
 
 - The port is 3000, or the next free one up to 3009.
@@ -36,7 +36,7 @@ console, opens the dashboard in the browser, copies the player address, opens th
 
 The data folder keeps the project's old name, so updates find the saved games.
 
-| System | Data folder (`state.json`, `admin.json`, `logs/`) |
+| System | Data folder (`state.json`, `archive.json`, `admin.json`, `logs/`) |
 |--------|------------------------------------------|
 | macOS | `~/Library/Application Support/io.github.braeubjoern.vibelife/stable` |
 | Windows | `%LOCALAPPDATA%\io.github.braeubjoern.vibelife\stable` |
@@ -46,7 +46,7 @@ Forgot the PIN: tray → **Open data folder**, delete `admin.json`, restart.
 
 ## Build
 
-You need Node.js 22+ and [Hutch](https://docs.electrobun.dev/electrobun/guides/hutch/)
+You need Node.js 24 and [Hutch](https://docs.electrobun.dev/electrobun/guides/hutch/)
 (`curl -fsSL https://hutch.blackboard.sh/hutch/install.sh | sh`). Linux also needs `patchelf`,
 [appimagetool](https://github.com/AppImage/appimagetool) and the WebKitGTK 4.1, GTK 3 and Ayatana
 AppIndicator development packages.
@@ -71,5 +71,5 @@ The steps:
 |------|---------|
 | `desktop/src/bun/index.ts` | Port, server start, window, close dialog, tray, menu |
 | `desktop/electrobun.config.ts` | Name, identifier, version (from `package.json`), icons |
-| `desktop/scripts/` | `stage.mjs`, `mac-sign.sh`, `portable.mjs`, `bundle-linux-libs.mjs` |
+| `desktop/scripts/` | `stage.mjs`, `mac-sign.sh`, `portable.mjs`, `bundle-linux-libs.mjs`, `start-test.ps1` (starts the Windows package and checks that it runs) |
 | `desktop/hutch.config.ts`, `hutch.lock` | Pinned Hutch and Electrobun versions |

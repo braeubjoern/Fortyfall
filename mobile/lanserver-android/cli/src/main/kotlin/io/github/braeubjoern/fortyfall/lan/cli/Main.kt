@@ -17,7 +17,7 @@ import kotlin.system.exitProcess
 // In, one per line: {"op":"send","id","text"}, {"op":"close","id"} and {"op":"stop"}, which ends the program.
 // Logs and errors go to stderr. The routes are those of mobile/routes.json ("lan").
 
-private val ROUTES = mapOf("/play" to "play.html", "/about" to "about.html")
+private val ROUTES = mapOf("/play" to "play.html", "/about" to "about.html", "/dash" to "dashboard.html")
 
 private val out = PrintStream(FileOutputStream(FileDescriptor.out), true, "UTF-8")
 

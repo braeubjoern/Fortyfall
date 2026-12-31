@@ -13,7 +13,7 @@ before(() => { srv = startCore(); });
 async function reset(gm, dayNight = true) {
   await call(gm, 'admin:resetAll');
   await call(gm, 'admin:toLobby');
-  await call(gm, 'admin:settings', { format: 'commander', cmdAffectsLife: true, autoStart: true, turnTimer: null, parts: { attack: false, dayNight } });
+  await call(gm, 'admin:settings', { format: 'commander', cmdAffectsLife: true, startMode: 'auto', turnTimer: null, parts: { attack: false, dayNight } });
 }
 
 test('day/night: players and the game master set day, night or neither; other values are refused', async () => {

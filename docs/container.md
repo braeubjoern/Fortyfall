@@ -66,7 +66,7 @@ publish the name: `avahi-publish -a -R fortyfall.local <server IP>`, or name the
 
 ```bash
 docker compose pull && docker compose up -d        # update
-docker compose cp fortyfall:/data/state.json .     # back up the game state
+docker compose cp fortyfall:/data ./backup         # back up the game, players, history and PIN
 docker compose logs -f                            # action log live (also in /data/logs)
 ```
 

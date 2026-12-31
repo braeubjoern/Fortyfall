@@ -79,16 +79,16 @@
   .die-d6.mini.spin .die-move { animation: die-spin 0.7s linear infinite; }
   .die-d20.mini.spin .die-move { animation: die-turn 0.7s linear infinite; }
 }
-/* The die comes in from the left, bounces three times and turns less and less. */
+/* The die comes in from the left, bounces three times and turns less and less. --way: how far it comes, 1 = from 1.9em. */
 @keyframes die-throw {
-  0% { transform: translate(-1.9em, -0.36em) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -1300deg); animation-timing-function: ease-in; }
-  28% { transform: translate(-1.05em, 0) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -860deg); animation-timing-function: ease-out; }
-  44% { transform: translate(-0.62em, -0.24em) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -560deg); animation-timing-function: ease-in; }
-  60% { transform: translate(-0.28em, 0) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -290deg); animation-timing-function: ease-out; }
-  72% { transform: translate(-0.12em, -0.09em) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -130deg); animation-timing-function: ease-in; }
-  84% { transform: translate(-0.03em, 0) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -36deg); animation-timing-function: ease-out; }
+  0% { transform: translate(calc(-1.9em * var(--way, 1)), -0.36em) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -1300deg); animation-timing-function: ease-in; }
+  28% { transform: translate(calc(-1.05em * var(--way, 1)), 0) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -860deg); animation-timing-function: ease-out; }
+  44% { transform: translate(calc(-0.62em * var(--way, 1)), -0.24em) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -560deg); animation-timing-function: ease-in; }
+  60% { transform: translate(calc(-0.28em * var(--way, 1)), 0) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -290deg); animation-timing-function: ease-out; }
+  72% { transform: translate(calc(-0.12em * var(--way, 1)), -0.09em) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -130deg); animation-timing-function: ease-in; }
+  84% { transform: translate(calc(-0.03em * var(--way, 1)), 0) rotateX(-20deg) rotateY(24deg) rotate3d(1, 0.7, 0.4, -36deg); animation-timing-function: ease-out; }
 }
-@keyframes die-shadow { 0% { transform: translateX(-1.9em); opacity: 0.2; } 28% { transform: translateX(-1.05em); opacity: 1; } 44% { transform: translateX(-0.62em) scaleX(0.6); opacity: 0.4; } 60% { transform: translateX(-0.28em); opacity: 1; } }
+@keyframes die-shadow { 0% { transform: translateX(calc(-1.9em * var(--way, 1))); opacity: 0.2; } 28% { transform: translateX(calc(-1.05em * var(--way, 1))); opacity: 1; } 44% { transform: translateX(calc(-0.62em * var(--way, 1))) scaleX(0.6); opacity: 0.4; } 60% { transform: translateX(calc(-0.28em * var(--way, 1))); opacity: 1; } }
 @keyframes die-spin { to { transform: rotate3d(1, 0.7, 0.4, 360deg); } }
 @keyframes die-turn { to { transform: rotate(360deg); } }
 /* Up fast, slower at the top, down again, two small bounces. The turning is even until it lands. */

@@ -13,10 +13,10 @@
 </head>
 <body>
 <main class="about">
+  <a id="backLink" class="btn" href="/play" data-i18n="about.back">← Back</a>
   <header class="about-head">
     <h1 class="brand gilded">Fortyfall</h1>
     <p id="appLine" class="hint"></p>
-    <a id="backLink" class="btn" href="/play" data-i18n="about.back">← Back</a>
   </header>
 
   <section class="plate about-card">
@@ -25,6 +25,8 @@
     <p><a id="sourceLink" href="#" target="_blank" rel="noopener" data-i18n="about.source">Source code</a> ·
       <a href="/licenses.txt" data-i18n="about.allTexts">Full license texts</a></p>
     <p class="hint" data-i18n="about.own">Magic: The Gathering is a trademark of Wizards of the Coast; Fortyfall is not affiliated with or endorsed by Wizards of the Coast.</p>
+    <!-- The wording is set by the policy, so it stays in English in every language (also in scripts/licenses.mjs). -->
+    <p class="hint" lang="en">Fortyfall is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy" target="_blank" rel="noopener">Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
     <p class="hint" data-i18n="about.ai">All graphics (avatars, icons and images) were generated with AI. No human creativity was involved.</p>
   </section>
 
@@ -32,6 +34,13 @@
     <h2 class="rune-heading" data-i18n="about.dataTitle">Data</h2>
     <p data-i18n="about.dataText">No account, no advertising, no tracking. The game is kept on the device that hosts it. The phone app connects only to servers you choose. A server looks for a new version on GitHub once a day, which can be turned off in the console.</p>
     <p><a id="privacyLink" href="#" target="_blank" rel="noopener" data-i18n="about.privacyLink">Privacy text of the phone app</a></p>
+  </section>
+
+  <section class="plate about-card">
+    <h2 class="rune-heading" data-i18n="about.contactTitle">Contact</h2>
+    <p data-i18n="about.contactText">Questions, bugs or ideas? Open an issue on GitHub or write an email.</p>
+    <p><a id="issuesLink" href="#" target="_blank" rel="noopener" data-i18n="about.issues">Issues on GitHub</a> ·
+      <a href="mailto:dev@bjoern.stream">dev@bjoern.stream</a></p>
   </section>
 
   <section class="plate about-card">

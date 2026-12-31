@@ -59,6 +59,22 @@ function unpackApp(into, launcher) {
   return inner[0];
 }
 
+// Windows names a program after the version data in its exe, for example when the firewall asks. The app runs in
+// bun.exe, so without this it asks for "Bun". The file name and the copyright note of Bun stay.
+async function nameExe(file) {
+  const { NtExecutable, NtExecutableResource, Resource } = await import('resedit');
+  const exe = NtExecutable.from(readFileSync(file), { ignoreCert: true });
+  const res = NtExecutableResource.from(exe);
+  const info = Resource.VersionInfo.fromEntries(res.entries)[0];
+  if (!info) throw new Error(`No version data in ${file}`);
+  for (const lang of info.getAllLanguagesForStringValues()) {
+    info.setStringValues(lang, { FileDescription: 'Fortyfall', ProductName: 'Fortyfall', CompanyName: 'github.com/braeubjoern/Fortyfall' });
+  }
+  info.outputToResourceEntries(res.entries);
+  res.outputResource(exe);
+  writeFileSync(file, Buffer.from(exe.generate()));
+}
+
 const outDir = join(desktop, 'portable');
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir);
@@ -77,6 +93,7 @@ if (os === 'macos') {
 } else if (os === 'win') {
   const stage = mkdtempSync(join(tmpdir(), 'fortyfall-zip-'));
   const inner = unpackApp(stage, 'launcher.exe');
+  await nameExe(join(stage, inner, 'bin', 'bun.exe'));
   writeFileSync(join(stage, inner, 'Fortyfall.cmd'), '@echo off\r\nstart "" /D "%~dp0" "%~dp0bin\\launcher.exe"\r\n');
   out = join(outDir, `${base}.zip`);
   // Windows 10+ ships bsdtar, which writes zip files with -a.

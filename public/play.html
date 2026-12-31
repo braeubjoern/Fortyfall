@@ -33,33 +33,57 @@
 <!-- Join / edit -->
 <form id="joinScreen" class="screen form hidden" autocomplete="off">
   <h1 id="joinTitle">Join the game</h1>
-  <!-- A game on this device at once, only while nobody has joined -->
-  <details id="quickBox" class="quick hidden">
-    <summary><b data-i18n="app.quick">Quickplay</b> <span data-i18n="quick.sub">everyone on this device</span></summary>
-    <div id="quickCount" class="counts" role="group" data-i18n-aria="app.quickPlayers"></div>
-    <label class="mode"><span data-i18n="app.quickMode">Game mode</span><select id="quickMode"></select></label>
-    <button id="quickGo" type="button" class="btn primary big-btn" data-i18n="app.quickGo">Start now</button>
-    <p class="muted" data-i18n="quick.text">Random names and avatars. The game settings go back to their defaults, and nobody else can join until the game master ends the game.</p>
-    <p id="quickError" class="error" role="alert"></p>
-  </details>
-  <label class="field">
-    <span><span data-i18n="join.name">Name</span> <small id="nameCount"></small></span>
-    <span class="name-row">
-      <input id="nameInput" type="text" maxlength="28" data-i18n-placeholder="join.namePh" enterkeyhint="done">
-      <button type="button" id="rerollName" class="reroll" data-i18n-title="join.reroll" data-i18n-aria="join.reroll" title="Another name" aria-label="Another name"><i class="ico ico-d6" aria-hidden="true"></i></button>
-    </span>
-  </label>
-  <div class="field">
-    <span><span data-i18n="join.avatar">Avatar</span> <small id="avatarName"></small></span>
-    <div id="avatarGrid" class="avatar-grid"></div>
-  </div>
-  <div class="field">
-    <span><span data-i18n="join.color">Colour</span> <small id="colorName"></small></span>
-    <div id="palette" class="palette"></div>
-  </div>
-  <div id="lookField" class="field hidden">
-    <span id="lookLabel" data-i18n="join.look">Look</span>
-    <div id="lookRow" class="look-row" role="group" aria-labelledby="lookLabel"></div>
+  <p id="joinNext" class="muted hidden" data-i18n="join.nextText"></p>
+  <button id="claimOpen" class="btn big-btn claim-open hidden" type="button" data-i18n="join.claimNew">Already playing? New device</button>
+  <div class="join-cols">
+    <div class="join-who">
+      <!-- A game on this device at once, only while nobody has joined -->
+      <details id="quickBox" class="quick hidden">
+        <summary><b data-i18n="app.quick">Quickplay</b> <span data-i18n="quick.sub">everyone on this device</span></summary>
+        <div id="quickCount" class="counts" role="group" data-i18n-aria="app.quickPlayers"></div>
+        <label class="mode"><span data-i18n="app.quickMode">Game mode</span><select id="quickMode"></select></label>
+        <button id="quickGo" type="button" class="btn primary big-btn" data-i18n="app.quickGo">Start now</button>
+        <p class="muted" data-i18n="quick.text">Random names and avatars. The game settings go back to their defaults, and nobody else can join until the game master ends the game.</p>
+        <p id="quickError" class="error" role="alert"></p>
+      </details>
+      <!-- Players this device knows (known.js) -->
+      <section id="knownBox" class="field hidden" aria-labelledby="knownTitle">
+        <span id="knownTitle" data-i18n="known.title">Welcome back</span>
+        <div id="knownList" class="known-list"></div>
+        <button id="knownForget" class="link-btn" type="button">&nbsp;</button>
+      </section>
+      <label class="field">
+        <span><span data-i18n="join.name">Name</span> <small id="nameCount"></small></span>
+        <span class="name-row">
+          <input id="nameInput" type="text" maxlength="28" data-i18n-placeholder="join.namePh" enterkeyhint="done">
+          <button type="button" id="rerollName" class="reroll" data-i18n-title="join.reroll" data-i18n-aria="join.reroll" title="Another name" aria-label="Another name"><i class="ico ico-d6" aria-hidden="true"></i></button>
+        </span>
+      </label>
+    </div>
+    <div class="field join-avatars">
+      <span><span data-i18n="join.avatar">Avatar</span> <small id="avatarName"></small></span>
+      <div id="avatarGrid" class="avatar-grid"></div>
+    </div>
+    <div class="join-more">
+      <div class="field">
+        <span><span data-i18n="join.color">Colour</span> <small id="colorName"></small></span>
+        <div id="palette" class="palette"></div>
+      </div>
+      <div id="lookField" class="field hidden">
+        <span id="lookLabel" data-i18n="join.look">Look</span>
+        <div id="lookRow" class="look-row" role="group" aria-labelledby="lookLabel"></div>
+      </div>
+      <div id="rememberBox" class="remember">
+        <label class="awake-opt"><input type="checkbox" id="remember" aria-describedby="rememberText"> <span data-i18n="known.remember">Remember me here</span></label>
+        <p id="rememberText" class="muted"></p>
+      </div>
+      <details id="codeBox" class="quick">
+        <summary data-i18n="known.code">I have a code from the game master</summary>
+        <input id="codeInput" class="code-input" type="text" maxlength="12" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH" enterkeyhint="done" data-i18n-aria="claim.codeLabel">
+        <p id="codeErr" class="error" role="alert"></p>
+        <button id="codeBtn" type="button" class="btn big-btn" data-i18n="known.codeUse">Use the code</button>
+      </details>
+    </div>
   </div>
   <p id="joinError" class="error"></p>
   <div class="join-bar">
@@ -78,7 +102,7 @@
 <!-- Closed -->
 <div id="closedScreen" class="screen center hidden">
   <h1></h1>
-  <p data-i18n="closed.text"></p>
+  <p id="closedText" data-i18n="closed.text"></p>
   <form id="claimForm" class="claim-form" autocomplete="off">
     <label class="field">
       <span data-i18n="claim.codeLabel">Code from the game master</span>
@@ -88,6 +112,7 @@
     <button id="claimBtn" class="btn primary big-btn" type="submit" data-i18n="claim.take">Take over the seat</button>
   </form>
   <p class="muted" data-i18n-html="closed.hint"></p>
+  <button id="closedBack" class="btn big-btn hidden" type="button" data-i18n="closed.back">Back</button>
   <button class="link-btn seat-remove seat-only" type="button" data-i18n="seat.remove">Remove this seat from the device</button>
 </div>
 
@@ -110,7 +135,7 @@
 <div id="waitScreen" class="screen center tinted hidden">
   <div id="meCard" class="me-card"></div>
   <!-- Instead of the line below on the phone that hosts the game in the app: this player is the game master -->
-  <a id="toStart" class="btn primary big-btn hidden" href="/admin" data-i18n="app.toStart">QR code and start</a>
+  <a id="toStart" class="btn primary big-btn hidden" href="/admin" data-i18n="app.toStart">Options &amp; start the round</a>
   <p id="waitGm" class="muted" data-i18n="wait.wait">Waiting for the game master …</p>
   <p id="waitCount" class="muted"></p>
   <p class="lead-link"><span data-i18n="wait.lead">Whoever leads the round starts it here:</span><a class="about-link" href="/admin" target="_blank" rel="noopener" data-i18n="play.consoleLink">Console</a></p>
@@ -118,14 +143,23 @@
     <button id="editBtn" class="btn" data-i18n="wait.edit">Edit</button>
     <button id="leaveBtn" class="btn danger" data-i18n="wait.leave">Give up my seat</button>
   </div>
-  <button class="link-btn seat-add" type="button" data-i18n="seat.add">+ Add another player on this device</button>
-  <label class="awake-opt"><input type="checkbox" class="partner-toggle"> <span data-i18n="partner">I play two commanders</span></label>
-  <label class="awake-opt awake-row"><input type="checkbox" class="awake-toggle"> <span data-i18n="awake">Keep screen on</span></label>
+  <button class="link-btn seat-add" type="button" data-i18n="seat.add">+ Player on this device</button>
+  <label class="awake-opt"><input type="checkbox" class="partner-toggle"> <span data-i18n="partner">Two commanders</span></label>
+  <div class="info-row awake-row"><label class="awake-opt"><input type="checkbox" class="awake-toggle"> <span data-i18n="awake">Keep screen on</span></label> <button type="button" class="info-btn" data-info="awakeWebInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
   <p class="pwa-hint muted" data-i18n="pwa.hint">Several players on one device work best with Fortyfall installed as an app.</p>
   <div class="pwa-row">
     <button class="link-btn pwa-install" type="button" data-i18n="pwa.install">Install as app</button>
     <button class="link-btn pwa-fs" type="button" data-i18n="pwa.fullscreen">Full screen</button>
   </div>
+</div>
+
+<!-- Guest for the next game: the running game in view, read only -->
+<div id="waitingScreen" class="screen center tinted hidden">
+  <h1 data-i18n="next.title">You are in for the next game</h1>
+  <div id="nextMe" class="me-card"></div>
+  <div id="nextOverview" class="overview" data-i18n-aria="game.overview"></div>
+  <p id="nextError" class="error" role="alert"></p>
+  <button id="waitLeave" class="btn danger big-btn" type="button" data-i18n="next.leave">Withdraw</button>
 </div>
 
 <!-- Game -->
@@ -138,13 +172,13 @@
   </div>
   <div id="gTurn" class="g-turn hidden"></div>
   <div id="lifeArea" class="life-area">
-    <div id="gLife" class="g-life">40</div>
+    <div id="gLife" class="g-life" role="button" tabindex="0">40</div>
   </div>
   <!-- Under the life buttons: a question for the player has to be in sight, and must not move them -->
   <div id="gDead" class="g-dead hidden"></div>
   <!-- One grid for all actions. Undo comes last: it is hidden most of the time but keeps its place -->
   <div class="act-grid">
-    <button id="drnBtn" type="button" class="atk-btn hidden"><i class="ico ico-drain" aria-hidden="true"></i><span data-i18n="drn.open">Damage each opponent</span></button>
+    <button id="drnBtn" type="button" class="atk-btn hidden"><i class="ico ico-drain" aria-hidden="true"></i><span data-i18n="drn.open">Damage opponents</span></button>
     <button id="atkBtn" type="button" class="atk-btn hidden"><i class="ico ico-attack" aria-hidden="true"></i><span data-i18n="atk.open">Attack</span></button>
     <button id="undoBtn" type="button" class="undo-btn off"><i class="ico ico-undo" aria-hidden="true"></i><span data-i18n="undo">Undo</span></button>
     <span id="undoErr" class="undo-err"></span>
@@ -156,10 +190,10 @@
   <div id="diceLine" class="dice-line"><span id="diceResult" class="dice-result" aria-live="polite"></span><span id="diceErr" class="undo-err"></span></div>
   <div id="gWin" class="g-win hidden"></div>
   <div id="cmdPanel" class="cmd-panel">
-    <h2 id="gCmdTitle"><span data-i18n="game.cmdTitle">Commander damage received from</span><span id="gCmdMax" class="cmd-max"></span></h2>
+    <h2><span data-i18n="game.cmdTitle">Commander damage received from</span><span id="gCmdMax" class="cmd-max"></span></h2>
     <div id="gCmd" class="cmd-list"></div>
     <p id="gCmdHint" class="cmd-hint"></p>
-    <label class="awake-opt partner-opt"><input type="checkbox" class="partner-toggle"> <span data-i18n="partner">I play two commanders</span></label>
+    <label class="awake-opt partner-opt"><input type="checkbox" class="partner-toggle"> <span data-i18n="partner">Two commanders</span></label>
   </div>
   <div id="ctrPanel" class="cmd-panel ctr-panel">
     <h2 data-i18n="ctr.title">Counters</h2>
@@ -170,7 +204,7 @@
     </form>
     <p id="ctrError" class="error"></p>
   </div>
-  <label class="awake-opt awake-row"><input type="checkbox" class="awake-toggle"> <span data-i18n="awake">Keep screen on</span></label>
+  <div class="info-row awake-row"><label class="awake-opt"><input type="checkbox" class="awake-toggle"> <span data-i18n="awake">Keep screen on</span></label> <button type="button" class="info-btn" data-info="awakeWebInfo" data-i18n-aria="info.open" aria-expanded="false">i</button></div>
   <div id="gHelp"></div>
   <button id="concedeBtn" type="button" class="atk-btn concede-btn hidden"></button>
   <a class="atk-btn concede-btn lead-btn" href="/admin" target="_blank" rel="noopener" data-i18n="game.toConsole">To the console</a>
@@ -198,6 +232,15 @@
       <button type="button" id="diceCancel" class="dice-btn dice-cancel" data-i18n="dlg.cancel">Cancel</button>
     </div>
   </dialog>
+  <!-- The last changes of a player's scores (play.js): read only -->
+  <dialog id="chgSheet" class="dice-sheet" aria-labelledby="chgTitle">
+    <div class="dice-card chg-card">
+      <div class="sheet-head"><h2 id="chgTitle">Last changes</h2><button type="button" class="sheet-close" id="chgClose" data-i18n-aria="con.close" aria-label="Close">✕</button></div>
+      <ul id="chgList" class="chg-list"></ul>
+      <p class="chg-hint" data-i18n="last.hint">Something wrong? Correct it with + and −.</p>
+      <button type="button" id="chgCancel" class="dice-btn dice-cancel" data-i18n="con.close">Close</button>
+    </div>
+  </dialog>
   <!-- The table view starts its own game (table.js) -->
   <dialog id="startSheet" class="dice-sheet" aria-labelledby="startTitle">
     <div class="dice-card">
@@ -215,10 +258,12 @@
       <div class="end-scroll"><div id="endBody"></div></div>
       <p id="endError" class="error" role="alert"></p>
       <!-- The buttons stay in view: only the statistics scroll -->
+      <p id="endNext" class="end-next hidden" role="status"></p>
       <div class="confirm-acts end-acts">
         <button type="button" id="endAgain" class="btn primary" data-i18n="tv.again">Play again</button>
+        <button type="button" id="endStop" class="btn primary hidden" data-i18n="next.stop">Stop</button>
         <button type="button" id="endQuit" class="dice-btn" data-i18n="end.quit">End and sign out</button>
-        <button type="button" id="endMenu" class="dice-btn" data-i18n="end.menu">Main menu</button>
+        <button type="button" id="endMenu" class="dice-btn" data-i18n="end.menu">Start screen</button>
         <button type="button" id="endBack" class="dice-btn" data-i18n="end.back">Back to the game</button>
       </div>
     </div>
@@ -241,10 +286,13 @@
 <script src="/pwa.js"></script>
 <script src="/roll-view.js"></script>
 <script src="/draw-view.js"></script>
+<script src="/start-roll.js"></script>
 <script src="/shared.js"></script>
 <script src="/recap.js"></script>
+<script src="/clock-ask.js"></script>
 <script src="/end.js"></script>
 <script src="/seat.js"></script>
+<script src="/known.js"></script>
 <script src="/play.js"></script>
 <script src="/table.js"></script>
 </body>

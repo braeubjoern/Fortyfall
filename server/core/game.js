@@ -4,7 +4,7 @@
 
 const random = require('./random');
 const VL = require('../../public/rules.js');
-const { store, freshTurn, findPlayer, syncSeats } = require('./state');
+const { store, freshTurn, findPlayer, seatWaiting, syncSeats } = require('./state');
 const recent = require('./recent');
 const recap = require('./recap');
 const { applyFormat } = require('./gamemodes');
@@ -96,7 +96,16 @@ function setClockLimit() {
   const state = store.state;
   const min = VL.optOf(state, 'matchTime');
   const start = state.history && state.history.startedAt ? state.history.startedAt : Date.now();
-  state.clock = { endsAt: min > 0 ? start + min * 60000 : null, extra: null };
+  state.clock = { endsAt: min > 0 ? start + min * 60000 : null, extra: null, goOn: !!(state.clock && state.clock.goOn) };
+}
+
+// The answer to the time-up question (VL.clockAsk) that the game goes on: it is not asked again. The game is ended
+// by admin:toLobby and player:clock (goOn false), not here. Returns an error key, or null.
+function clockGoOn() {
+  const { state } = store;
+  if (!VL.clockAsk(state, Date.now())) return 'err.notPossible';
+  state.clock.goOn = true;
+  return null;
 }
 
 // Who an order to confirm starts with: once turns have been played, whoever is on turn (play goes on
@@ -168,6 +177,7 @@ function resetScores() {
   for (const p of state.players) {
     p.life = state.settings.startingLife;
     p.cmd = {};
+    p.cmdFree = {};
     p.poison = 0;
     p.tax = [0, 0];
     p.conceded = false;
@@ -256,12 +266,20 @@ function applyCmd(target, fromId, delta, slot, life, lifeChange) {
   const before = vals[slot - 1];
   const after = clamp(before + delta, 0, VL.COUNTS.cmd.max);
   if (after === before) return { delta: 0 };
+  const d = after - before;
   vals[slot - 1] = after;
   if (vals[0] || vals[1]) target.cmd[fromId] = vals;
   else delete target.cmd[fromId]; // no damage left from this opponent
+  // Damage that took no life (life stopped at its minimum) is counted down first, so it never gives life back.
+  target.cmdFree ||= {}; // may be missing in a state saved by an older version
+  const free = (target.cmdFree[fromId] ||= [0, 0]);
   let lost;
-  if (life) lost = -addLife(target, lifeChange === undefined ? -(after - before) : lifeChange);
-  return { delta: after - before, lost };
+  if (life) lost = -addLife(target, lifeChange === undefined ? (d > 0 ? -d : -d - Math.min(free[slot - 1], -d)) : lifeChange);
+  const taken = life ? lost : 0;
+  free[slot - 1] = clamp(free[slot - 1] + d - taken, 0, after);
+  if (free[0] || free[1]) target.cmdFree[fromId] = free;
+  else delete target.cmdFree[fromId];
+  return { delta: d, lost };
 }
 
 // Undo of a recorded change (recent.undo): the opposite delta, without recording it. Clamping applies
@@ -304,7 +322,12 @@ function setPartner(p, on) {
     if (!v) continue;
     vals[1] = 0; // applyCmd refuses slot 2 now that p plays one commander
     if (!vals[0]) delete q.cmd[p.id];
-    if (store.state.settings.cmdAffectsLife) addLife(q, v);
+    const free = q.cmdFree && q.cmdFree[p.id];
+    if (store.state.settings.cmdAffectsLife) addLife(q, v - (free ? free[1] : 0)); // the part that took no life gives nothing back
+    if (free) {
+      free[1] = 0;
+      if (!free[0]) delete q.cmdFree[p.id];
+    }
   }
   pruneAttacks();
 }
@@ -322,8 +345,10 @@ function drain(p, n, gain) {
   if (!Number.isInteger(n) || n < 1 || n > DRAIN_MAX || !DRAIN_GAINS.includes(gain)) return 'err.notPossible';
   const targets = VL.opponentsOf(store.state, p); // before anyone loses life: a whole team loses for each player
   const group = random.hex(4);
-  for (const o of targets) addLife(o, -n, p.id, group, { drain: true });
-  if (gain !== 'none') addLife(p, gain === 'sum' ? n * targets.length : n, p.id, group, { drain: true });
+  let lost = 0; // an opponent whose life stops at its limit lost less than n
+  for (const o of targets) lost += -addLife(o, -n, p.id, group, { drain: true });
+  if (gain === 'sum') addLife(p, lost, p.id, group, { drain: true });
+  else if (gain === 'once') addLife(p, n, p.id, group, { drain: true });
   return null;
 }
 
@@ -523,6 +548,43 @@ function drawStartPlayer() {
   return players[random.int(players.length)].id;
 }
 
+// Everybody rolls a d20 for the start. One player alone needs no roll.
+function beginStartRoll() {
+  const { state } = store;
+  state.startPlayerId = null;
+  const ids = state.players.map((p) => p.id);
+  state.startRoll = { rolls: {}, among: ids, open: ids, tie: false, since: roll.now(), doneAt: null };
+  settleStartRoll();
+}
+
+// The roll of a player. Returns an error key or null.
+function startRoll(pid) {
+  const r = store.state.startRoll;
+  if (store.state.phase !== 'running' || !r || r.doneAt !== null || !r.open.includes(pid)) return 'err.notPossible';
+  r.rolls[pid] = { result: ROLL_KINDS.d20(), at: roll.now() };
+  r.open = r.open.filter((id) => id !== pid);
+  settleStartRoll();
+  return null;
+}
+
+// Once nobody has to roll any more: the highest result begins. After a tie for it only those players roll again,
+// the others are out of it (their old roll must not win then).
+function settleStartRoll() {
+  const { state } = store;
+  const r = state.startRoll;
+  if (!r || r.doneAt !== null) return;
+  if (!r.among.length || (r.open.length && r.among.length > 1)) return;
+  const best = Math.max(...r.among.map((id) => (r.rolls[id] ? r.rolls[id].result : 0)));
+  const first = r.among.length > 1 ? r.among.filter((id) => r.rolls[id].result === best) : r.among;
+  if (first.length > 1) {
+    Object.assign(r, { among: first, open: first, tie: true, since: roll.now() });
+    return;
+  }
+  Object.assign(r, { open: [], doneAt: roll.now() });
+  state.startPlayerId = first[0];
+  initTurns();
+}
+
 const ROLL_KINDS = { d6: () => random.int(1, 7), d20: () => random.int(1, 21), coin: () => (random.int(2) ? 'heads' : 'tails') };
 
 // Rolls a die or flips the coin for a player id, 'gm' or 'table' and stores it as state.roll (with the player's name).
@@ -599,18 +661,22 @@ function keepWin() {
 
 function startGame() {
   const state = store.state;
-  if (state.players.length === 0) return 'err.noPlayers';
+  if (state.players.length === 0 && state.waiting.length === 0) return 'err.noPlayers';
   keepWin();
+  seatWaiting(); // the guests who waited for a game join this one
+  state.next = null;
   resetScores();
   clearMarkers();
-  // Without the automatic draw the game master draws (or the table decides) later.
-  state.startPlayerId = state.settings.autoStart ? drawStartPlayer() : null;
+  // With 'manual' the game master draws (or the table decides) later, with 'roll' the players do it.
+  state.startPlayerId = state.settings.startMode === 'auto' ? drawStartPlayer() : null;
+  state.startRoll = null;
   state.goal = state.settings.goal ?? null; // kept for this game (VL.goalOf)
   state.phase = 'running';
   state.round += 1;
   const minutes = VL.optOf(state, 'matchTime');
   state.clock = { endsAt: minutes > 0 ? Date.now() + minutes * 60000 : null, extra: null };
   initTurns();
+  if (state.settings.startMode === 'roll') beginStartRoll();
   recap.start();
   return null;
 }
@@ -619,8 +685,11 @@ function startGame() {
 function toLobby() {
   const { state } = store;
   keepWin(); // the game that is over counts for its match, while it is still running
+  seatWaiting(); // the guests of the next one take their seats before the life is set again
+  state.next = null;
   state.phase = 'lobby';
   state.startPlayerId = null;
+  state.startRoll = null;
   state.turn = freshTurn();
   state.clock = { endsAt: null, extra: null };
   resetScores();
@@ -632,7 +701,8 @@ function toLobby() {
 function startWith(format) {
   const { settings, players } = store.state;
   applyFormat(settings, format); // life, shared life, goal, steps and parts
-  Object.assign(settings, { cmdAffectsLife: true, autoStart: true, turnTimer: null });
+  Object.assign(settings, { cmdAffectsLife: true, turnTimer: null });
+  if (settings.startMode === 'manual') settings.startMode = 'roll'; // nobody is there to draw
   if (format.shared) players.forEach((p) => { p.team = null; });
   pairTeams();
   return startGame();
@@ -650,17 +720,23 @@ function removePlayer(id) {
   const state = store.state;
   const gone = state.players.find((p) => p.id === id);
   state.players = state.players.filter((p) => p.id !== id);
+  state.waiting = state.waiting.filter((p) => p.id !== id); // a guest who waits is gone too
   // The wins of a side go with its last player; a team keeps them while a teammate stays.
   if (gone) {
     const key = VL.sideKeyOf({ team: gone.team, players: [gone] });
     if (!state.players.some((q) => VL.sideKeyOf({ team: q.team, players: [q] }) === key)) delete state.match.wins[key];
   }
-  for (const p of state.players) delete p.cmd[id];
+  for (const p of state.players) { delete p.cmd[id]; if (p.cmdFree) delete p.cmdFree[id]; }
   if (state.startPlayerId === id) state.startPlayerId = null;
+  if (state.startRoll) {
+    delete state.startRoll.rolls[id];
+    for (const k of ['among', 'open']) state.startRoll[k] = state.startRoll[k].filter((x) => x !== id);
+  }
   for (const kind of MARKERS) if (state.markers[kind] === id) setMarker(kind, null);
   recent.forget(id);
   pruneAttacks();
   syncSeats();
+  settleStartRoll();
   const t = state.turn;
   const k = t.order.indexOf(id);
   if (k < 0) return;
@@ -680,9 +756,9 @@ module.exports = {
   pairTeams,
   returnMarkers,
   addLife: settled(addLife), setLife: settled(setLife), liftLife, syncSharedLife, resetScores, changeCmd: settled(changeCmd), setPartner,
-  initTurns, beginConfirm, restartClock, setCombat, startTurns, stepTurn, confirmFrom, seatingChanged, resumeTurn, setClockLimit,
+  initTurns, beginConfirm, restartClock, setCombat, startTurns, stepTurn, confirmFrom, seatingChanged, resumeTurn, setClockLimit, clockGoOn,
   attack, attackLocked, attacksOn, answerAttack: settled(answerAttack), askCancelAttack, keepAttack, withdrawAttack, pruneAttacks,
   drain: settled(drain), concede, setOut, resetOut,
   changeCount: settled(changeCount), changeValue, changeTax, addCounter, changeCounter, removeCounter, revert,
-  partOff, setBlessing, setShared, drawStartPlayer, roll, startGame, toLobby, keepWin, removePlayer, MARKERS, setMarker, clearMarkers,
+  partOff, setBlessing, setShared, drawStartPlayer, beginStartRoll, startRoll, roll, startGame, toLobby, keepWin, removePlayer, MARKERS, setMarker, clearMarkers,
 };

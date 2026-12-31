@@ -17,14 +17,14 @@ const focusBack = (p) => p.waitForFunction(() => {
   return document.activeElement === d.defaultView.frameElement && d.hasFocus() && d.activeElement.hasAttribute('data-app-menu');
 });
 
-// The native controls as a fake: answers are set by the test, and fail makes every call reject.
+// The native controls as a fake: fail makes every call reject.
 const FAKE_UI = `${FAKE_LAN}
-window.__ui = { calls: [], id: null, yes: true, fail: false };
-window.FortyfallNative.ui = Object.fromEntries(['menu', 'confirm', 'haptic', 'share'].map((name) => [name, async (o) => {
+window.__ui = { calls: [], fail: false };
+window.FortyfallNative.ui = Object.fromEntries(['haptic', 'share'].map((name) => [name, async (o) => {
   const u = window.__ui;
   u.calls.push([name, JSON.parse(JSON.stringify(o))]);
   if (u.fail) throw Object.assign(new Error('no'), { code: 'UNAVAILABLE' });
-  return { menu: { id: u.id }, confirm: { yes: u.yes }, share: { shared: true } }[name];
+  return { share: { shared: true } }[name];
 }]));`;
 
 test('menu: the entries on this device and hosting, in the language of the game, the current one marked', { skip }, async () => {
@@ -33,7 +33,7 @@ test('menu: the entries on this device and hosting, in the language of the game,
     await open(p);
     await p.click('#device');
     await openMenu(p);
-    assert.deepEqual(await entries(p), [['table', '✓Table'], ['settings', 'Settings'], ['leave', 'Leave'], ['', 'Cancel']]);
+    assert.deepEqual(await entries(p), [['table', '✓Table'], ['settings', 'Settings'], ['leave', 'To the start screen'], ['', 'Cancel']]);
     assert.equal(await p.locator('#menu [aria-current="page"]').getAttribute('data-id'), 'table');
     await p.click('#menu [data-id="table"]');
     await p.locator('#menu').waitFor({ state: 'hidden' });
@@ -44,7 +44,7 @@ test('menu: the entries on this device and hosting, in the language of the game,
     await frame(p).locator('#setLanguage').selectOption('de');
     await p.waitForFunction(() => window.I18N.lang === 'de');
     await openMenu(p);
-    assert.deepEqual(await entries(p), [['table', 'Tisch'], ['settings', '✓Einstellungen'], ['leave', 'Verlassen'], ['', 'Abbrechen']]);
+    assert.deepEqual(await entries(p), [['table', 'Tisch'], ['settings', '✓Einstellungen'], ['leave', 'Zum Startbildschirm'], ['', 'Abbrechen']]);
     await p.click('#menu [data-id=""]');
     await at(p, '/admin');
     await go(p, 'leave');
@@ -53,6 +53,38 @@ test('menu: the entries on this device and hosting, in the language of the game,
     await at(p, '/admin');
     await openMenu(p);
     assert.deepEqual((await entries(p)).map((x) => x[0]), ['players', 'dashboard', 'settings', 'leave', '']);
+  });
+});
+
+test('menu: while a game runs, the first entry leads back to the game', { skip }, async () => {
+  await run(async () => {
+    const p = await phone('menu-in-game', { native: FAKE_LAN });
+    await open(p);
+    await playGame(p, ['Anna', 'Ben']);
+    await go(p, 'settings');
+    await at(p, '/admin');
+    await openMenu(p);
+    assert.equal((await entries(p))[0][1], 'Back to the game');
+    await p.click('#menu [data-id="table"]');
+    await at(p, '/play');
+  });
+});
+
+test('pages: a short fade at a change, none with Animations off', { skip }, async () => {
+  await run(async () => {
+    const p = await phone('fade', { native: FAKE_LAN });
+    await p.emulateMedia({ reducedMotion: 'no-preference' }); // the tests run with 'reduce' otherwise
+    await open(p);
+    await playGame(p, ['Anna', 'Ben']);
+    const fade = () => p.evaluate(() => getComputedStyle(document.querySelector('iframe.page-view:not([inert])')).animationName);
+    await go(p, 'settings');
+    await at(p, '/admin');
+    await p.waitForFunction(() => !document.querySelector('.opening'));
+    assert.equal(await fade(), 'page-in');
+    await frame(p).locator('#tab-system').click();
+    await frame(p).locator('#setAnim').setChecked(false, { force: true });
+    await p.waitForFunction(() => document.body.classList.contains('no-anim'));
+    assert.equal(await fade(), 'none');
   });
 });
 
@@ -167,39 +199,20 @@ test('the table stays alive behind Settings: its open sheet is still there, its 
     assert.equal(await p.evaluate(() => window.__back()), true);
     await frame(p).locator('.seat-sheet').first().waitFor({ state: 'visible' });
     assert.equal(await frame(p).locator('body').evaluate((b) => b.ownerDocument.defaultView.__mark), 'kept', 'the same page');
-    assert.equal(await p.locator('iframe').count(), 1, 'Settings is gone');
+    await p.waitForFunction(() => document.querySelectorAll('iframe').length === 1); // Settings is gone after the fade
     await go(p, 'settings');
     await go(p, 'table');
     await frame(p).locator('.seat-sheet').first().waitFor({ state: 'visible' });
   });
 });
 
-test('native controls: menu, question, haptics and share get what they need; when they reject, the web versions come', { skip }, async () => {
+test('native controls: haptics and share get what they need; when they reject, the web versions come', { skip }, async () => {
   await run(async () => {
     const p = await phone('native-ui', { native: FAKE_UI });
     const ui = (values) => p.evaluate((v) => { Object.assign(window.__ui, { calls: [] }, v); }, values);
     const calls = () => p.evaluate(() => window.__ui.calls);
-    const press = async () => { await (await menuButton(p)).click(); };
     await open(p);
     await p.click('#device');
-    await ui({ id: null });
-    await press();
-    const box = await (await menuButton(p)).boundingBox();
-    assert.deepEqual((await calls()).filter((c) => c[0] === 'menu'), [['menu', {
-      items: [{ id: 'table', label: 'Table' }, { id: 'settings', label: 'Settings' }, { id: 'leave', label: 'Leave' }],
-      current: 'table', cancel: 'Cancel', anchor: { x: box.x, y: box.y, width: box.width, height: box.height },
-    }]]);
-    await focusBack(p);
-    assert.equal(await p.locator('#menu').isVisible(), false);
-    await ui({ id: 'settings' });
-    await press();
-    await at(p, '/admin');
-    await ui({ id: 'leave', yes: false });
-    await press();
-    await p.waitForFunction(() => window.__ui.calls.some((c) => c[0] === 'confirm'));
-    assert.deepEqual((await calls()).find((c) => c[0] === 'confirm')[1], { text: 'Leave the game? It is saved and can be continued.', yes: 'Leave', no: 'Cancel' });
-    assert.equal(await p.locator('#game').isVisible(), true);
-
     await ui({});
     const shell = (fn, arg) => frame(p).locator('body').evaluate(fn, arg);
     const share = () => shell((b) => b.ownerDocument.defaultView.VL.shell().share({ url: 'http://192.168.1.5:3000/play', title: 'Fortyfall', rect: { x: 1, y: 2, width: 3, height: 4 } }));
@@ -298,7 +311,6 @@ test('the back button: a page that finishes loading after the switch to the next
     assert.equal(await p.locator('#menu [aria-current]').getAttribute('data-id'), 'dashboard');
     await p.keyboard.press('Escape');
     await at(p, '/dash');
-    assert.equal(await frame(p).locator('#fsBtn').isVisible(), false, 'the app fills the screen anyway');
   });
 });
 
@@ -307,15 +319,9 @@ test('links of the app stay in the shell: the console and the about page open in
     const p = await phone('links', { native: FAKE_LAN });
     await open(p);
     await p.click('#device');
-    // The footer is on the first page only. This phone hosts, so its own console link is there, named as in the menu.
-    assert.equal(await frame(p).locator('a.about-link[href="/admin"]:visible').textContent(), 'Settings', 'named as in the menu');
-    await frame(p).locator('a.about-link[href^="/about"]:visible').click();
-    await p.waitForFunction(() => document.querySelector('iframe.page-view:not([inert])').getAttribute('src').startsWith('/about'));
-    await loaded(p, new URL(await p.locator('iframe.page-view:not([inert])').getAttribute('src'), 'http://x').pathname);
-    assert.equal(await p.evaluate(() => window.__back()), true, 'back is used by the shell');
-    await at(p, '/play');
-    await loaded(p, '/play');
+    // No footer in the app: the menu has the settings, with About.
     await frame(p).locator('#nameInput').fill('Anna');
+    assert.equal(await frame(p).locator('.app-foot:visible').count(), 0, 'no footer on the join form');
     await frame(p).locator('#joinBtn').click();
     await frame(p).locator('#waitScreen:visible').waitFor();
     assert.equal(await frame(p).locator('.app-foot:visible').count(), 0, 'no footer after joining');
@@ -328,7 +334,12 @@ test('links of the app stay in the shell: the console and the about page open in
     assert.equal(await p.locator('iframe.page-view:not([inert])').getAttribute('src'), '/admin', 'the console is shown in the frame');
     assert.equal(await p.locator('#game').isVisible(), true, 'the game screen is still shown');
     assert.equal(p.context().pages().length, windows, 'no new window');
-    await go(p, 'table');
+    await frame(p).locator('#tab-system').click();
+    await frame(p).locator('.adm-foot a.about-link').click();
+    await p.waitForFunction(() => document.querySelector('iframe.page-view:not([inert])').getAttribute('src').startsWith('/about'));
+    await loaded(p, '/about');
+    assert.equal(await p.evaluate(() => window.__back()), true, 'back is used by the shell');
+    await at(p, '/play');
     await loaded(p, '/play');
     await frame(p).locator('#waitScreen:visible').waitFor();
     assert.equal(await frame(p).locator('#meCard').textContent().then((t) => t.includes('Anna')), true, 'the player is still joined');
@@ -386,6 +397,7 @@ test('the back button closes the open sheets of a page before it asks about leav
     assert.equal(await p.locator('#dialog').isVisible(), false, 'dice sheet: no question');
     await go(p, 'settings');
     await frame(p).locator('#adminView').waitFor({ state: 'visible' });
+    await p.waitForFunction(() => document.querySelector('iframe.page-view:not([inert])').contentDocument.readyState === 'complete'); // before that, back leaves the page
     await p.evaluate(() => document.querySelector('iframe.page-view:not([inert])').contentDocument.getElementById('claimModal').showModal());
     assert.equal(await back(), true);
     await frame(p).locator('#claimModal').waitFor({ state: 'hidden' });

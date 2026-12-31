@@ -91,6 +91,31 @@ test('changeParts: lead, name and GM mark apart, names escaped', () => {
   assert.deepEqual(VL.changeParts(st, e({ kind: 'poison', delta: 1 })), { lead: '+1 \u2620', name: '', gm: '' });
 });
 
+test('lastChanges: newest first, own changes only, at most 5', () => {
+  const st = { settings: {}, players: [player('a', 12), player('b', 40)], recent: [] };
+  for (let i = 1; i <= 7; i++) st.recent.push({ id: 'l' + i, pid: 'a', kind: 'life', delta: -i, by: 'a', at: i });
+  st.recent.push({ id: 'o', pid: 'b', kind: 'life', delta: -9, by: 'b', at: 8 });
+  const out = VL.lastChanges(st, 'a');
+  assert.equal(out.length, 5);
+  assert.deepEqual(out.map((x) => x.e.id), ['l7', 'l6', 'l5', 'l4', 'l3']);
+  assert.deepEqual(VL.lastChanges(st, 'nobody'), []);
+});
+
+test('lastChanges: life total after each change, counted back from the current life', () => {
+  const st = { settings: {}, players: [player('a', 36)], recent: [] };
+  st.recent = [
+    { id: 'l', pid: 'a', kind: 'life', delta: -5, by: 'a', at: 1 }, // 40 -> 35
+    { id: 'c', pid: 'a', kind: 'cmd', delta: 4, lost: 2, from: 'b', slot: 1, life: true, by: 'b', at: 2 }, // 35 -> 33
+    { id: 'p', pid: 'a', kind: 'poison', delta: 1, by: 'a', at: 3 },
+    { id: 'u', pid: 'a', kind: 'life', delta: 3, by: 'a', at: 4 }, // 33 -> 36
+  ];
+  const out = VL.lastChanges(st, 'a');
+  assert.deepEqual(out.map((x) => x.e.id), ['u', 'p', 'c', 'l']);
+  assert.deepEqual(out.map((x) => x.life), [36, null, 33, 35]);
+  const shared = { settings: { sharedLife: true }, players: st.players, recent: st.recent };
+  assert.deepEqual(VL.lastChanges(shared, 'a').map((x) => x.life), [null, null, null, null]);
+});
+
 test('rollText: dice and coin each have their own wording, in both languages', () => {
   global.I18N = I18N;
   const st = { players: [{ id: 'a', name: 'A<na' }] };
@@ -279,6 +304,18 @@ test('hurt avatar below 30 % of the starting life, only while the game runs', ()
   assert.equal(VL.avatarSvg(s, s.p), AVATARS.svg('cow-halberd'));
 });
 
+test('low life: hurt, still in the game, no goal', () => {
+  const pl = (life) => ({ life, poison: 0, out: false, counters: [], cmd: {} });
+  const st = (phase, startingLife = 40, extra = {}) => ({ phase, settings: { startingLife, parts: {}, ...extra }, players: [] });
+  assert.equal(VL.lowLife(pl(12), st('running')), false, '30 % exactly is not low');
+  assert.equal(VL.lowLife(pl(11), st('running')), true);
+  assert.equal(VL.lowLife(pl(0), st('running')), false, 'at 0 the player is out');
+  const poisoned = { phase: 'running', settings: { startingLife: 40, parts: { poison: true } }, players: [] };
+  assert.equal(VL.lowLife({ ...pl(11), poison: 10 }, poisoned), false, 'dead by poison is not low');
+  assert.equal(VL.lowLife(pl(11), st('lobby')), false, 'not in the lobby');
+  assert.equal(VL.lowLife(pl(11), st('running', 40, { goal: 20 })), false, 'with a goal the points count up');
+});
+
 test('random pick: the name and its avatar belong together, taken ones are left out', () => {
   const takenAv = AVATARS.ids.slice(0, 190);
   for (let i = 0; i < 50; i++) {
@@ -303,10 +340,18 @@ test('license notices are up to date with the installed dependencies', () => {
   const data = require('../public/licenses.json');
   const { version, build } = require('../package.json');
   assert.equal(data.app.version, build ? `${version}pr${build}` : version);
+  assert.ok(fs.readFileSync(path.join(__dirname, '../public/licenses.txt'), 'utf8').startsWith(`Fortyfall ${data.app.version}\n`));
   for (const dep of Object.keys(require('../package.json').dependencies)) {
     assert.ok(data.components.some((c) => c.name === dep), `${dep} listed`);
   }
   assert.ok(data.components.every((c) => c.license), 'every component has a license');
+});
+
+test('the Fan Content notice of Wizards is word for word on the about page and in the license texts', () => {
+  const notice = 'Fortyfall is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.';
+  const read = (f) => fs.readFileSync(path.join(__dirname, '../public', f), 'utf8');
+  assert.ok(read('about.html').replace(/<[^>]+>/g, '').includes(notice));
+  assert.ok(read('licenses.txt').includes(notice));
 });
 
 test('random default names: names of avatars, fit the limit, avoid taken names', () => {
@@ -456,6 +501,23 @@ test('displayVersion: the build number is added only when the package has one', 
   assert.equal(displayVersion('0.5.0', 72), '0.5.0pr72');
 });
 
+test('filesHash: the same content hashes the same, a changed or renamed file changes it', () => {
+  const { filesHash } = require('../server/config.js');
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'fortyfall-files-'));
+  fs.mkdirSync(path.join(dir, 'sub'));
+  fs.writeFileSync(path.join(dir, 'a.css'), 'body { color: red; }');
+  fs.writeFileSync(path.join(dir, 'sub', 'b.js'), 'x = 1;');
+  const first = filesHash(dir);
+  assert.equal(filesHash(dir), first, 'the same files hash the same');
+  fs.writeFileSync(path.join(dir, 'a.css'), 'body { color: blue; }');
+  const changed = filesHash(dir);
+  assert.notEqual(changed, first, 'a changed file changes the hash');
+  fs.writeFileSync(path.join(dir, 'sub', 'c.js'), 'x = 1;');
+  fs.unlinkSync(path.join(dir, 'sub', 'b.js'));
+  assert.notEqual(filesHash(dir), changed, 'a renamed file changes the hash');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('attack steppers: ±1 and the larger steps, outer ones first; a tap stays in range', () => {
   global.I18N = I18N;
   const html = VL.attackStepHtml('Damage', 'atk', 'dmg', 3, 1, 99, '', [1, 5]);
@@ -490,4 +552,23 @@ test('tickTimers: overtime keeps the number and says "Time is up" beside it', ()
   } finally {
     delete global.document;
   }
+});
+
+test('shortName: one word stays, a longer name is cut to its first word, a clash keeps the full name', () => {
+  const state = { players: [{ id: 'a', name: 'Anna Maria' }, { id: 'b', name: 'Dani' }] };
+  assert.equal(VL.shortName(state, state.players[0]), 'Anna…');
+  assert.equal(VL.shortName(state, state.players[1]), 'Dani');
+  const maxes = { players: [{ id: 'a', name: 'Max A' }, { id: 'b', name: 'Max B' }] };
+  assert.equal(VL.shortName(maxes, maxes.players[0]), 'Max A');
+  assert.equal(VL.shortName(maxes, maxes.players[1]), 'Max B');
+});
+
+test('limits: the pages and the network parts of the phones use the numbers of the server', () => {
+  const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+  const expr = (src, name) => src.match(new RegExp(`${name} = ([^;]+);`))[1].trim();
+  const times = (s) => s.split('*').reduce((a, b) => a * Number(b.trim()), 1);
+  assert.equal(expr(read('server/core/events/archive.js'), 'MAX_IMPORT'), expr(read('public/console-history.js'), 'MAX_IMPORT'));
+  const bytes = times(expr(read('server/core/limits.js'), 'MAX_MESSAGE_BYTES'));
+  assert.equal(Number(read('mobile/lanserver-android/src/main/kotlin/io/github/braeubjoern/fortyfall/lan/LanNet.kt').match(/val MAX_MESSAGE = (\d+)/)[1]), bytes);
+  assert.equal(Number(read('mobile/lanserver-ios/Sources/LanServer/WebSocketHandler.swift').match(/maxMessageBytes = (\d+)/)[1]), bytes);
 });

@@ -2,7 +2,7 @@ name: Desktop app
 
 # Builds the Fortyfall desktop app (Electrobun) on macOS, Windows and Linux.
 # Each OS builds on its own runner and produces a DMG (macOS), a portable ZIP (Windows)
-# or an AppImage (Linux); no installers. The Android TV app (android-tv/) is built alongside as an APK. Without a release they are kept as run artifacts for 7 days.
+# or an AppImage (Linux); no installers. The Android TV app (android-tv/) is built alongside as an APK, and the phone app (mobile/) as a signed APK and an unsigned .ipa. Without a release they are kept as run artifacts for 7 days.
 # Runs only when started by hand (Actions → Desktop app → Run workflow).
 # Release: start it on main with "Create release" ticked. The tag v<version from package.json> is
 # created on that commit and the packages are published as a GitHub release. Each build uploads its
@@ -151,6 +151,13 @@ jobs:
       - name: Pack the release package
         run: node scripts/portable.mjs stable
 
+      # The package as a user gets it: unzip, start, wait for the server. 0.5.0 was published with a ZIP that did not start.
+      - name: Start test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./scripts/start-test.ps1 (Get-Item portable/*.zip).FullName
+
       - name: Upload to the draft release
         if: needs.prepare.outputs.tag != ''
         shell: bash
@@ -208,7 +215,7 @@ jobs:
       - name: Build the APK
         env:
           # keeps the old name: the VIBELIFE_* secrets are set in the repository settings
-          # Release signing key (repository secrets). A release needs it: the debug key in the
+          # Release signing key (repository secrets); a release needs it: the debug key in the
           # repository is public, so an APK signed with it proves nothing about who built it.
           # Runs without a release (tests) fall back to the debug key.
           VIBELIFE_KEYSTORE_BASE64: ${{ secrets.VIBELIFE_KEYSTORE_BASE64 }}
@@ -261,9 +268,159 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Phone app (mobile/): the same APK as in mobile-android.yml, signed with the same key as the Android TV app.
+  phone-android:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install the server and the app's files
+        run: |
+          set -euo pipefail
+          npm ci
+          node mobile/scripts/build.mjs --native capacitor
+          (cd mobile && npm ci && npx cap sync android)
+
+      - name: Build the APK
+        env:
+          # The release signing key, the same as for the Android TV app.
+          # Runs without a release (tests) fall back to the debug key.
+          VIBELIFE_KEYSTORE_BASE64: ${{ secrets.VIBELIFE_KEYSTORE_BASE64 }}
+          VIBELIFE_KEYSTORE_PASSWORD: ${{ secrets.VIBELIFE_KEYSTORE_PASSWORD }}
+          VIBELIFE_KEY_ALIAS: ${{ secrets.VIBELIFE_KEY_ALIAS }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "$VIBELIFE_KEYSTORE_BASE64" ] && [ -n "$VIBELIFE_KEYSTORE_PASSWORD" ] && [ -n "$VIBELIFE_KEY_ALIAS" ]; then
+            umask 077
+            echo "$VIBELIFE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            # the names Gradle reads; the passwords go through env, never the command line
+            export FORTYFALL_ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
+            export FORTYFALL_ANDROID_KEYSTORE_PASSWORD="$VIBELIFE_KEYSTORE_PASSWORD"
+            export FORTYFALL_ANDROID_KEY_ALIAS="$VIBELIFE_KEY_ALIAS"
+          elif [ -n "$TAG" ]; then
+            echo "::error::Releases need the signing key: set the repository secrets VIBELIFE_KEYSTORE_BASE64, VIBELIFE_KEYSTORE_PASSWORD and VIBELIFE_KEY_ALIAS (see docs/android-tv.md)."
+            exit 1
+          else
+            echo "::warning::No signing key in the secrets: this test build is signed with the public debug key."
+          fi
+          version=$(node -p "require('./package.json').version")
+          # Version code from the version: 1.2.3 gives 10203.
+          code=$(node -p "const v = require('./package.json').version.split('.').map(Number); v[0]*10000 + v[1]*100 + v[2]")
+          (cd mobile/android && ./gradlew --no-daemon -PversionCode="$code" lintRelease assembleRelease)
+          apk=mobile/android/app/build/outputs/apk/release/app-release.apk
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          echo "Checking the signature with $apksigner"
+          if ! certs=$("$apksigner" verify --print-certs "$apk" 2>&1); then
+            echo "$certs"
+            echo "::error::The APK signature does not verify."
+            exit 1
+          fi
+          echo "$certs" | grep -E "Signer #1 certificate (DN|SHA-256)" || echo "$certs"
+          # keeps the old name: it is the name in the certificate of android-tv/debug.keystore
+          if [ -n "$TAG" ] && echo "$certs" | grep -q "VibeLife Android TV Debug"; then
+            echo "::error::The release APK is signed with the public debug key."
+            exit 1
+          fi
+          mkdir -p portable
+          cp "$apk" "portable/Fortyfall-$version-android.apk"
+
+      - name: Upload to the draft release
+        if: needs.prepare.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release upload "$TAG" portable/* --repo "$GITHUB_REPOSITORY" --clobber
+
+      - uses: actions/upload-artifact@v7
+        if: needs.prepare.outputs.tag == ''
+        with:
+          name: Fortyfall-android
+          path: portable/*
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Remove the release key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+
+  # Phone app (mobile/): an unsigned .ipa and altstore.json. SideStore or AltStore signs it with the player's Apple ID.
+  phone-ios:
+    needs: prepare
+    # GitHub's runner with Xcode 27; macos-latest only has Xcode 26.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # The Xcode with the iOS 27 SDK; the runner image has several Xcode versions.
+      - name: Select Xcode with the iOS 27 SDK
+        run: |
+          set -euo pipefail
+          found=""
+          for app in /Applications/Xcode*.app; do
+            if ls "$app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs" 2>/dev/null | grep -q '^iPhoneOS27'; then
+              found="$app"
+            fi
+          done
+          if [ -z "$found" ]; then
+            echo "::error::No Xcode with the iOS 27 SDK on this runner."
+            exit 1
+          fi
+          sudo xcode-select -s "$found"
+          xcodebuild -version
+
+      - name: Install the server and the app's files
+        run: |
+          set -euo pipefail
+          npm ci
+          node mobile/scripts/build.mjs --native capacitor
+          (cd mobile && npm ci && npx cap sync ios)
+
+      # The .ipa has no signature: SideStore or AltStore signs it with the player's Apple ID.
+      - name: Build the .ipa
+        run: |
+          set -euo pipefail
+          bash mobile/scripts/ios-ipa.sh portable
+          node mobile/scripts/altstore.mjs portable/*.ipa
+
+      - name: Upload to the draft release
+        if: needs.prepare.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release upload "$TAG" portable/* --repo "$GITHUB_REPOSITORY" --clobber
+
+      - uses: actions/upload-artifact@v7
+        if: needs.prepare.outputs.tag == ''
+        with:
+          name: Fortyfall-ios
+          path: portable/*
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     if: needs.prepare.outputs.tag != ''
-    needs: [prepare, build, android]
+    needs: [prepare, build, android, phone-android, phone-ios]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

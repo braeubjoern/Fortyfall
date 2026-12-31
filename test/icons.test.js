@@ -11,7 +11,7 @@ const ROOT = path.join(__dirname, '..');
 const DIR = path.join(ROOT, 'styles/icons');
 const LOOKS = require('../public/themes.js').ids;
 const NAMES = ['attack', 'blessing', 'chevron', 'coin', 'd20', 'd6', 'dashboard', 'day', 'device', 'drain', 'energy', 'experience', 'flag',
-  'fullscreen', 'game', 'host', 'initiative', 'leave', 'menu', 'monarch', 'night', 'offline', 'players', 'poison', 'quick', 'rules', 'scan', 'seats',
+  'fullscreen', 'game', 'history', 'host', 'initiative', 'leave', 'menu', 'monarch', 'night', 'offline', 'players', 'poison', 'quick', 'rules', 'scan', 'seats',
   'share', 'storm', 'system', 'table', 'tax', 'turn-seat', 'undo', 'warn'];
 const css = fs.readFileSync(path.join(ROOT, 'styles/icons.css'), 'utf8');
 

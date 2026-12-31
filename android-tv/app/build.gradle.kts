@@ -8,7 +8,8 @@ plugins {
 
 // Same version as the server (package.json in the repository root).
 @Suppress("UNCHECKED_CAST")
-val appVersion = (JsonSlurper().parse(rootDir.resolve("../package.json")) as Map<String, Any>)["version"] as String
+val pkg = JsonSlurper().parse(rootDir.resolve("../package.json")) as Map<String, Any>
+val appVersion = pkg["version"] as String
 val (major, minor, patch) = appVersion.split(".").map { it.takeWhile(Char::isDigit).toInt() }
 
 // ---------------------------------------------------------------- server on this TV
@@ -123,7 +124,8 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = major * 10000 + minor * 100 + patch
-        versionName = appVersion
+        // Show the pull request number when there is one: 0.6.1pr98.
+        versionName = appVersion + (pkg["build"]?.let { "pr$it" } ?: "")
         ndk {
             abiFilters += nodeAbis
         }

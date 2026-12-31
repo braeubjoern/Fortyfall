@@ -9,6 +9,8 @@ const THEMES = require('../../public/themes.js');
 const { store } = require('./state');
 const game = require('./game');
 const recap = require('./recap');
+const next = require('./next');
+const archive = require('./archive');
 const { allFormats } = require('./gamemodes');
 const { connectedCount } = require('./clients');
 
@@ -17,6 +19,8 @@ function publicPlayer(p) {
   const out = { ...p, connected: connectedCount(p.id) > 0 };
   delete out.token;
   delete out.device;
+  delete out.profile;
+  delete out.cmdFree;
   if (!store.state.settings.playerThemes) out.theme = null; // the choice comes back when it is switched on again
   return out;
 }
@@ -37,11 +41,13 @@ function gameView(displays) {
   return {
     version: host.version,
     shownVersion: host.shownVersion,
+    filesVersion: host.filesVersion,
     phase: state.phase,
     settings: { ...state.settings, parts: { ...state.settings.parts, attack: game.attacksOn() } },
     attackLocked: game.attackLocked(),
     goal: state.goal, // of the running game (VL.goalOf)
     startPlayerId: state.startPlayerId,
+    startRoll: state.startRoll,
     round: state.round,
     maxPlayers: MAX_PLAYERS,
     maxTeams: MAX_TEAMS,
@@ -57,6 +63,7 @@ function gameView(displays) {
     recent: state.recent,
     roll: state.roll,
     attacks: state.attacks,
+    next: state.next,
     recap: recap.summary(), // null until the game is won
     stats: recap.stats(), // facts about the running game, null in the lobby
     seq: ++seq,
@@ -68,15 +75,18 @@ function gameView(displays) {
       savedAt: pendingRestore.savedAt,
     },
     players: state.players.map(publicPlayer),
+    waiting: state.waiting.map(publicPlayer),
   };
 }
 
 // Before each state goes out: score changes can eliminate a player or end the game, so their open
 // attacks go before anyone sees them.
 function settle() {
+  next.prune();
   game.resetOut();
   game.pruneAttacks();
   recap.track();
+  archive.track();
 }
 
 module.exports = { gameView, settle };

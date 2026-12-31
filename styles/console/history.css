@@ -1,0 +1,31 @@
+/* Console: tab History (console-history.js). Imported by styles/display.css. */
+@layer components {
+  .his-list { @apply m-0 grid list-none gap-2 p-0; grid-template-columns: minmax(0, 1fr); }
+  .his-row { @apply plate min-w-0; }
+  .his-head {
+    @apply flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 bg-transparent px-3 py-2 text-left text-ink-100; min-height: 3.5rem;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .his-head:hover { @apply text-accent-50; }
+  .his-head:focus-visible { outline-offset: -2px; }
+  .his-head > .ico { @apply size-4 text-accent-200 transition-transform; }
+  .his-head[aria-expanded=true] > .ico { transform: rotate(180deg); }
+  .his-av { @apply block size-10 shrink-0 rounded-full bg-surface-700; }
+  .his-av svg { @apply block size-full rounded-full; }
+  .his-who { @apply flex min-w-0 flex-1 flex-col gap-0.5 leading-tight; }
+  .his-who b { @apply font-heading; overflow-wrap: anywhere; }
+  .his-who small { @apply text-[0.85rem] text-ink-300; }
+  .his-body { @apply flex flex-col gap-3 border-t p-3; border-color: var(--line); }
+  .his-stats { @apply m-0 grid gap-2; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }
+  .his-stats dt { @apply text-[0.8rem] text-ink-300; }
+  .his-stats dd { @apply m-0 font-heading text-[1.2rem] font-bold tabular-nums text-accent-100; }
+  .his-places { @apply m-0 grid list-none gap-2 p-0; }
+  .his-places li { @apply flex min-w-0 items-center gap-3; }
+  .his-place { @apply w-6 shrink-0 text-center font-heading font-bold tabular-nums text-accent-200; }
+  .his-more { @apply mt-2 w-full; min-height: var(--tap); }
+  .his-paste { @apply mt-3 grid gap-2; }
+  .his-paste textarea { @apply w-full; overflow-wrap: anywhere; }
+  .his-acts { @apply mt-4; }
+  .his-to { @apply mt-3; }
+  .his-to .link-btn { @apply border-0 bg-transparent p-2 text-base text-accent-100 underline underline-offset-4; min-height: var(--tap); }
+}

@@ -24,7 +24,7 @@ const PHONES = [[390, 844], [844, 390], [667, 375], [360, 640]];
 const LONG = 'Tapir mit sehr langem Namen';
 
 // Runs fn({ p, gm, players }) in a running game of n players. p shows the page of the first one, or the table with all.
-async function run(n, fn, { table = false, size = [390, 844], settings = {}, name = LONG } = {}) {
+async function run(n, fn, { table = false, size = [390, 844], settings = {}, name = LONG, clock = false } = {}) {
   const srv = await startServer();
   const errors = [];
   let ctx;
@@ -37,6 +37,7 @@ async function run(n, fn, { table = false, size = [390, 844], settings = {}, nam
     ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: true, isMobile: true, locale: 'en-US' });
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(e.message));
+    if (clock) await p.clock.install(); // the page's own clock, moved on below
     await p.goto(srv.url + '/about');
     await p.evaluate((tokens) => {
       if (tokens.length > 1) localStorage.setItem('vl-seats', JSON.stringify(tokens.map((_, i) => String(i + 1))));
@@ -45,6 +46,7 @@ async function run(n, fn, { table = false, size = [390, 844], settings = {}, nam
     await p.goto(srv.url + '/play');
     await call(gm, 'admin:start');
     await p.waitForSelector(table ? `.seat:nth-child(${n})[data-mode="game"]` : '#gameScreen:not(.hidden)');
+    if (clock) await p.clock.fastForward(61000); // time is up on this page, the server keeps its own minute
     await fn({ p, gm, players });
   } finally {
     if (ctx) await ctx.close();
@@ -272,3 +274,14 @@ for (const n of [2, 3, 4]) {
     assert.deepEqual(bad, []);
   }, { table: true, size: [667, 375], settings: { language: 'de' } }));
 }
+
+// Time is up with no winner (no turn timer, so the question is due at once): the shared table asks, in German.
+// Esc closes the question on this device, and it is not asked again on this page. The answer is covered by switch-clock.test.js.
+test('time is up: the shared table asks whether to keep playing, and Esc only closes it here', { skip }, () => run(2, async ({ p }) => {
+  await p.waitForSelector('dialog.vl-dialog[open] [data-answer="on"]', { timeout: 10000 });
+  assert.match(await p.textContent('dialog.vl-dialog[open]'), /Noch hat niemand gewonnen\. Weiterspielen\?/);
+  assert.equal(await p.locator('dialog.vl-dialog[open] .btn.primary').count(), 2, 'both answers look alike');
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(1500);
+  assert.equal(await p.locator('dialog.vl-dialog[open]').count(), 0, 'closed, and not asked again on this page');
+}, { table: true, size: [360, 740], clock: true, settings: { language: 'de', turnTimer: null, opts: { matchTime: 1 } } }));

@@ -103,14 +103,20 @@
   & .tile:not(.dead)::before {
     content: ""; position: absolute; inset: 0 0 auto; height: 0.5vmin; background: var(--c);
   }
-  & :is(.me-av, .g-av, .seat-av, .tile-av:not(.off)) {
+  & :is(.me-av, .g-av, .seat-av, .tile-av) {
     box-shadow: 0 0 0 0.18rem var(--color-surface-950), 0 0 0 0.32rem color-mix(in oklab, var(--c) 78%, white);
   }
+  & :is(.av, .tile-av, .g-av, .seat-av).low { outline: 0.12em dashed var(--color-harm-400); outline-offset: 0.4em; } /* a segmented ring */
+  & .tile-av.low { outline-width: 0.45em; outline-offset: 0.5em; }
   & .tile.active::after { box-shadow: inset 0 0 0 0.4vmin var(--color-accent-300), inset 0 0 3vmin --alpha(var(--color-accent-300) / 30%); }
   & .dot { box-shadow: 0 0 0 1.5px var(--color-ink-400); }
   /* section headings and small actions stay quiet, the neon belongs to the main button */
-  & :is(.rune-heading, :is(.con, .con-login) h3, .rec-card h3, .cmd-panel h2, .ctr-panel h2, .s-cmd, .sheet-head h2, .sheet-sub, .ci-sum, .con-fold summary, .field > span) {
+  & :is(.rune-heading, :is(.con, .con-login) h3, .rec-card h3, .cmd-panel h2, .ctr-panel h2, .s-cmd, .sheet-head h2, .sheet-sub, .ci-sum, .con-fold summary, .ci-help summary, .field > span) {
     color: var(--color-accent-200);
   }
   & .btn.danger { background: linear-gradient(180deg, var(--color-harm-500), var(--color-harm-700)); }
+  /* the console: a visible edge of the cards, and neon only for what is on */
+  & :is(.con, .con-login) { --card-line: var(--color-accent-500); }
+  & .con .con-card :is(h3, .ci-sum), & .con .con-card .con-fold > summary { color: var(--color-ink-50); }
+  & :is(.con, .con-login) .info-btn:not([aria-expanded="true"]) { border-color: var(--color-edge); color: var(--color-ink-400); }
 }
