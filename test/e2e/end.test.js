@@ -90,7 +90,7 @@ test("app, a server's page: the main menu asks the app by its address", { skip }
 }));
 
 test('Android TV: the remote starts the next game or stops the server, only on its own server', { skip }, () => B.run(async () => {
-  const tv = await B.page('tv', { viewport: { width: 1920, height: 1080 }, userAgent: 'Mozilla/5.0 (Linux; Android 11) VibeLifeTV/0.5.0' });
+  const tv = await B.page('tv', { viewport: { width: 1920, height: 1080 }, userAgent: 'Mozilla/5.0 (Linux; Android 11) FortyfallTV/0.5.0' });
   await tv.addInitScript(() => { window.stops = 0; window.FortyfallTv = { stopServer() { window.stops += 1; } }; });
   const plain = await B.page('dash', { viewport: { width: 1280, height: 720 } });
   await tv.goto(B.srv.url + '/dash');
@@ -109,6 +109,8 @@ test('Android TV: the remote starts the next game or stops the server, only on i
   assert.equal(await tv.locator('#winActs').isVisible(), false);
   await down(b);
   await tv.waitForFunction(() => document.activeElement.id === 'winAgain');
+  // The win card is still animating in, so wait for the animations to finish before measuring.
+  await tv.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
   assert.ok(inView(await tv.locator('#winActs').boundingBox(), tv.viewportSize()));
   assert.equal(await plain.locator('#winActs').isVisible(), false);
   await tv.keyboard.press('Tab');

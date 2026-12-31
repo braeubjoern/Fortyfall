@@ -44,9 +44,7 @@ module.exports = ({ adminOn }) => {
       const order = VL.seatOrder(state.table).map((x) => x.pid);
       state.table.seats = VL.tableLayout(state.table.shape, seats.length).map((pos, i) => ({ ...pos, pid: order[i] }));
     } else if (action === 'autofill') {
-      const seated = new Set(seats.map((x) => x.pid));
-      const free = state.players.filter((p) => !seated.has(p.id));
-      for (const seat of VL.seatOrder(state.table)) if (!seat.pid && free.length) seats[seat.index].pid = free.shift().id;
+      game.autofillSeats();
     } else if (action === 'clear') {
       seats.forEach((x) => { x.pid = null; });
     } else {

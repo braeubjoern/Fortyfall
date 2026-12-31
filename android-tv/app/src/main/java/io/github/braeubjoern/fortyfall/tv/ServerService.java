@@ -1,4 +1,4 @@
-package io.github.braeubjoern.vibelife.tv;
+package io.github.braeubjoern.fortyfall.tv;
 
 import android.app.Notification;
 import android.app.NotificationChannel;

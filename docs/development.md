@@ -4,7 +4,7 @@ One Node.js server (Express 5, Socket.IO 4), static pages with vanilla JavaScrip
 server holds the game state in memory, sends it to all clients after every change and saves it as JSON.
 
 ```
-server.js             starts the server (also loaded by the desktop app); the parts are in server/
+server.js             starts the server (also loaded by the desktop app; it also starts the extras when they are shipped); the parts are in server/
 server/
   core/               the game, without Node.js (see below)
     random.js         ids, claim codes and dice from Web Crypto
@@ -15,6 +15,8 @@ server/
     game.js           game rules: turns, life, commander damage, poison, tax, counters, markers, dice, attacks
     recent.js         the last score changes (dashboard badges, last changes on the phone) and undo
     next.js           the countdown to the next game after a won one
+    planar.js         Planechase: the planar deck and die, and the view that the pages get of them
+    waiting.js        console actions that wait for the return to the table (dice, drawing the starting player, starting a game)
     quick.js          Quickplay: a game with random names, all players on one device
     recap.js          course of the game for the recap after it (life totals, who went out how, biggest hit)
     clients.js        connected players, one-time codes for "New device"
@@ -45,30 +47,36 @@ server/
   sockets/quick.js    Quickplay from the join page (the game itself: core/quick.js)
   sockets/tv.js       Play again on the TV that runs the server itself (Android TV app)
   sockets/transfer.js transfer events: PIN, check, get and send of players and games
+  extras/index.js     the optional parts, started only when this folder is shipped
+  extras/cards/       the card search on the server: the download with its sources, the store, the pictures, the routes, the events, the shown card and Planechase
 gamemodes/            game modes (formats), one JSON file each, read at start; see gamemodes/README.md
 public/index.html     dashboard (/dash), console (/admin), dashboard with a link to the console (/)
-  display.js          dashboard: lobby, tiles, change badges, draw and roll overlays
+  display.js          dashboard: lobby, tiles, change badges, draw and roll overlays, the shown card and the open plane
   console.js          game master console: login, status line, open attacks, tabs and what all tabs share
-  console-game.js     tab Game: start, turn, dice, start over, addresses to join
+  console-game.js     tab Game: start, turn, dice, the Cards button, the waiting action, the planar group, start over, addresses to join
   console-players.js  page Active players under Players: rows, avatar dialog, "New device"
   console-seats.js    page Seats under Players: table editor, order of the turns
   console-history.js  tab History: statistics of the saved players, the games that were won, export
   console-transfer.js fold Import/Export in tab System: moving players and games to another device
+  console-cards.js    the Magic cards section in tab System, and the Cards button with the shown-card line in tab Game
   console-settings.js tabs Ruleset and System
   connect-help.js     "Problems?" help for phones that cannot connect (console)
   morph.js            VLMorph and VLSet: update a page and keep the focus and typed text (see below)
+  extras-load.js      loads the card sheet, the shown card and Planechase on first use
+  radial.js           the round Actions button of the shared table, and the layout of its circle
   fx.js               life effects (blood, sparks)
   roll-view.js        the big dice and coin picture of a roll
   draw-view.js        the draw of the starting player, on the dashboard, the phones and the table
   start-roll.js       everybody rolls a d20 for the start, on the same three
   rules-summary.js    the rules of a closed group in short, for the tab Ruleset
+  extras/             the card sheet, the shown card, Planechase and the keyword texts, loaded on first use
   recap.js            winner and recap (chart and facts), on the dashboard and in end.js
   end.js              dialog at the end of a game on the phones and the table
   clock-ask.js        dialog when time is up with no winner: keep playing or end as a draw
 public/play.html      phones (/play)
   known.js            players this device knows, in the join form (only secret keys are kept here)
-  play.js             join, waiting and game screen of one player
-  table.js, shared.js several players on one phone (table view)
+  play.js             join, waiting and game screen of one player (the look stepper, the Planechase sheet and the shown-card line)
+  table.js, shared.js several players on one phone (the table view with the Actions circle)
   seat.js             one player for both: login, attack, block, undo, conceding, without drawing
   pwa.js              install as app
 public/i18n.js        texts EN/DE        ┐
@@ -89,7 +97,7 @@ mobile/               phone app for Android and iOS (Capacitor), see below
 android-tv/           Android TV app (Java, Gradle; server on the TV with Node.js built for Android), see android-tv.md
 Dockerfile, compose.yaml  container image, see container.md
 test/                 automated tests (below)
-scripts/              stage-server.mjs, runtime-files.mjs, prune-deps.mjs, licenses.mjs, mobile-licenses.mjs (below),
+scripts/              build-css.mjs (npm run build:css), stage-server.mjs and stage-files.mjs (they copy the server, and the extras are optional there), runtime-files.mjs, prune-deps.mjs, licenses.mjs, mobile-licenses.mjs (below),
                       icons.mjs (draws the logo and writes every app icon: node scripts/icons.mjs),
                       icons-css.mjs (writes styles/icons.css from styles/icons/),
                       look-css.mjs (lets a tile have another look than the page)
@@ -143,8 +151,9 @@ tokens or the PIN. Each phone only gets its own token, when it joins or moves to
 An event takes this path: a handler in `server/core/events/` checks the sender and the values,
 `server/core/game.js` changes `store.state` (and `recent.js` records score changes), then `broadcast()`
 sends `publicState()` to all clients and schedules the save. Each state has a higher `seq`, so the table,
-with one connection per seat, draws it once. The state is kept in memory and written to
-`state.json` shortly after each change, so a restart can pick it up again.
+with one connection per seat, draws it once.
+
+The optional card extra keeps its downloads in `data/cards/` when it is shipped. It reads the download addresses from `data/card-sources.json`. The core does not use the extra.
 
 ## State and events
 
@@ -155,7 +164,7 @@ so other modules always read it through `store`. The main fields:
 |-------|----------|
 | `phase` | `'lobby'` or `'running'` |
 | `startRoll` | The rolls for the start, `null` without them: `rolls` by player (`result`, `at`), `among` (still in the running), `open` (have to roll), `tie`, `since`, `doneAt` |
-| `settings` | `format`, `startingLife`, `sharedLife`, `cmdAffectsLife`, `startMode` (`roll`, `auto` or `manual`), `animations`, `turnTimer` (`null` = off, `0` = no limit, else seconds), `combatPause`, `goal` (score that wins, `null` = none), `steps` (life buttons), `cmdLethal`, `parts`, `opts` (see `VL.OPTIONS`), `ownModes`, `language`, `theme`, `playerThemes` (players may choose their own look), `quickplay`, `nextGame` (everybody may start the next game), `updateCheck`, `mdnsName`, `publicUrl` (own address for QR codes, missing = default) |
+| `settings` | `format`, `startingLife`, `sharedLife`, `cmdAffectsLife`, `startMode` (`roll`, `auto` or `manual`), `animations`, `turnTimer` (`null` = off, `0` = no limit, else seconds), `combatPause`, `goal` (score that wins, `null` = none), `steps` (life buttons), `cmdLethal`, `parts`, `opts` (see `VL.OPTIONS`), `ownModes`, `language`, `theme`, `playerThemes` (players may choose their own look), `quickplay`, `nextGame` (everybody may start the next game), `lifeLayout` (minus left and plus right, or the same number on one side), `cardShowSec` (how long a shown card stays on the dashboard, `0` = until hidden), `cardCommonWords` (whether common words are explained, too), `updateCheck`, `mdnsName`, `publicUrl` (own address for QR codes, missing = default) |
 | `players` | `id`, `token`, `device` (random id of the device), `profile` (id of the saved player, `null` = guest), `name`, `color`, `avatar`, `theme` (own look, `null` = the one of the game), `team`, `partner` (two commanders), `life`, `cmd`, `cmdFree` (commander damage that cost no life), `poison`, `tax`, `counters`, `energy`, `experience`, `blessing`, `conceded`, `out` (confirmed, `confirmOut` option) |
 | `waiting` | who joined during a running game and plays in the next one |
 | `goal` | goal of the running game, a new one in the settings counts from the next game |
@@ -169,6 +178,7 @@ so other modules always read it through `store`. The main fields:
 | `recent` | the last score changes, newest last: the newest 5 of every player and all of about the past 10 s, up to 400 (see below) |
 | `attacks` | open attacks (Attack button) `{ id, from, to, dmg, cmd, slot, at, cancel }`, oldest first (see below) |
 | `roll` | the latest roll `{ id, kind, result, by, at, until, name }` or `null` |
+| `planar` | the Planechase deck saved with the game (the open card, the deck, the rolls, the owner, the turns, the die, the chaos and their counters), or `null` when Planechase is off; the pages only get `planar.view()`, which has the open card, the cards left, the roll cost, the player who is up, the die and the chaos |
 | `history` | course of the running game for the recap, `null` in the lobby; the pages only get the summary `recap` (see below) |
 | `next` | countdown to the next game `{ by, at }` or `null` |
 
@@ -180,14 +190,18 @@ Players:
   second only counts while that opponent plays two commanders (`partner`). `VL.cmdValue(p, id, slot)`
   reads it.
 - `tax` has two values, one per own commander. `counters` holds up to 3 entries `{ id, name, value }`.
-- `conceded` counts as out in `VL.isDead()`. `game.concede()` also ends the player's turn and passes on
-  their markers.
+- `conceded` counts as out in `VL.isDead()`. `VL.gaveUp()` also counts a shared-life team mate who gave up.
+  `game.concede()` also ends the player's turn and passes on their markers. The life buttons are disabled
+  while a player has given up, and `player:life` is refused in that state. `VL.concedeQuestion()` asks
+  about the whole team when life is shared.
 
 Sending and saving:
 
 - `publicState()` (`server/broadcast.js`) is sent as `state` to everyone: the fields above, players without
   `token`, `device`, `profile` and `cmdFree` (`publicPlayer()`), plus palette, formats, limits, server time, local name, own address,
-  restore prompt and `pinSetup`.
+  restore prompt and `pinSetup`. The state also carries `features` from the host, which tell the pages whether cards can
+  be searched and which card or word is shown on the dashboard. It also carries `attackLocked` and `stats`.
+  Consoles additionally get `waitingAction`, which `server/sockets/index.js` adds to their state per socket.
 - Saving is debounced (300 ms). `flushSave()` writes immediately (on `SIGTERM`/`SIGINT` and when
   the desktop app quits).
 - A saved session is offered for restore only if its `schema` is the one of `server/core/state.js`. Otherwise a new
@@ -204,7 +218,9 @@ player or the console (`by: 'gm'`) made.
 - Taps of the same kind on the same target within 3 s merge into one entry. The dashboard shows an
   entry for 4 s.
 - `player:undo` reverts the player's own newest entry if it is at most 10 s old. The phone offers it
-  for 8 s.
+  for 8 s. If the game master has corrected the same player since that change, `VL.undoBlocked()` blocks
+  the undo on the server and on the phone. No older change is offered instead. With shared life, a
+  correction of a team mate counts too.
 - The newest 5 entries of every player stay for the whole game. The phone lists them (`VL.lastChanges()`).
 - Entries with the same `group` belong together. They never merge with taps, and undo reverts the
   whole group.
@@ -215,7 +231,7 @@ undo the opponents' entries too (`VL.canUndo()`).
 
 ### Attack button
 
-On with `settings.parts.attack`. The code still uses the old name, direct attack.
+The attack button is on with `settings.parts.attack`. The code still uses the old name, direct attack.
 
 1. `player:attack` adds an entry to `attacks` (`game.attack()`): `dmg` 1–99, `cmd` 0..`dmg` of it
    commander damage, `slot` 2 only with a partner. There is one open attack per `from`→`to`. It is
@@ -235,9 +251,9 @@ won, team change, mode off). A new game, back to lobby and reset clear them.
 
 `server/core/recap.js` keeps `history`:
 
-- `points`: life totals, changes within 3 s are one point
-- `changes`: what cost life, undone ones are removed
-- `outs`: who went out when, how and by whom
+- `points` holds the life totals, and changes within 3 s count as one point.
+- `changes` holds what cost life, and undone changes are removed from it.
+- `outs` holds who went out when, how and by whom.
 
 `track()` runs in `broadcast()` and compares the state with it. `publicState().recap` is `null` until
 the game is won, then `{ ms, points, outs, hit }`. Corrections by the game master are no hits. After a
@@ -248,6 +264,10 @@ restart the time the server was off does not count.
 `roll.by` is a player id, `'gm'`, or `'table'` for the dice of a shared device (`player:roll` with `table: true`). Each roll gets a higher `id`, so a page animates it only once.
 A player can roll once every 2 s.
 
+The planar die is separate from the normal dice. `server/core/planar.js` keeps it in `state.planar`, and it has its own `dieSeq`. The planar die never touches `state.roll`. Its faces are planeswalk, chaos and blank. The rolls are counted for the current turn, or for the current owner when turns are not tracked, and they set the cost of the next roll. A phenomenon has to be travelled on before anybody rolls again. Only the active player may roll the planar die, and the game master may always roll it. When turns are not tracked, every living player may roll it. Planechase also needs the downloaded Magic cards.
+
+Dice rolls, drawing the starting player and starting or restarting a game can also wait for the return to the table. `server/core/waiting.js` keeps one such action in memory only. The action waits when the game master also plays on the same device, when no dashboard is connected and when no player page of that device is shown. The consoles see the waiting action as `waitingAction`, and the Game tab shows it with **Back to the game** and **Cancel**. The action runs shortly after a player page is shown or a dashboard connects. `admin:cancelWaiting` drops the waiting action. A new action replaces it only when it sends `replace: true`. Starting or restarting waits only with `startMode: 'auto'` and without timed turns.
+
 ### Events
 
 A `player:join` during a running game puts the guest into `state.waiting` and answers with `waiting: true`. `seatWaiting()`
@@ -256,14 +276,16 @@ leave.
 
 Every client event answers `{ ok: true, … }` or `{ error: 'err.code', params }`.
 
-Events, as handled in `server/core/events/` (the console's PIN, log and settings events in `server/sockets/admin.js`, the others that need the server in `quick.js`, `tv.js` and `transfer.js` there):
+Events, as handled in `server/core/events/` (the console's PIN, log, claim QR code and host settings events are in `server/sockets/admin.js`; the other events that need the server are in `quick.js`, `tv.js` and `transfer.js` there; the card events are in `server/extras/cards/events.js`, and in the phone app they are in `mobile/host/cards/`):
+
+A shown card or word stands in `features.cast`. The extras module in `server/extras/cards/cast.js` keeps it in memory only, and it never saves it. Somebody can show a card or a word only when cards are loaded, when a dashboard is connected and when the mode is not one of the other games. A person can show something at most once every three seconds. The showing lasts for the time in `cardShowSec` when it starts, and `0` means that it stays until somebody hides it. The player who showed it can hide it, and the game master can always hide it. A card download pushes `cards:status` to the admins.
 
 | Sender | Events |
 |--------|--------|
-| Phone | `player:hello`, `player:claim`, `player:join` (each also with `device`), `player:quick` (`format`, `count`), `player:startRoll` (the d20 for the start of the game), `player:startTable` (`format`, or `current` for the rules as they are set; `tokens` of everybody who joined), `player:again` (after a win: the next game, with `quit` back to an empty lobby; with `stop` it ends a running game and everybody stays joined; `tokens`, not needed on the phone that hosts), `player:clock` (`goOn`: keep playing or end as a draw, when time is up; `tokens` as for `player:again`), `player:next` (`on`: start or stop the countdown to the next game), `player:update`, `player:leave`, `player:profiles` (`keys`), `player:profileForget` (`key`), `player:partner`; in the game: `player:life` (± a life button), `player:cmd` (±1, `slot` 2 = second commander), `player:poison` (±1), `player:tax` (± its step, `slot`), `player:energy` and `player:experience` (±1), `player:counter` (±1), `player:out` (`on`), `player:shared` (`kind`, `value`), `player:undo`, `player:drain` (`n`, `gain`), `player:concede` (`on`), `player:attack` (`to`, `dmg`, `cmd`, `slot`), `player:attackWithdraw` (`id`), `player:attackCancel` (`id`), `player:attackKeep` (`id`), `player:block` (`id`, `block`, `blockCmd`), `player:marker` (`kind`, `on`), `player:blessing` (`on`), `player:roll` (`d6`, `d20`, `coin`; also in the lobby); own counters (also in the lobby): `player:counterAdd`, `player:counterRemove`; turns: `player:confirmOrder`, `player:combat`, `player:endTurn` |
+| Phone | `player:hello`, `player:claim`, `player:join` (each also with `device`), `player:quick` (`format`, `count`), `player:startRoll` (the d20 for the start of the game), `player:startTable` (`format`, or `current` for the rules as they are set; `tokens` of everybody who joined), `player:again` (after a win: the next game, with `quit` back to an empty lobby; with `stop` it ends a running game and everybody stays joined; `tokens`, not needed on the phone that hosts), `player:clock` (`goOn`: keep playing or end as a draw, when time is up; `tokens` as for `player:again`), `player:next` (`on`: start or stop the countdown to the next game), `player:update`, `player:leave`, `player:profiles` (`keys`), `player:profileForget` (`key`), `player:partner`; in the game: `player:life` (± a life button), `player:cmd` (±1, `slot` 2 = second commander), `player:poison` (±1), `player:tax` (± its step, `slot`), `player:energy` and `player:experience` (±1), `player:counter` (±1), `player:out` (`on`), `player:shared` (`kind`, `value`), `player:undo`, `player:drain` (`n`, `gain`), `player:concede` (`on`), `player:attack` (`to`, `dmg`, `cmd`, `slot`), `player:attackWithdraw` (`id`), `player:attackCancel` (`id`), `player:attackKeep` (`id`), `player:block` (`id`, `block`, `blockCmd`), `player:marker` (`kind`, `on`), `player:blessing` (`on`), `player:roll` (`d6`, `d20`, `coin`; also in the lobby), `player:shown` (`shown`); Planechase: `player:planarRoll`, `player:planeswalk`, `player:planarChaos`; shown card: `player:cardShow` (`kind`, `id`), `player:cardHide`; own counters (also in the lobby): `player:counterAdd`, `player:counterRemove`; turns: `player:confirmOrder`, `player:combat`, `player:endTurn` |
 | Dashboard | `display:hello`, `tv:again` (the next game after a win, only on the TV that runs the server) |
-| Game master | `admin:auth`, `admin:setupPin` (first start, local only); after the login: `admin:changePin`, `admin:log`, `admin:claimCode`, `admin:history` (`games`), `admin:historyExport`, `admin:importPart` (`n`, `text`), `admin:importCheck`, `admin:importRun`, `admin:gameDelete` (`id`), `admin:historyClear`, `admin:profileDelete` (`id`), `admin:restore`, `admin:start`, `admin:restart`, `admin:rerollStart`, `admin:toLobby`, `admin:clockGoOn`, `admin:resetAll`, `admin:settings`, `admin:edit`, `admin:team`, `admin:kick`, `admin:life`, `admin:cmd`, `admin:poison`, `admin:tax`, `admin:energy`, `admin:experience`, `admin:counter`, `admin:out` (`id`, `on`), `admin:shared` (`kind`, `value`), `admin:partner`, `admin:concede` (`id`, `on`), `admin:marker` (`id` `null` = nobody), `admin:blessing` (`id`, `on`), `admin:modeSave` (`name`), `admin:modeUpdate` (`id`), `admin:modeDelete` (`id`), `admin:attackConfirm` (`id`), `admin:attackWithdraw` (`id`), `admin:roll`, `admin:seat`, `admin:seatPos`, `admin:table`, `admin:turn`; transfer: `admin:transferOpen`, `admin:transferClose`, and only in the desktop app `admin:transferFind`, `admin:transferPrepare`, `admin:transferRun` |
-| Server | `state`, `claimed`, `replaced`, `kicked`, `resession`, `admin:revoked`, `transfer:end` |
+| Game master | `admin:auth`, `admin:setupPin` (first start, local only); after the login: `admin:changePin`, `admin:log`, `admin:claimCode`, `admin:history` (`games`), `admin:historyExport`, `admin:importPart` (`n`, `text`), `admin:importCheck`, `admin:importRun`, `admin:gameDelete` (`id`), `admin:historyClear`, `admin:profileDelete` (`id`), `admin:restore`, `admin:start`, `admin:restart`, `admin:rerollStart`, `admin:toLobby`, `admin:clockGoOn`, `admin:resetAll`, `admin:settings`, `admin:edit`, `admin:team`, `admin:kick`, `admin:life`, `admin:cmd`, `admin:poison`, `admin:tax`, `admin:energy`, `admin:experience`, `admin:counter`, `admin:out` (`id`, `on`), `admin:shared` (`kind`, `value`), `admin:partner`, `admin:concede` (`id`, `on`), `admin:marker` (`id` `null` = nobody), `admin:blessing` (`id`, `on`), `admin:modeSave` (`name`), `admin:modeUpdate` (`id`), `admin:modeDelete` (`id`), `admin:attackConfirm` (`id`), `admin:attackWithdraw` (`id`), `admin:roll`, `admin:cancelWaiting`, `admin:seat`, `admin:seatPos`, `admin:table`, `admin:turn`; Planechase: `admin:planarRoll`, `admin:planeswalk`, `admin:planarChaos`; cards: `admin:cardShow` (`kind`, `id`), `admin:cardHide`, `admin:cardsStatus`, `admin:cardsStart` (`source`), `admin:cardsCancel`, `admin:cardsRemove`, `admin:quick` (only on the start screen of the phone app); transfer: `admin:transferOpen`, `admin:transferClose`, and only in the desktop app `admin:transferFind`, `admin:transferPrepare`, `admin:transferRun` |
+| Server | `state`, `claimed`, `replaced`, `kicked`, `resession`, `admin:revoked`, `transfer:end`, `cards:status` (the download status, only to admins) |
 
 While a saved session waits for the restore decision, the console's game actions are refused with
 `err.restoreFirst`. Only `admin:restore` and what does not touch the game work, such as login, PIN change,
@@ -271,7 +293,7 @@ log and reading the history.
 
 Routes: `/`, `/dash`, `/admin` → `index.html`; `/play` → `play.html`; `/about` → `about.html`;
 `/api/join-info` (join URL, dashboard URL and console URL, with QR SVGs); `/healthz` (JSON with app, version, name and kind,
-used by the apps to recognise a server); `/api/transfer` and `/api/transfer/check` (history transfer, only with the PIN); `/fonts/…` from `node_modules/@fontsource`; everything else from `public/`.
+used by the apps to recognise a server); `/api/transfer` and `/api/transfer/check` (history transfer, only with the PIN); with the card extra, `/api/cards/search`, `/api/cards/card/:id` and `/api/cards/image/:id/:face` (the phone app sends the same asks as `cards:search`, `cards:card` and `cards:image`); `/fonts/…` from `node_modules/@fontsource`; everything else from `public/`, including `/extras/…`.
 
 ## Build number
 
@@ -289,11 +311,12 @@ About reads `public/licenses.json`, so run `npm run licenses` after setting or c
 - Requests and sockets are answered only for local host names (`hostAllowed()`, see [setup.md](setup.md#security)).
 - `allowRequest` accepts sockets only without `Origin`, with the request's own host or with the own
   address. `ownAddress()` in `server/network.js` returns that one: `settings.publicUrl`, else
-  `PUBLIC_URL`, else the first own domain in `ALLOWED_HOSTS`.
+  `PUBLIC_URL`, else the first own domain in `ALLOWED_HOSTS`. On a TV server, `ownAddress()` ignores
+  the address from the console.
 - `admin:setupPin` requires a loopback address, a `localhost` Host header, no proxy headers and no
   other `Origin`. With an own https address from the environment it is refused (`pinFromEnvOnly()`).
   `INITIAL_PIN` (handed over by the Android TV app) is stored once, only while no PIN exists.
-- PIN: scrypt with salt, constant-time compare, lockout after 5 failures per address. `clientAddress()` reads
+- The PIN uses scrypt with salt and a constant-time compare, and login is locked out after 5 failures per address. `clientAddress()` reads
   `X-Forwarded-For` only from `TRUSTED_PROXIES` and the proxy in `proxy.json`. `learnProxy()` stores that one after
   a login with the right PIN over a connection with this header. All devices behind a proxy together are locked out
   after 50 failures, against made-up addresses.
@@ -302,8 +325,8 @@ About reads `public/licenses.json`, so run `npm run licenses` after setting or c
 
 ## Console
 
-`public/console.js` is the frame of the console. Each tab is a function `VLConsoleTabs.<name>` that gets what all tabs
-share and returns `render(state)`. The comment at the top of `console.js` describes the interface. Only the open tab is
+`public/console.js` is the frame of the console. Each tab is made once by `VLConsoleTabs.<name>(ctx)`, and it
+returns `{ render(state), show?(), focus?(id) }`. The comment at the top of `console.js` describes `ctx`. Only the open tab is
 drawn.
 
 A new state arrives with every tap of every player, so the tabs never replace their content with `innerHTML`.
@@ -323,7 +346,8 @@ keys fall back to English.
 Every change to the interface follows the [design guide](design.md).
 
 Tailwind CSS v4. `styles/theme.css` (tokens, base components), `styles/themes/` (other themes),
-`styles/display.css` (dashboard, with the console from `styles/console/`), `styles/play.css`, `styles/about.css`.
+`styles/display.css` (dashboard, with the console from `styles/console/`), `styles/play.css`, `styles/about.css`,
+and the partials that these files import. The files in `public/extras/` that end in `.css` are plain files, and the CSS build does not make them.
 
 ```bash
 npm run build:css   # writes public/css/*.css, commit the result
@@ -395,7 +419,7 @@ For that `scripts/look-css.mjs` changes the built `display.css` and `play.css`: 
 
 - Values that belong to a look go to `:root, .look`, sizes of the page only to `:root` (`styles/theme.css`).
 - Only elements with the class `tile`, `seat` or `btn` can carry `look` themselves (`CARRIER` in the script).
-- `npm run watch:css` leaves this step out.
+- `scripts/build-css.mjs` runs this step for `npm run watch:css` as well.
 
 The colours that show before any stylesheet is there follow the default theme: `theme-color` in the pages, the manifest,
 `public/sw.js`, `mobile/capacitor.config.json`, the `colors.xml` files, the iOS launch screen and `ServerViewPlugin.swift`.
@@ -405,10 +429,10 @@ The colours that show before any stylesheet is there follow the default theme: `
 ## Shipped files and licenses
 
 `scripts/runtime-files.mjs` finds the dependency files Fortyfall really uses: it follows `require()`
-from `server.js` through `server/` and adds the Socket.IO browser client and the font files the built
+from `server.js` through the app's own files and adds the Socket.IO browser client and the font files the built
 CSS refers to. `scripts/prune-deps.mjs <dir>` deletes everything else from `<dir>/node_modules`
-(license files of the kept packages stay). `scripts/stage-server.mjs` (desktop and Android TV builds)
-and the container image run it, so they ship about 2.6 MB instead of 18 MB. `test/runtime.test.js`
+(license files of the kept packages stay). `scripts/stage-server.mjs` (desktop and Android TV builds,
+the TV build with `--no-extras`) and the container image run it, so the builds ship only the dependency files they use. `test/runtime.test.js`
 prunes a copy and plays a short game on it.
 
 `/about` lists Fortyfall's license (GPL-3.0, link to the source) and exactly the shipped components
@@ -437,7 +461,7 @@ mobile/
   shell/              the one page of the app: start screen and game frame (shell.js, shell.css), joining a server
                       (connect.js, address.js for the allowed addresses), menu and questions (menu.js), native calls
                       (native.js, native.capacitor.js)
-  host/               the game host of the app (hub.js, app.js, main.js): the server's parts without Node.js
+  host/               the game host of the app (hub.js, app.js, main.js): the server's parts without Node.js, plus `cards/` for the card search of this phone
   client/             socket.io.js, in place of the Socket.IO client: for the pages in the app and on other phones
   scripts/            build.mjs builds the app's files, ios-version.mjs writes the version into the iOS project
   dev/                the app on this computer: run.mjs, and lanhost.mjs as its network part
@@ -447,7 +471,7 @@ mobile/
   lanserver-ios/      network part for iOS (Swift, SwiftNIO)
 ```
 
-The build makes the CSS and the bundle of the game host itself, so you do not need `npm run build:css` first.
+The build copies the built page CSS from `public/css/`. It makes the shell CSS and the bundles of the game host and of the card worker itself.
 It writes to `mobile/www/`, which git ignores, or to the folder you name:
 
 ```bash
@@ -482,13 +506,13 @@ and the check with a client that does not read may fail there: it floods the hos
 
 Tests, all part of `npm test`: `test/mobile-build.test.js` (the build and the lan/ rules), `test/mobile-host.test.js` (the host
 without Node.js), `test/mobile-client.test.js` (the socket stand-in), `test/mobile-conformance.test.js` (the reference network
-part against the suite) and `test/mobile-bridge.test.js` (the bridge). The other `test/mobile-*.test.js` check addresses, the
+part against the suite), `test/mobile-bridge.test.js` (the bridge), `test/mobile-cards.test.js` and `test/mobile-host-cards.test.js` (the cards in the app). The other `test/mobile-*.test.js` check addresses, the
 native projects without building them, the workflows and the texts. `test/e2e/mobile-*.test.js` play in the app in a browser,
 with a stand-in for the native part.
 
 ## Testing
 
-Needs Node.js 24, like the app itself.
+Testing needs Node.js 24, like the app itself.
 
 ```bash
 npm test                         # unit, server and security tests (Node test runner)
@@ -502,20 +526,22 @@ npm run test:all                 # both
 | `game`, `attack`, `recap`, `rules`, `switch-*`, `start-roll`, `waiting`, `next`, `quick`, `random` | The rules, straight at the core (`core-host.js`) |
 | `core` | The core without Node.js: loads alone, plays a whole game, saves and restores |
 | `server`, `security`, `log`, `update`, `mdns`, `gamemodes` | The real server over Socket.IO |
-| `unit`, `themes`, `icons`, `avatar-styles`, `look-css` | Shared helpers, texts in both languages, looks and avatars complete |
+| `unit`, `themes`, `icons`, `avatar-styles`, `look-css`, `mode-groups`, `mode-infos` | Shared helpers, texts in both languages, looks and avatars complete, and the mode groups and mode infos |
+| `cards-*`, `cast`, `keywords-*` | The card download with its sources and formats, the card search, the shown card and the keyword texts |
+| `planar`, `planechase-mode`, `planes-page`, `concede`, `wait-action`, `radial`, `look-stepper`, `life-layout`, `splat`, `end-round` | Planechase, conceding, waiting console actions, the Actions button, the look stepper, the life-button layout, the dashboard effects and ending a round |
 | `archive`, `import`, `transfer`, `transfer-events`, `find` | Saved players and played games, moving them to another device, the search in the network |
 | `known`, `connect-help`, `phones`, `console-*`, `rules-summary` | Single parts of the pages and the server, without a browser |
-| `runtime` | The app with only the shipped dependency files |
+| `runtime`, `extras-packaging` | The app with only the shipped dependency files, and the extras staged or left out |
 | `mobile-*` | The phone app without a phone: build, game host, network part, native projects |
 | `e2e/*` | Everything in Chromium. A script error or CSP violation fails the test |
 
-Every test starts its own server (`test/helpers.js`) on a free port with a temporary state folder, so files can run at the
+Tests that need a server start their own server (`test/helpers.js`) on a free port with a temporary state folder, so files can run at the
 same time. `launch()` in the helpers opens the browser without animations and taps the draw of the starting player away.
 `draw: true` keeps both. Tests start with the automatic draw, `startMode: 'roll'` lets the players roll. Wait for something to happen, not for a fixed time.
 `CHROMIUM_PATH` points the browser tests at another Chromium binary.
 
-Manual run:
+You can also run the server by hand:
 
 ```bash
-PORT=3917 STATE_FILE=/tmp/vl/state.json ADMIN_PIN=1234 OPEN_BROWSER=0 npm start
+PORT=3917 STATE_FILE=/tmp/fortyfall/state.json ADMIN_PIN=1234 OPEN_BROWSER=0 npm start
 ```

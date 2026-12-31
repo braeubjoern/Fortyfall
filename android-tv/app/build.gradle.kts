@@ -15,19 +15,18 @@ val (major, minor, patch) = appVersion.split(".").map { it.takeWhile(Char::isDig
 // ---------------------------------------------------------------- server on this TV
 // Node.js, built from the official source for Android by android-tv/node/build.sh (version in
 // android-tv/node/node.env). Expected in <node dir>/<abi>/node and <node dir>/<abi>/libc++_shared.so;
-// <node dir> is VIBELIFE_NODE_DIR (environment or Gradle property), default android-tv/node/out.
+// <node dir> is FORTYFALL_NODE_DIR (environment or Gradle property), default android-tv/node/out.
 val repoRoot = rootDir.resolve("..")
 val nodeEnv = rootDir.resolve("node/node.env").readLines()
     .filter { it.contains("=") && !it.trimStart().startsWith("#") }
     .associate { it.substringBefore("=").trim() to it.substringAfter("=").trim() }
-// keeps the old name: VIBELIFE_NODE_DIR is read by existing build setups
-val nodeDir = (providers.gradleProperty("VIBELIFE_NODE_DIR").orNull ?: System.getenv("VIBELIFE_NODE_DIR"))
+val nodeDir = (providers.gradleProperty("FORTYFALL_NODE_DIR").orNull ?: System.getenv("FORTYFALL_NODE_DIR"))
     ?.takeIf { it.isNotBlank() }?.let { file(it) } ?: rootDir.resolve("node/out")
 val nodeAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64").filter { nodeDir.resolve("$it/node").isFile }
 if (nodeAbis.isEmpty()) {
     throw GradleException(
         "No Node.js for Android in $nodeDir. Build it with android-tv/node/build.sh (see docs/android-tv.md) " +
-            "or set VIBELIFE_NODE_DIR to a folder with <abi>/node and <abi>/libc++_shared.so."
+            "or set FORTYFALL_NODE_DIR to a folder with <abi>/node and <abi>/libc++_shared.so."
     )
 }
 for (abi in nodeAbis) {
@@ -76,9 +75,9 @@ val stageServer by tasks.registering(Exec::class) {
     inputs.dir(repoRoot.resolve("server"))
     inputs.dir(repoRoot.resolve("public"))
     inputs.dir(repoRoot.resolve("gamemodes"))
-    inputs.files(repoRoot.resolve("scripts/stage-server.mjs"), repoRoot.resolve("scripts/prune-deps.mjs"), repoRoot.resolve("scripts/runtime-files.mjs"))
+    inputs.files(repoRoot.resolve("scripts/stage-server.mjs"), repoRoot.resolve("scripts/stage-files.mjs"), repoRoot.resolve("scripts/prune-deps.mjs"), repoRoot.resolve("scripts/runtime-files.mjs"))
     outputs.dir(out)
-    commandLine("node", repoRoot.resolve("scripts/stage-server.mjs").path, out.path)
+    commandLine("node", repoRoot.resolve("scripts/stage-server.mjs").path, out.path, "--no-extras")
 }
 
 // One asset, assets/server.zip, unpacked by ServerService on the TV.
@@ -111,16 +110,14 @@ val serverAssets by tasks.registering(ServerAssets::class) {
 }
 
 android {
-    // keeps the old name: the package name identifies the installed TV app and its updates
-    namespace = "io.github.braeubjoern.vibelife.tv"
+    namespace = "io.github.braeubjoern.fortyfall.tv"
     compileSdk = 36
     buildFeatures {
         buildConfig = true // VERSION_NAME for the user agent
     }
 
     defaultConfig {
-        // keeps the old name: the application id identifies the installed TV app and its updates
-        applicationId = "io.github.braeubjoern.vibelife.tv"
+        applicationId = "io.github.braeubjoern.fortyfall.tv"
         minSdk = 24
         targetSdk = 36
         versionCode = major * 10000 + minor * 100 + patch
@@ -137,10 +134,9 @@ android {
         }
     }
 
-    // keeps the old name: VIBELIFE_* variables and secrets are used by existing setups
-    // Release signing: your own key from the environment (VIBELIFE_KEYSTORE, …_PASSWORD, …_ALIAS);
+    // Release signing: your own key from the environment (FORTYFALL_KEYSTORE, …_PASSWORD, …_ALIAS);
     // without it the public debug key, only for test builds (the release workflow refuses it).
-    val keystore = System.getenv("VIBELIFE_KEYSTORE")?.takeIf { it.isNotBlank() }
+    val keystore = System.getenv("FORTYFALL_KEYSTORE")?.takeIf { it.isNotBlank() }
     signingConfigs {
         // Fixed debug key in the repository (not secret): every build has the same signature, so
         // a newer APK installs over an older one. A key of your own replaces it (see below).
@@ -153,9 +149,9 @@ android {
         if (keystore != null) {
             create("release") {
                 storeFile = file(keystore)
-                storePassword = System.getenv("VIBELIFE_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("VIBELIFE_KEY_ALIAS")
-                keyPassword = System.getenv("VIBELIFE_KEYSTORE_PASSWORD")
+                storePassword = System.getenv("FORTYFALL_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("FORTYFALL_KEY_ALIAS")
+                keyPassword = System.getenv("FORTYFALL_KEYSTORE_PASSWORD")
             }
         }
     }

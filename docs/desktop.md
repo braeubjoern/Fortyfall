@@ -3,9 +3,6 @@
 Native app with the complete server, so no Node.js is needed. Built with [Electrobun](https://docs.electrobun.dev)
 (own Bun runtime, system web view). There is no installer.
 
-> [!NOTE]
-> The desktop builds are made automatically and tested.
-
 ## Download and start
 
 Packages are under [Releases](https://github.com/braeubjoern/Fortyfall/releases/latest) on GitHub.
@@ -16,10 +13,10 @@ Packages are under [Releases](https://github.com/braeubjoern/Fortyfall/releases/
 | Windows 11 (x64) | `Fortyfall-<version>-windows-x64.zip` | Unzip, run `Fortyfall\Fortyfall.cmd` |
 | Linux (x64, glibc 2.39+) | `Fortyfall-<version>-linux-x64.AppImage` | `chmod +x Fortyfall-*.AppImage`, then start it |
 
-- The packages are not signed. macOS: **System Settings → Privacy & Security → Open Anyway**, or
+- The packages have no developer signature (the macOS app is only signed ad hoc). macOS: **System Settings → Privacy & Security → Open Anyway**, or
   `xattr -dr com.apple.quarantine /Applications/Fortyfall.app`. Windows SmartScreen: **More info → Run anyway**.
-- The AppImage contains WebKitGTK, GTK and all other libraries. Only glibc, graphics drivers, X11/Wayland
-  and fontconfig come from the system. If one is missing, the app names it on start. Without FUSE, start
+- The AppImage contains WebKitGTK, GTK and the libraries they need. Basic libraries such as glibc, graphics
+  drivers, X11/Wayland and fontconfig come from the system. If one is missing, the app names it on start. Without FUSE, start
   it with `--appimage-extract-and-run`.
 - To update, replace the app or AppImage. To remove it, delete it and the data folder.
 
@@ -34,15 +31,15 @@ console, opens the dashboard in the browser, copies the player address, opens th
 - The app is also reachable as `http://fortyfall.local:3000`, see [Setup → Local name](setup.md#local-name-fortyfalllocal).
 - The menu language follows the console language from the next start.
 
-The data folder keeps the project's old name, so updates find the saved games.
-
 | System | Data folder (`state.json`, `archive.json`, `admin.json`, `logs/`) |
 |--------|------------------------------------------|
-| macOS | `~/Library/Application Support/io.github.braeubjoern.vibelife/stable` |
-| Windows | `%LOCALAPPDATA%\io.github.braeubjoern.vibelife\stable` |
-| Linux | `~/.local/share/io.github.braeubjoern.vibelife/stable` |
+| macOS | `~/Library/Application Support/io.github.braeubjoern.fortyfall/stable` |
+| Windows | `%LOCALAPPDATA%\io.github.braeubjoern.fortyfall\stable` |
+| Linux | `~/.local/share/io.github.braeubjoern.fortyfall/stable` |
 
 Forgot the PIN: tray → **Open data folder**, delete `admin.json`, restart.
+
+To change where the card downloads come from: tray → **Open data folder**, edit `card-sources.json`, then restart the app.
 
 ## Build
 

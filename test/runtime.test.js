@@ -24,7 +24,6 @@ test('the pruned app starts and plays a game', () => {
     assert.ok(!fs.existsSync(path.join(dir, 'node_modules/yargs')), 'qrcode command line tool removed');
     assert.ok(fs.existsSync(path.join(dir, 'node_modules/express/LICENSE')), 'license files kept');
 
-    // keeps the old name: VIBELIFE_ROOT is the variable the helpers read
     const game = `const h = require('./test/helpers');
       (async () => {
         const srv = await h.startServer();
@@ -38,7 +37,7 @@ test('the pruned app starts and plays a game', () => {
         console.log(JSON.stringify([st.phase, ...pages]));
         process.exit(0);
       })().catch((e) => { console.error(e); process.exit(1); });`;
-    const r = spawnSync(process.execPath, ['-e', game], { cwd: ROOT, env: { ...process.env, VIBELIFE_ROOT: dir }, encoding: 'utf8', timeout: 20000 });
+    const r = spawnSync(process.execPath, ['-e', game], { cwd: ROOT, env: { ...process.env, FORTYFALL_ROOT: dir }, encoding: 'utf8', timeout: 20000 });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(JSON.parse(r.stdout.trim().split('\n').at(-1)), ['running', 200, 200, 200, 200, 200, 200]);
   } finally {

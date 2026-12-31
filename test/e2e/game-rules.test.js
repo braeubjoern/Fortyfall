@@ -103,6 +103,7 @@ test('only the parts that are on: a game with every part off has no More button 
   assert.equal(await shown(t, '.s-cmd'), 0);
   const w = await t.evaluate(() => { const a = document.querySelector('.s-acts'); const u = a.querySelector('.undo-btn'); return [u.getBoundingClientRect().width, a.getBoundingClientRect().width]; });
   assert.ok(w[0] > w[1] * 0.6, `Undo is ${w[0]} of ${w[1]} wide`);
+  await t.evaluate(() => { const c = document.querySelector('.radial-centre'); if (c && c.getClientRects().length) c.click(); }); // open the circle first, if there is one
   assert.equal(await shown(t, '.bar-dice'), 0);
   const p = await open('/play', [players[0].token]);
   await p.waitForSelector('#gLife');

@@ -1,0 +1,189 @@
+/* The cast panel of the dashboard (/dash and /): a shown card or keyword beside the board
+   in landscape, below it in portrait. Loaded with cast.js on the first showing (like the
+   card sheet); it is a flex item of main (styles/display.css), so the board gets smaller
+   and no life total is covered. The panel never scrolls: what does not fit is left out by
+   cast.js (first keywords, then a step smaller), never cut.
+   Sizes grow with the panel (container units, cqmin). At 1280x720 the panel is about
+   384x668 px (30 % of the width), so a keyword text stands at about 17 px, its name at 20 px;
+   at 1920x1080 about 576x1028 px, text 26 px and name 30 px; in portrait 1080x1920 the panel
+   below is about 1080x634 px, text about 29 px and name about 33 px: readable from 3 m.
+   The picture takes about 42 % of the panel height in a tall panel. In a wide panel it takes
+   the height (about 66 %, the rest is the small lines under it: artist, copyright, source);
+   two faces then stand side by side in at most 60 % of the width, the words in the rest. */
+.cast-dash, .cast-dash *, .cast-dash *::before, .cast-dash *::after { box-sizing: border-box; }
+.cast-dash {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  /* the share of the board area, as in styles/display.css; standing here too, so the panel
+     works before the next build of public/css */
+  --cast-share: 30%;
+  flex: 0 0 0%;
+  overflow: hidden;
+  container-type: size;
+  border: 1px solid var(--color-accent-700);
+  border-radius: var(--radius-rune);
+  background: linear-gradient(180deg, var(--color-surface-800), var(--color-surface-950));
+  box-shadow: var(--shadow-plate);
+  color: var(--color-ink-100);
+  font-family: var(--font-sans);
+}
+.cast-dash.hidden { display: none !important; }
+.cast-dash.cast-open { flex-basis: var(--cast-share); }
+main.has-cast { gap: 1.2vmin; }
+@media (max-aspect-ratio: 1/1) {
+  main.has-cast { flex-direction: column; }
+  .cast-dash { --cast-share: 34%; }
+}
+.cast-in {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 1rem;
+  padding: clamp(0.6rem, 2.2cqmin, 1.4rem);
+  gap: clamp(0.5rem, 1.8cqmin, 1.2rem);
+}
+.cast-card { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; gap: clamp(0.5rem, 1.8cqmin, 1.2rem); }
+.cast-faceswrap { display: flex; flex-direction: column; flex: 0 0 auto; min-width: 0; gap: clamp(0.35rem, 1.2cqmin, 0.8rem); }
+.cast-faces { display: flex; justify-content: center; gap: clamp(0.5rem, 2cqmin, 1.2rem); min-width: 0; }
+.cast-face { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; gap: clamp(0.3rem, 1cqmin, 0.7rem); min-width: 0; }
+
+/* the picture box keeps its place (488/680) before the picture is there. Its corners are the
+   corners of a real card (63x88 mm, about 3 mm radius: 4.75 % of the width, 3.5 % of the height),
+   and overflow hidden clips the picture to the same curve. */
+.cast-picbox {
+  width: 16rem;
+  width: min(58cqw, calc(42cqh * 488 / 680));
+  aspect-ratio: 488 / 680;
+  overflow: hidden;
+  border: 1px solid var(--color-accent-700);
+  border-radius: 4.75% / 3.5%;
+  background: var(--color-surface-850);
+}
+.cast-faces-two .cast-picbox { width: 12rem; width: min(42cqw, calc(30cqh * 488 / 680)); }
+.cast-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cast-picbox.is-sideways { aspect-ratio: 680 / 488; width: 20rem; width: min(84cqw, calc(32cqh * 680 / 488)); border-radius: 3.5% / 4.75%; }
+.cast-picbox.is-sideways .cast-img {
+  position: relative;
+  left: 50%;
+  top: 50%;
+  width: calc(100% * 488 / 680);
+  height: calc(100% * 680 / 488);
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+.cast-face.is-nopic .cast-picbox { display: none; }
+
+/* no picture: name, type and text instead, large enough from 3 m */
+.cast-facetext { width: 100%; min-width: 0; }
+.cast-facename {
+  margin: 0 0 calc(clamp(0.3rem, 0.9cqmin, 0.6rem) * var(--cast-scale, 1));
+  font-family: var(--font-heading);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  font-size: 1.35rem;
+  font-size: calc(clamp(1.35rem, 7cqmin, 3rem) * var(--cast-scale, 1));
+}
+.cast-type {
+  margin: 0 0 calc(clamp(0.3rem, 0.9cqmin, 0.6rem) * var(--cast-scale, 1));
+  line-height: 1.35;
+  color: var(--color-ink-300);
+  overflow-wrap: anywhere;
+  font-size: 1.1rem;
+  font-size: calc(clamp(1.1rem, 5.2cqmin, 2.2rem) * var(--cast-scale, 1));
+}
+.cast-text {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  font-size: 1.1rem;
+  font-size: calc(clamp(1.1rem, 5.2cqmin, 2.2rem) * var(--cast-scale, 1));
+}
+.cast-artist, .cast-copy, .cast-source {
+  max-width: 100%;
+  margin: 0;
+  line-height: 1.4;
+  color: var(--color-ink-300);
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+  font-size: calc(clamp(0.85rem, 3.6cqmin, 1.5rem) * var(--cast-scale, 1));
+}
+.cast-credit { display: flex; flex-direction: column; gap: calc(clamp(0.15rem, 0.5cqmin, 0.4rem) * var(--cast-scale, 1)); }
+
+/* the keywords of a card: below the card in a tall panel, beside it in a wide one */
+.cast-words { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; gap: clamp(0.45rem, 1.6cqmin, 1rem); }
+.cast-word { border-top: 1px solid var(--color-accent-700); padding-top: clamp(0.4rem, 1.4cqmin, 0.9rem); min-width: 0; }
+.cast-words .cast-word:first-child { border-top: 0; padding-top: 0; }
+.cast-word-name {
+  margin: 0 0 calc(clamp(0.2rem, 0.7cqmin, 0.5rem) * var(--cast-scale, 1));
+  font-family: var(--font-heading);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-accent-200);
+  overflow-wrap: anywhere;
+  font-size: 1.05rem;
+  font-size: calc(clamp(1.05rem, 5.2cqmin, 2.3rem) * var(--cast-scale, 1));
+}
+.cast-word-text {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  font-size: 0.95rem;
+  font-size: calc(clamp(0.95rem, 4.5cqmin, 1.95rem) * var(--cast-scale, 1));
+}
+
+/* a shown keyword on its own, and a name while loading or after a failed load */
+.cast-wordcast { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: clamp(0.6rem, 2.4cqmin, 1.6rem); }
+.cast-big {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-size: 2rem;
+  font-size: calc(clamp(2rem, 11cqmin, 5rem) * var(--cast-scale, 1));
+}
+.cast-wordcast-text {
+  margin: 0;
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-size: 1.35rem;
+  font-size: calc(clamp(1.35rem, 6.4cqmin, 2.8rem) * var(--cast-scale, 1));
+}
+.cast-in > .cast-big { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: 0; }
+
+/* "Shown by …" / "Gezeigt von …": small, always at the bottom of the panel */
+.cast-by {
+  flex: 0 0 auto;
+  margin: 0;
+  padding-top: clamp(0.4rem, 1.4cqmin, 0.9rem);
+  border-top: 1px solid var(--color-accent-700);
+  line-height: 1.35;
+  color: var(--color-ink-300);
+  overflow-wrap: anywhere;
+  font-size: 0.95rem;
+  font-size: calc(clamp(0.95rem, 4.2cqmin, 1.9rem) * var(--cast-scale, 1));
+}
+
+/* wide panel (the screen stands in portrait, the panel below the board): the words stand beside the card.
+   The pictures use the height: at 1080x634 the card area is about 550 px high, the small lines under
+   a picture (artist, copyright, source) take about 113 px, so a picture stands about 418 px high and
+   300 px wide. One face gets 42 % of the width for its picture (the small lines stay under it, the
+   words take the rest and may drop from the back); two faces side by side take at most 60 % of the
+   width (each about 300 px wide here). The faces area is height-bound (min-height: 0, clipped), so a
+   text that is too tall is seen by the fit loop in cast.js as scrollHeight over clientHeight of its face. */
+@container (min-aspect-ratio: 1/1) {
+  .cast-card { flex-direction: row; }
+  .cast-faceswrap { flex: 0 0 42%; min-width: 0; min-height: 0; overflow: hidden; }
+  .cast-faceswrap-two { flex-basis: 60%; }
+  .cast-faces { flex: 1 1 auto; min-height: 0; }
+  .cast-face { min-height: 0; overflow: hidden; }
+  .cast-picbox { width: min(100%, calc(66cqh * 488 / 680)); }
+  .cast-faces-two .cast-picbox { width: min(100%, calc(66cqh * 488 / 680)); }
+  .cast-picbox.is-sideways { width: min(100%, calc(52cqh * 680 / 488)); }
+  .cast-words { border-left: 1px solid var(--color-accent-700); padding-left: clamp(0.6rem, 2cqmin, 1.3rem); }
+  .cast-word:first-child { border-top: 0; padding-top: 0; }
+}

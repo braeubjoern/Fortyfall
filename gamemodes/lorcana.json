@@ -1,5 +1,6 @@
 {
   "name": "Lorcana",
+  "game": "other",
   "life": 0,
   "goal": 20,
   "steps": [1, null],

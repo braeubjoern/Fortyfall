@@ -10,9 +10,8 @@ const net = require('net');
 const { io } = require('socket.io-client');
 const AVATARS = require('../public/avatars.js');
 
-// VIBELIFE_ROOT runs the tests against another copy of the app (e.g. the pruned one, runtime.test.js).
-// keeps the old name: VIBELIFE_ROOT is the variable the tests read
-const ROOT = process.env.VIBELIFE_ROOT || path.join(__dirname, '..');
+// FORTYFALL_ROOT runs the tests against another copy of the app (e.g. the pruned one, runtime.test.js).
+const ROOT = process.env.FORTYFALL_ROOT || path.join(__dirname, '..');
 const PIN = '4711';
 
 function freePort() {

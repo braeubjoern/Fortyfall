@@ -86,6 +86,16 @@
   // The player colours of a theme as the pages get them in the state: [{ id, hex }].
   const palette = (id) => Object.entries((find(id) || LIST[0]).players).map(([color, hex]) => ({ id: color, hex }));
 
+  // The look `delta` steps from `id` in LIST order, wrapping at both ends (the stepper in the
+  // join form). An unknown id starts at the first look, like palette(). With a look more in
+  // LIST it steps through that many without any change here.
+  function step(id, delta = 1) {
+    const ids = LIST.map((x) => x.id);
+    const at = ids.indexOf(id);
+    if (at < 0) return ids[0];
+    return ids[(((at + delta) % ids.length) + ids.length) % ids.length];
+  }
+
   // In the phone app a page can go up to the top edge of the screen. cut is what is in the way there, in px of the page:
   // { left, right, bottom } of the camera (all 0: none) and corner, the radius of the screen's corners. Sideways these
   // are 0, and sideL and sideR are the room the camera and the corners take at the sides. null: nothing.
@@ -101,7 +111,7 @@
     window.dispatchEvent(new Event('vl-cut'));
   }
 
-  const VLThemes = { LIST, ids: LIST.map((x) => x.id), palette, set, fade, setCut, cut: null, get current() { return current.id; } };
+  const VLThemes = { LIST, ids: LIST.map((x) => x.id), palette, step, set, fade, setCut, cut: null, get current() { return current.id; } };
   if (isBrowser) {
     window.VLThemes = VLThemes;
     try { if (window.parent !== window) setCut(window.parent.FortyfallShell?.cut); } catch (e) { /* a frame of another site */ }

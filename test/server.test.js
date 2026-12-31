@@ -159,10 +159,15 @@ test('ending a running game: only for a device with all seats, the seats stay in
   assert.deepEqual(await stop({ tokens: [a.token] }), { error: 'err.tableOthers' });
   assert.deepEqual(await stop(null), { error: 'err.tableOthers' });
   assert.deepEqual(await stop({ tokens }, await srv.connect()), { error: 'err.tableOthers' }, 'not signed in');
+  assert.deepEqual(await call(a.socket, 'player:again', { quit: true, tokens }), { error: 'err.notPossible' }, 'quit while running without a winner');
   assert.deepEqual(await stop({ tokens }), { ok: true });
   const st = await nextState(gm, (x) => x.phase === 'lobby');
   assert.equal(st.players.length, 2, 'the seats stay');
   assert.deepEqual(await stop({ tokens }), { error: 'err.notPossible' }, 'the game is over');
+  // From this lobby the round can be ended for good: everybody on the device is signed out.
+  assert.deepEqual(await call(a.socket, 'player:again', { quit: true, tokens: [a.token] }), { error: 'err.tableOthers' }, 'not with all logins');
+  assert.deepEqual(await call(a.socket, 'player:again', { quit: true, tokens }), { ok: true });
+  assert.equal((await nextState(gm, (x) => x.phase === 'lobby' && x.players.length === 0)).players.length, 0, 'everybody signed out');
 });
 
 test('leaving a running game: the others go on, the last one ends it', async () => {

@@ -503,6 +503,91 @@ test('lost connection in a running game: the game stays, dimmed and inert, and c
   assert.equal(await anna.textContent('#gLife'), '40');
 }));
 
+test('lost connection: a state before the hello answer keeps the game on screen (no connecting flash)', { skip }, () => run(async () => {
+  const gm = await console_();
+  const anna = await phone('Anna');
+  const ben = await phone('Ben');
+  let cut = false;
+  const sockets = [];
+  const sentWhileCut = [];
+  // In the page: wrap window.io before the page's scripts run, so the socket's emit for
+  // player:hello can be held back while window.__holdHello stands (the reconnect may come
+  // up by HTTP polling first, so the answer need not pass the WebSocket route at all).
+  // play.js wraps socket.emit itself later; that wrapper sits outside this one and keeps working.
+  await anna.addInitScript(() => {
+    window.__holdHello = false;
+    window.__heldHello = null;
+    window.__releaseHello = () => {
+      const held = window.__heldHello;
+      window.__heldHello = null;
+      if (held) held.fn(held.answer);
+    };
+    const wrapSocket = (socket) => {
+      if (!socket || socket.__helloWrapped) return socket;
+      socket.__helloWrapped = true;
+      const emit = socket.emit.bind(socket);
+      socket.emit = (event, ...rest) => {
+        const cb = rest[rest.length - 1];
+        if (event === 'player:hello' && window.__holdHello && typeof cb === 'function') {
+          return emit(event, ...rest.slice(0, -1), (answer) => { window.__heldHello = { fn: cb, answer }; });
+        }
+        return emit(event, ...rest);
+      };
+      return socket;
+    };
+    let realIo = null;
+    let wrappedIo = null;
+    Object.defineProperty(window, 'io', {
+      configurable: true,
+      get() { return wrappedIo || realIo; },
+      set(fn) {
+        realIo = fn;
+        wrappedIo = (...args) => wrapSocket(fn(...args));
+      },
+    });
+  });
+  await anna.route(/\/socket\.io\//, (r) => {
+    if (cut) { sentWhileCut.push(r.request().postData() || ''); return r.abort(); }
+    return r.continue();
+  });
+  await anna.routeWebSocket(/\/socket\.io\//, (ws) => {
+    if (cut) return ws.close();
+    sockets.push(ws);
+    ws.connectToServer();
+  });
+  await join(anna, 'Anna');
+  await join(ben, 'Ben');
+  await start(gm);
+  await anna.waitForSelector('#gameScreen:not(.hidden)');
+  const seqBefore = await anna.evaluate(() => VL.pageState.seq);
+  cut = true;
+  for (const ws of sockets.splice(0)) await ws.close();
+  await anna.waitForSelector('#offlineNote:not(.hidden)');
+  // While Anna is cut, the game moves on: a newer state waits for her on the reconnect.
+  await ben.locator('.lbtn[data-d="1"]').first().click();
+  await ben.waitForFunction(() => document.querySelector('#gLife').textContent === '41');
+  await anna.evaluate(() => { window.__holdHello = true; });
+  cut = false;
+  // The state arrives (VL.pageState is newer) while the hello answer is still held back:
+  // the game must stay on screen, dimmed and locked — not the connecting screen for a moment.
+  await anna.waitForFunction((seq) => VL.pageState && VL.pageState.seq > seq, seqBefore);
+  await anna.waitForFunction(() => !!window.__heldHello);
+  assert.equal(await anna.evaluate(() => !!window.__heldHello), true, 'the answer to player:hello is held back');
+  assert.equal(await anna.isVisible('#gameScreen'), true, 'the game stays on screen');
+  assert.equal(await anna.isVisible('#connecting'), false, 'no connecting screen in between');
+  assert.equal(await anna.textContent('#offlineNote'), 'No connection. Changes do not go through right now.');
+  assert.equal(await anna.$eval('#gLife', (el) => !!el.closest('[inert]')), true, 'still locked');
+  // Now the answer comes through: the note goes and the game is live again.
+  await anna.evaluate(() => window.__releaseHello());
+  await anna.waitForSelector('#offlineNote.hidden', { state: 'attached' });
+  assert.equal(await anna.$eval('#gLife', (el) => !!el.closest('[inert]')), false);
+  assert.equal(await anna.isVisible('#gameScreen'), true);
+  await anna.waitForFunction(() => !document.querySelector('#diceBtn').disabled);
+  assert.equal(await anna.isEnabled('#diceBtn'), true, 'the dice button is usable again');
+  assert.equal(await anna.textContent('#gLife'), '40');
+  assert.equal(sentWhileCut.some((b) => /player:/.test(b)), false, 'nothing for the server while cut');
+}));
+
 test('device switch by typing the code of the console', { skip }, () => run(async () => {
   const gm = await console_();
   const old = await phone('old');

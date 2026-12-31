@@ -10,19 +10,13 @@ On this page: [install](#install), [start a game](#start-a-game), [join a game](
 
 ## Install
 
-Everything is in the [Releases](https://github.com/braeubjoern/Fortyfall/releases/latest).
-
-- **Android:** download `Fortyfall-<version>-android.apk` and open it. Android asks once whether your browser may install
+- **Android:** download `Fortyfall-<version>-android.apk` from the [Releases](https://github.com/braeubjoern/Fortyfall/releases/latest) and open it. Android asks once whether your browser may install
   apps. The file with `android-tv` in its name is for the TV.
-- **iPhone and iPad:** you need SideStore or AltStore Classic, which sign the app with your own Apple ID. Their guides
-  explain how: [SideStore](https://docs.sidestore.io/), [AltStore](https://faq.altstore.io/). Then add this source:
-  `https://github.com/braeubjoern/Fortyfall/releases/latest/download/altstore.json`, or open the file
-  `Fortyfall-<version>-ios.ipa` there. Both are projects of other people, so there is no guarantee that it works.
+- **iPhone and iPad:** there is no ready package at the moment. You can [build the app yourself](../mobile/README.md) on a
+  Mac. Without the app, an iPhone joins every game in its browser.
 
 You already have a version you built yourself? Android only installs over it if it was signed with the same key.
 Otherwise remove the old app first. Your players and games on that phone are gone then, so export them before.
-
-You can also build the app yourself: [mobile/README.md](../mobile/README.md).
 
 ## Start a game
 
@@ -35,8 +29,10 @@ There is room for 4 players on a phone, and for 8 on a screen whose shorter side
 
 Five tabs sit on the start screen: **Play**, **Players**, **Ruleset**, **History** and **System**. On a phone in landscape
 and on wide screens they stand at the left side, otherwise at the bottom.
-**Players** stays greyed out on the start screen, also with a saved game. **System** has the language, the look, the animations, keep screen on
-and the vibration. **Ruleset** has the [rules](usage.md#ruleset) of your next games, **History** the games you played.
+**Players** stays greyed out on the start screen, also with a saved game. **System** has the language, the look and whether players choose
+their own look, the animations, keep screen on, the vibration and the life buttons. Where this phone can open a game for others, **System**
+also has **Activate dashboard** for the dashboard on other devices; its link shows only in a game, under the join code.
+**Ruleset** has the [rules](usage.md#ruleset) of your next games, **History** the games you played.
 The phone's back button leads from Ruleset, History or System back to Play. Only the first game takes the language of your
 phone, English or German. Later games keep the language you chose under **System**. A game you [start at once](#start-at-once)
 uses the rules you changed under **Ruleset** directly before, otherwise the defaults of its game mode. During a game the menu entry **Settings**
@@ -128,8 +124,8 @@ back. Under **Join** the app lists the last three servers. **✕** removes one f
 ## During the game
 
 The page fills the whole screen, also in landscape. **Menu** at the top left opens the menu. A swipe up from the bottom edge does the
-same, where the page does not scroll. On the table and on a player's page in a running game the button only has its symbol. On the table it is in the middle,
-where the panels meet, with the dice beside it.
+same, where the page does not scroll. On the table and on a player's page in a running game the button only has its symbol. On the table it is the round
+**Actions** button in the middle, where the panels meet. It opens the dice, the menu and the other actions in a circle.
 
 | Entry | Opens |
 |---|---|
@@ -176,6 +172,10 @@ Compared with a [server](setup.md), in a game that runs in the app:
 - **Settings** needs no PIN.
 - There is no address such as `fortyfall.local`. The others use the address under **Settings**.
 - **Settings** has no action log, no network settings and no update check.
+- **Magic cards** work in the app, too: under **Settings → System** the game master downloads them like on a server
+  (Scryfall about 31 MB, MTGJSON about 53 MB, **Both** about 80 MB). A question names the source and the size first;
+  Wi-Fi is best, and the app has to stay open while it runs. Other phones and the dashboard then use the cards;
+  a picture loads from Scryfall when somebody opens a card.
 
 ## Supported devices
 

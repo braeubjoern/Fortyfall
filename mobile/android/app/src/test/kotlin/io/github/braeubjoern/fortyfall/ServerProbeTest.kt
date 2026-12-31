@@ -13,7 +13,7 @@ import org.junit.Test
 
 class ServerProbeTest {
     private val page = answer("200 OK", "text/html; charset=UTF-8", "<!doctype html>\n<title>Fortyfall</title>")
-    private val health = answer("200 OK", "application/json", """{"ok":true,"app":"vibelife"}""")
+    private val health = answer("200 OK", "application/json", """{"ok":true,"app":"fortyfall"}""")
     private val missing = answer("404 Not Found", "text/plain", "no")
 
     private fun answer(status: String, type: String, body: String, more: String = "") =
@@ -67,7 +67,7 @@ class ServerProbeTest {
             ServerSearch { found += it }.apply { offer("127.0.0.1", port) }.run(listOf("127.0.0.1" to port, "127.0.0.1" to 1), 300)
             return found
         }
-        val named = answer("200 OK", "application/json", "{\"ok\":true,\"app\":\"vibelife\",\"name\":\"table.local\"}")
+        val named = answer("200 OK", "application/json", "{\"ok\":true,\"app\":\"fortyfall\",\"name\":\"table.local\"}")
         serve(mapOf("/play" to page, "/healthz" to named)) { origin, _ ->
             val one = search(origin).single()
             assertEquals(listOf(origin, "table.local", false), listOf(one.url, one.name, one.phone))

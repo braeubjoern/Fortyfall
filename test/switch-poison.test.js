@@ -8,7 +8,7 @@ const path = require('path');
 const vm = require('vm');
 
 // Loads public/rules.js the way the core does: a vm context with only Web Crypto, console and timers.
-const ROOT = process.env.VIBELIFE_ROOT || path.join(__dirname, '..');
+const ROOT = process.env.FORTYFALL_ROOT || path.join(__dirname, '..');
 function loadRules() {
   const file = path.join(ROOT, 'public', 'rules.js');
   const context = vm.createContext({ crypto: globalThis.crypto, console, setTimeout, clearTimeout });

@@ -7,16 +7,19 @@ const I18N = require('../../../public/i18n.js');
 const THEMES = require('../../../public/themes.js');
 const { MAX_TEAMS, COLOR_IDS, AVATAR_IDS } = require('../limits');
 const { formatById, allFormats, checkRules, sameRules, applyFormat, rulesOf, MAX_OWN } = require('../gamemodes');
-const { store, newSession, findPlayer, findWaiting, cleanName, uniqueName, avatarTaken, colorTaken, clampInt } = require('../state');
+const { store, newSession, findPlayer, findWaiting, cleanName, uniqueName, avatarTaken, colorTaken, clampInt, CARD_SHOW_SECS } = require('../state');
 const game = require('../game');
+const planar = require('../planar');
+const waiting = require('../waiting');
 const recap = require('../recap');
 const { sockets, claims } = require('../clients');
 const hostInfo = require('../host');
 
-module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
+module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings, broadcast }) => {
   // ---------- session
   // After a restart: continue the saved session or start a new one (keeping the settings).
   adminOn('admin:restore', ({ restore }) => {
+    waiting.drop();
     const saved = store.pendingRestore;
     if (!saved) return 'err.nothingToRestore';
     store.state = restore ? saved.state : newSession(saved.state);
@@ -33,21 +36,31 @@ module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
     setTimeout(() => io.emit('resession'), 0);
   });
 
-  adminOn('admin:start', () => game.startGame());
-
-  // While the players roll, this ends it with a draw. Otherwise it starts over, with a roll if that is the setting.
-  adminOn('admin:rerollStart', () => {
-    const state = store.state;
-    if (state.phase !== 'running' || !state.players.length) return 'err.notRunning';
-    const again = state.settings.startMode === 'roll' && !!state.startPlayerId;
-    state.round += 1;
-    state.startRoll = null;
-    state.startPlayerId = again ? null : game.drawStartPlayer();
-    game.initTurns();
-    if (again) game.beginStartRoll();
+  // Dice, drawing the starting player and a new game may wait for the return to the
+  // table (waiting.js). Only one waits at a time: without replace it is refused.
+  adminOn('admin:start', (data) => {
+    const gate = waiting.gate(data);
+    if (gate) return gate;
+    if (waiting.start({ kind: 'start' }, data, broadcast, io)) return null;
+    return game.startGame();
   });
 
-  adminOn('admin:restart', () => game.startGame()); // new round, same players
+  // While the players roll, this ends it with a draw. Otherwise it starts over, with a roll if that is the setting.
+  adminOn('admin:rerollStart', (data) => {
+    const gate = waiting.gate(data);
+    if (gate) return gate;
+    if (waiting.start({ kind: 'rerollStart' }, data, broadcast, io)) return null;
+    return game.rerollStart();
+  });
+
+  adminOn('admin:restart', (data) => { // new round, same players
+    const gate = waiting.gate(data);
+    if (gate) return gate;
+    if (waiting.start({ kind: 'restart' }, data, broadcast, io)) return null;
+    return game.startGame();
+  });
+
+  adminOn('admin:cancelWaiting', () => waiting.drop());
 
   adminOn('admin:toLobby', () => game.toLobby());
 
@@ -63,12 +76,21 @@ module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
     game.setMarker(kind, id);
   });
 
-  adminOn('admin:roll', ({ kind }) => {
-    const rolled = game.roll(kind, 'gm');
+  adminOn('admin:roll', (data) => {
+    const gate = waiting.gate(data);
+    if (gate) return gate;
+    if (waiting.start({ kind: 'roll', dice: data.kind }, data, broadcast, io)) return null;
+    const rolled = game.roll(data.kind, 'gm');
     if (!rolled || typeof rolled === 'string') return rolled || 'err.notPossible';
   });
 
+  // Planechase for the game master: roll the planar die, travel on, or trigger the chaos.
+  adminOn('admin:planarRoll', () => planar.roll('gm'));
+  adminOn('admin:planeswalk', () => planar.planeswalk('gm'));
+  adminOn('admin:planarChaos', () => planar.chaos('gm'));
+
   adminOn('admin:resetAll', () => {
+    waiting.drop();
     logEvent('new session started (reset)');
     store.state = newSession(store.state);
     sockets.clear();
@@ -213,8 +235,9 @@ module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
 
   // ---------- settings
   adminOn('admin:settings', (data) => {
-    const { format, startingLife, sharedLife, cmdAffectsLife, startMode, animations, turnTimer, language, theme, playerThemes, goal, steps, parts, opts, cmdLethal, combatPause, nextGame } = data;
+    const { format, startingLife, sharedLife, cmdAffectsLife, startMode, animations, turnTimer, language, theme, playerThemes, goal, steps, parts, opts, cmdLethal, combatPause, nextGame, lifeLayout, cardShowSec, cardCommonWords } = data;
     const state = store.state;
+    const planarBefore = VL.partOn(state, 'planechase');
     const bestOfBefore = VL.optOf(state, 'bestOf');
     // The host's part (name, address, update check) is checked first; a refused message changes nothing.
     const host = hostSettings(data);
@@ -228,6 +251,8 @@ module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
     const newFormat = format === undefined ? null : formatById(format);
     if (format !== undefined && !newFormat) return 'err.formatUnknown';
     if (startMode !== undefined && !VL.START_MODES.includes(startMode)) return 'err.notPossible';
+    if (lifeLayout !== undefined && !['sign', 'value'].includes(lifeLayout)) return 'err.notPossible';
+    if (cardShowSec !== undefined && !CARD_SHOW_SECS.includes(cardShowSec)) return 'err.notPossible';
     if ((format !== undefined || goal !== undefined) && VL.modeLocked(state)) return 'err.modeLocked';
     const newLife = startingLife === undefined ? null : clampInt(startingLife, 0, VL.LIFE_MAX);
     if (startingLife !== undefined && newLife === null) return 'err.lifeInvalid';
@@ -236,13 +261,17 @@ module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
     // In a running game with a goal, points cannot become life or back.
     if (newLife !== null && VL.modeLocked(state) && VL.goalOf(state) && (newLife === 0) !== (cur.startingLife === 0)) return 'err.modeLocked';
     const oldMatchTime = VL.optOf(state, 'matchTime'); // before a mode in this message changes it
-    const curParts = newFormat && newFormat.life != null ? newFormat.parts : cur.parts; // a mode in the same message brings its own
-    const curOpts = newFormat && newFormat.life != null ? newFormat.opts : cur.opts;
+    // A preset in the same message brings its own rules into the check (as parts and opts already did), unless
+    // the message sets a value itself; 'custom' (life null) keeps the current values. Only the check sees the
+    // preset here — applying it below is unchanged.
+    const preset = newFormat && newFormat.life != null ? newFormat : null;
+    const curParts = preset ? preset.parts : cur.parts;
+    const curOpts = preset ? preset.opts : cur.opts;
     const rules = checkRules({
-      life: newLife === null ? cur.startingLife : newLife,
-      goal: goal === undefined ? cur.goal : goal === '' ? null : goal,
-      steps: steps === undefined ? cur.steps : steps,
-      cmdLethal: cmdLethal === undefined ? cur.cmdLethal : cmdLethal,
+      life: newLife === null ? (preset ? preset.life : cur.startingLife) : newLife,
+      goal: goal === undefined ? (preset ? preset.goal ?? null : cur.goal) : goal === '' ? null : goal,
+      steps: steps === undefined ? (preset ? preset.steps : cur.steps) : steps,
+      cmdLethal: cmdLethal === undefined ? (preset ? preset.cmdLethal : cur.cmdLethal) : cmdLethal,
       parts: parts === undefined ? curParts : { ...curParts, ...(parts && typeof parts === 'object' ? parts : { x: 0 }) },
       opts: opts === undefined ? curOpts : { ...curOpts, ...(opts && typeof opts === 'object' ? opts : { x: 0 }) },
     });
@@ -295,9 +324,18 @@ module.exports = ({ io, adminOn, removePlayer, logEvent, hostSettings }) => {
       if (!combatPause) game.setCombat(false);
     }
     if (startMode !== undefined) state.settings.startMode = startMode;
+    if (lifeLayout !== undefined) state.settings.lifeLayout = lifeLayout; // a look setting, not a rule of a mode
+    if (cardShowSec !== undefined) state.settings.cardShowSec = cardShowSec; // how long a shown card stays, not a rule of a mode
+    if (cardCommonWords !== undefined) state.settings.cardCommonWords = !!cardCommonWords; // whether common words show, not a rule of a mode
     if (animations !== undefined) state.settings.animations = !!animations;
     if (playerThemes !== undefined) state.settings.playerThemes = !!playerThemes;
     if (nextGame !== undefined) state.settings.nextGame = !!nextGame;
     game.pruneAttacks(); // mode off, or a shared-life change that makes opponents team mates
+    waiting.prune(); // dice switched off: a waiting roll is dropped
+    // Planechase switched on in a running game makes its deck; switched off clears it.
+    if (VL.partOn(state, 'planechase') !== planarBefore) {
+      if (VL.partOn(state, 'planechase')) planar.start();
+      else planar.clear();
+    }
   });
 };

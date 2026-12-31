@@ -149,7 +149,7 @@ enum ServerRules {
     // /healthz of a whole server. A phone that hosts has no such page: it offers only the seat.
     static func isFullServer(status: Int, body: Data) -> Bool {
         guard status == 200, let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else { return false }
-        return json["app"] as? String == "vibelife"
+        return json["app"] as? String == "fortyfall"
     }
 
     // MARK: Subresources

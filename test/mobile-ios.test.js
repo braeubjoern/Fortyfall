@@ -107,7 +107,7 @@ test('local network: the permission text is in the app and in English and German
   const info = infoPlist();
   const en = plistString(info, 'NSLocalNetworkUsageDescription');
   assert.ok(en && en.length > 40, 'the English text is in Info.plist');
-  assert.match(info, /<key>NSBonjourServices<\/key>\s*<array>\s*<string>_vibelife\._tcp<\/string>\s*<\/array>/, 'the search asks for this service only');
+  assert.match(info, /<key>NSBonjourServices<\/key>\s*<array>\s*<string>_fortyfall\._tcp<\/string>\s*<\/array>/, 'the search asks for this service only');
   const strings = (lang) => readText(path.join(MAIN, `${lang}.lproj`, 'InfoPlist.strings'));
   const enStrings = strings('en').match(/"NSLocalNetworkUsageDescription"\s*=\s*"([^"]+)";/);
   const deStrings = strings('de').match(/"NSLocalNetworkUsageDescription"\s*=\s*"([^"]+)";/);
@@ -254,7 +254,7 @@ test('ServerSearch has the methods, codes and event of native.js, and asks for t
   assert.deepEqual(pluginFuncs(search), pluginMethods(search));
   for (const code of ['ARGS', 'PERMISSION', 'NETWORK']) assert.ok(search.includes(`"${code}"`), code);
   assert.deepEqual([...search.matchAll(/notifyListeners\(\s*"(\w+)"/g)].map((m) => m[1]), ['found']);
-  assert.match(search, /"_vibelife\._tcp"/);
+  assert.match(search, /"_fortyfall\._tcp"/);
 });
 
 test('the view of a server gets no way into the app and refuses what a page may not use', () => {

@@ -31,15 +31,16 @@ Two things stay in view on every tab:
 
 ### Game
 
-**Start game** gives everybody the starting life, and the players roll for who goes first. Below it are the players who joined, and
-the game mode.
+**Start game** gives everybody the starting life. By default, the players then roll for who goes first. Below it are the
+players who joined, and the game mode.
 
 **Connect devices** has the QR code and the address for the phones, and the address for the TV. **Share address** sends or
 copies it. **Problems?** helps with the network and the firewall.
 
-During a game the tab has the turn, dice for the game master, and:
+During a game the tab has the turn, dice and card search for the game master, and:
 
-- **Back to the game**, if you play on this device, too.
+- **Back to the game**, if you play on this device, too. Without a dashboard, dice and the draw of the starting player then
+  wait until you are back at the table, so nobody misses the animation. **Cancel** drops the waiting action.
 - **Draw starting player**, when you draw by hand or somebody does not roll, and **Draw starting player again**.
 - **New game (same players)**: resets all points and draws again.
 - **Set up a new round**: resets all points. The players stay joined.
@@ -64,7 +65,7 @@ Every change made here shows on the dashboard with "· GM".
 
 Seats is the page under **Players**. Click a player, then the seat where they sit. If somebody already sits there, the two swap. Drag a seat to move it. A player without a seat can be dragged onto one. With a
 keyboard, Enter picks and places, and the arrow keys move. Play goes clockwise, and the dashboard follows the same seating.
-**Fill empty seats automatically** seats everybody in the order they joined.
+**Fill empty seats automatically** seats everybody in the order they joined. When a game starts without a turn timer (turns not tracked or without a time limit), the empty seats are filled automatically at the start, keeping seats given by hand.
 
 #### Turns
 
@@ -99,6 +100,12 @@ set with digit wheels: tap a number, swipe the digits, then **Apply**. On a comp
 - **Match**: a single game, best of 3 or best of 5.
 - **Parts of the game**: one switch per part. What is off is hidden everywhere. The limits for poison and commander damage
   and the step of the commander tax are here, too. The attack button needs at most 2 players per device.
+- **Magic**: in Magic modes and own modes, and only where cards can be loaded — on a server or in the phone app:
+  how long a shown card stays on the dashboard (30 seconds, 1, 2 or 5 minutes, or until hidden) and whether common
+  words are explained, too. These two settings are not rules of a mode: changing them does not make the mode custom.
+- **Planechase**: in **Whole table**, see [Planechase](#planechase). It is off by default and is shown only in Magic modes and own modes where cards can be loaded (on a
+  server or in the phone app); the switch stays disabled, with a note under it, until the Magic cards are downloaded
+  under **System → Magic cards**. The bundled **Planechase** mode (20 life) switches the part on.
 - **Own modes**: change a rule, then press **Save as own mode**, type a name and press **Save**. **Save changes** and **Delete** work on
   the chosen own mode.
 - **Team mates share one life total**, as in Two-Headed Giant. Set the teams under **Players**.
@@ -109,20 +116,38 @@ set with digit wheels: tap a number, swipe the digits, then **Apply**. On a comp
 - **Played games**: every game with a winner, with places and duration. Games that were stopped do not count. Games can be deleted one by one or all at once.
 - **Export as a file** saves everything as JSON. The phone app copies it as text.
 - **Import a file** adds an exported history to this one, also from another device: Docker, desktop, phone app or Android TV. A preview shows what is new. Nothing is stored twice. In the phone app you can also use **Import copied text**. The file holds no secret keys, so a phone that should be recognised as an imported player needs a code once: **New device** in the statistics.
-- **Import/Export** in the tab [System](#system) moves players and games straight to another Fortyfall device in the network. A link here opens it.
+- **Import/Export** in the tab [System](#system) moves players and games straight to another Fortyfall device in the network.
 
 ### System
 
 - **Language**: English or German. **Look**: *Woodcut*, *Fantasy*, *Collective* or *Sunken*. Both apply to all devices.
 - **Players choose their own look**: for their own page and their tile on the dashboard.
-- **Animations enabled**: page fades, flashing life totals and the glow, on all devices.
+- **Animations enabled**: page fades, flashing life totals, the glow and the moving life number, on all devices.
+- **Layout** (Life buttons): minus left, plus right, or the same number on one side, on own phones and on a shared device.
 - **Quickplay on the join page**: any device may start a [quick game](#quickplay) while nobody has joined. It also allows
   **Start game** without a PIN while everybody plays on [one device](#sharing-a-device).
 - **Network name**, **Own address (HTTPS)** and **Look for updates**: see [Setup](setup.md#network).
 - **Change PIN** and **View log**, see [Setup](setup.md#admin-pin).
+- **Magic cards**: the optional card search, see [below](#magic-cards).
 - **Reset everything** ends the game and logs out all players. Settings and PIN are kept.
 - **Import/Export** (folded, below Change PIN) moves players and games between two Fortyfall devices in the same network. One device shows **Show transfer PIN**: 6 digits, valid 10 minutes, for one transfer. It becomes void after 5 wrong tries. Every server can show it, the phone app cannot. The desktop app has the other side: **Search the network** looks for Fortyfall on ports 3000 to 3009 of the own network, only when you press it. Or type the address. Enter the PIN, then **Get from there** or **Send there**. A preview shows what is new before anything is added. Nothing is stored twice.
 - Transferred are players (name, avatar, colour, look) and played games. Not transferred: secret keys, settings, the PIN and the running game. A phone that should be recognised as such a player at the other server needs a code once: **New device** in the statistics. The phone app does not transfer yet: use the exported file there.
+
+#### Magic cards
+
+The card search needs a download. Choose the source under **System → Magic cards**, then press **Download cards**:
+
+| Source | Contents |
+|---|---|
+| **Both** (pictures, German and English texts, about 84 MB to download) | The pictures and English texts come from Scryfall and German names and texts from MTGJSON |
+| **Scryfall** (about 31 MB) | Pictures and English texts |
+| **MTGJSON** (about 53 MB) | German and English texts, no pictures |
+
+The server keeps the cards, so searching also works without internet. In a game that runs in the phone app, the phone
+keeps them. Pictures come from Scryfall and load the first time somebody opens the card. **Update** downloads the
+cards again, also from another source, and **Delete** removes them.
+
+External data: no guarantee that it is correct, complete or available. MTGJSON data is under the MIT licence: "Copyright © 2018 – Present, Zach Halpern".
 
 ### Who wins
 
@@ -138,9 +163,8 @@ poison are too many.
 
 ### Joining
 
-Keep the suggested name or type your own, pick one of the avatars and a colour, and tap **Join**. In the
-lobby you can **Edit** your entry or **Give up my seat**. The phone remembers your seat, also after a reload or a
-lost connection.
+Keep the suggested name or type your own, pick one of the avatars and a colour, choose a look with the arrows beside its name, and tap **Join**.
+In the lobby you can **Edit** your entry or **Give up my seat**. The phone remembers your seat, also after a reload or a lost connection.
 
 While a game runs, **Reserve a place** puts you on the list for the next one. Until then you see the life of all players.
 **Withdraw** takes you off the list again.
@@ -151,11 +175,12 @@ With **Remember me here** (on at first) the phone is recognised the next time: n
 
 ### During the game
 
-The game opens with the question who goes first. Tap **Roll** to roll your D20. The highest number starts, a tie is rolled
+By default, the game opens with the question who goes first. Tap **Roll** to roll your D20. The highest number starts, a tie is rolled
 again. Then your life is in the middle with its buttons, and
 everyone's life at the top. Only the parts of the game that are on are shown. **What do these mean?** explains them.
 
-- **Undo** takes back your last change for 8 seconds. The bar on it shows the time left.
+- **Undo** takes back your last change for 8 seconds. The bar on it shows the time left. It is not available
+  once the game master has corrected you.
 - Tap your life to see your last 5 changes, or a player at the top to see theirs.
 - A ring around an avatar means that life is low.
 - **Commander damage**: what you received from each opponent's commander. **Two commanders** gives your opponents a
@@ -165,9 +190,10 @@ everyone's life at the top. Only the parts of the game that are on are shown. **
 - **Day**, **Night** and **Storm count** belong to the whole table.
 - **Damage opponents** takes life from every opponent at once. You gain nothing, that amount, or the sum.
 - The die next to your name rolls a D6 or D20 or flips a coin. Everybody sees the result.
-- **Concede** puts you out, but you stay in the round and can come back with **Back in the game**.
+- **Concede** puts you out, but you stay in the round and can come back with **Back in the game**. If your team shares one
+  life total, the whole team is out.
 - **Leave the game** takes you out for good, after a question.
-- **Keep screen on**: on iPhone this uses a silent video, which can pause music.
+- **Keep screen on**: in the browser of an iPhone this uses a silent video, which can pause music.
 
 #### Attack button
 
@@ -178,6 +204,21 @@ everyone's life at the top. Only the parts of the game that are on are shown. **
 The attacker can **Withdraw** an open attack. The defender has to answer it, or taps **Ask to cancel**, and the attacker
 decides. **Undo** on the defender's phone takes back the whole attack. On your own turn the turn timer pauses until all
 your attacks are settled.
+
+#### Cards and keywords
+
+**Cards** opens the card search (only in Magic modes and own modes, and only with downloaded cards, on a server or in a game hosted by the phone app). On a card, its keywords
+are explained. Common words such as create or cast stay hidden unless the game master turns on **Explain common words, too**
+under Ruleset → Magic. A card, and also a word, can be shown on the dashboard. It stays there for the time set under
+**Magic** and then goes away by itself. Whoever showed it can hide it at once, and the game master always can.
+Showing needs a connected dashboard.
+
+#### Planechase
+
+The open plane lies in the middle of the dashboard. On the phone the **Planechase** button shows it, too. There the active
+player rolls the planar die, changes the plane or triggers chaos. On a phenomenon the button is **Travel on**. When turns
+are not tracked, everybody still in the game may roll. On a shared device the button is in the circle in the middle, and
+the game master finds the same actions in the tab **Game**.
 
 ### End of the game
 
@@ -207,7 +248,8 @@ ends.
 
 - **More** in a panel opens commander damage, markers, counters and the rest.
 - The button with the two arrows turns a panel around.
-- The die in the middle rolls for the whole table.
+- The round button in the middle opens the actions of the table in a circle, such as dice, Planechase, cards or the menu
+  of the app, and in the lobby also adding a player.
 - **Start game** in the middle needs no PIN while everybody plays on this device and **Quickplay on the join page** is on.
   Use the rules as they are set, or pick a game mode.
 - **End the game** under **More** stops the game without a winner, and the players stay joined. It is only there while
@@ -238,6 +280,8 @@ Avatar, name and life, and around them:
 - Poison, other counters and the commander tax.
 - Who has Monarch or Initiative, and whose turn it is.
 - An open attack: a sword with the attacker's avatar and the damage.
+- With Planechase, the open plane in the middle.
+- A shown card or word, beside the players, until its time is up or somebody hides it.
 - The latest change, for 4 seconds.
 - A ring around the avatar when life is low, and a symbol on it when the phone is not connected.
 

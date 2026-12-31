@@ -57,9 +57,37 @@
   .shared-row .cbtn { @apply text-[1.2rem]; min-width: 3rem; }
   .shared-row .mk-chip.on { @apply border-accent-300 text-accent-50; background: --alpha(var(--color-accent-800) / 60%); }
   #rollBtns .dice-row { @apply grid grid-cols-3 gap-2.5; }
-  #rollBtns .dice-btn { @apply flex cursor-pointer items-center justify-center gap-2 rounded-rune border border-accent-700 bg-surface-700 px-2 font-heading text-[0.9rem] font-bold text-accent-100 hover:border-accent-500; min-height: 3rem; }
+  #rollBtns .dice-row.has-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } /* the cards button is a fourth dice button */
+  #rollBtns .dice-row-one { grid-template-columns: minmax(0, 1fr); } /* without dice: the cards button alone takes the row */
+  #rollBtns .dice-btn { @apply flex cursor-pointer items-center justify-center gap-2 rounded-rune border border-accent-700 bg-surface-700 px-2 font-heading text-[0.9rem] font-bold whitespace-nowrap text-accent-100 hover:border-accent-500; min-width: 0; min-height: 3rem; }
+  /* four buttons on a narrow phone: tighter, so every label (Cards, Karten, Münze) stays on one line */
+  @media (max-width: 479px) {
+    #rollBtns .has-cards { @apply gap-1.5; }
+    #rollBtns .has-cards .dice-btn { @apply gap-1 px-1 text-[0.85rem]; }
+    #rollBtns .has-cards .dice-btn .ico { @apply size-[1.15em]; }
+  }
   .game-reroll { @apply mt-2 w-full; }
+  /* the waiting action, above the dice row: Back to the game and Cancel are equal */
+  .waiting-box p { @apply mb-2.5 text-[0.95rem] text-ink-100; }
+  .waiting-box .con-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .waiting-box .btn { @apply flex items-center justify-center px-2 tracking-normal; min-height: var(--tap); }
   #againBox .hint { @apply mb-2; }
+  /* the card on the dashboard, in this box: the name left, Hide right after a gap;
+     its place (one tap high) is always there, so nothing moves when it appears (160 ms) */
+  .con-cards-cast {
+    gap: 0.75rem;
+    min-height: var(--tap);
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 160ms ease-out, visibility 0s linear 160ms;
+    @apply flex items-center;
+  }
+  .con-cards-cast.is-on { visibility: visible; opacity: 1; transition: opacity 160ms ease-out; }
+  .con-cards-cast.is-off { display: none; }
+  .con-cards-cast > span { @apply min-w-0 flex-1; }
+  .con-cards-cast .btn { @apply shrink-0; min-height: var(--tap); }
+  body.no-anim .con-cards-cast { transition: none; }
+  @media (prefers-reduced-motion: reduce) { .con-cards-cast { transition: none; } }
 
   /* addresses to join */
   .ci-wrap > summary { @apply grid cursor-pointer items-center gap-x-2 py-2 text-ink-300; grid-template-columns: auto minmax(0, 1fr); min-height: var(--tap); }

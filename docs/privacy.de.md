@@ -24,6 +24,10 @@ einer Adresse im Internet verbindet sich die App nur verschlüsselt (https).
 **Wenn du nach Spielen suchst:** Erst wenn du auf **Im Netzwerk suchen** tippst, fragt die App die Geräte in deinem eigenen Netz, ob
 auf ihnen Fortyfall läuft. Sie merkt sich keine Liste davon und gibt nichts darüber weiter.
 
+**Magic-Karten in der App:** Nur wenn die Spielleitung den Download startet, lädt das Handy Kartendaten von Scryfall
+oder MTGJSON, und ein Kartenbild von Scryfall, wenn jemand eine Karte öffnet. Diese Dienste sehen die Internetadresse
+des Handys. Nichts über das Spiel oder die Spieler wird gesendet.
+
 ## Was gespeichert wird
 
 Die App speichert das Spiel, deine Einstellungen und die Anmeldungen bei deinen Spielen in ihrem eigenen Speicher. Bei einem

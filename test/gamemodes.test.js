@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { startServer, admin, call, nextState, joinPlayers } = require('./helpers');
+const { startServer, admin, call, nextState, waitFor, joinPlayers } = require('./helpers');
 const VL = require('../public/common.js');
 
 test('the bundled game modes are offered in their order, custom last', async () => {
@@ -14,7 +14,7 @@ test('the bundled game modes are offered in their order, custom last', async () 
   try {
     const gm = await admin(srv);
     const st = await nextState(gm, (s) => Array.isArray(s.formats));
-    assert.deepEqual(st.formats.map((f) => f.id), ['commander', 'paupercmd', 'brawl', 'brawlmulti', 'duelcmd', 'oathbreaker', 'life20', 'thg', 'thgcmd', 'lorcana', 'riftbound', 'riftbound2v2', 'fab', 'fabblitz', 'swu', 'custom']);
+    assert.deepEqual(st.formats.map((f) => f.id), ['commander', 'paupercmd', 'brawl', 'brawlmulti', 'duelcmd', 'oathbreaker', 'life20', 'thg', 'thgcmd', 'planechase', 'lorcana', 'riftbound', 'riftbound2v2', 'fab', 'fabblitz', 'swu', 'custom']);
     const thg = st.formats.find((f) => f.id === 'thg');
     assert.equal(thg.life, 30);
     assert.equal(thg.shared, true);
@@ -126,7 +126,7 @@ test('the bundled modes of other games: goal, no Magic parts', async () => {
 test('own modes: save, update, delete, kept over a restart, validated', async () => {
   const s1 = await startServer();
   const gm = await admin(s1);
-  await call(gm, 'admin:settings', { startingLife: 25, goal: 7, steps: [2, 10], parts: { dice: false } });
+  await call(gm, 'admin:settings', { startingLife: 25, goal: 30, steps: [2, 10], parts: { dice: false } });
   assert.equal((await call(gm, 'admin:modeSave', { name: '' })).error, 'err.modeName');
   assert.equal((await call(gm, 'admin:modeSave', { name: 'commander (edh)' })).error, 'err.modeName', 'also not a bundled name');
   assert.deepEqual(await call(gm, 'admin:modeSave', { name: 'House rules' }), { ok: true });
@@ -134,14 +134,14 @@ test('own modes: save, update, delete, kept over a restart, validated', async ()
   let st = await nextState(gm, (s) => s.formats.some((f) => f.own));
   assert.deepEqual(st.formats.map((f) => f.id).slice(-2), ['own-1', 'custom']);
   const own = st.formats.find((f) => f.id === 'own-1');
-  assert.deepEqual([own.name, own.life, own.goal, own.own], ['House rules', 25, 7, true]);
+  assert.deepEqual([own.name, own.life, own.goal, own.own], ['House rules', 25, 30, true]);
   assert.deepEqual([st.settings.steps, st.settings.parts.dice], [[2, 10], false]);
   assert.equal(st.settings.format, 'own-1', 'saving selects it');
-  await call(gm, 'admin:settings', { goal: 9 });
-  assert.equal((await nextState(gm, (s) => s.settings.goal === 9)).settings.format, 'custom');
+  await call(gm, 'admin:settings', { goal: 35 });
+  assert.equal((await nextState(gm, (s) => s.settings.goal === 35)).settings.format, 'custom');
   assert.deepEqual(await call(gm, 'admin:modeUpdate', { id: 'own-1' }), { ok: true });
   assert.equal((await call(gm, 'admin:modeUpdate', { id: 'commander' })).error, 'err.formatUnknown', 'bundled modes stay');
-  st = await nextState(gm, (s) => s.formats.some((f) => f.id === 'own-1' && f.goal === 9));
+  st = await nextState(gm, (s) => s.formats.some((f) => f.id === 'own-1' && f.goal === 35));
   await call(gm, 'admin:resetAll'); // a new session keeps them
   s1.stop && await new Promise((r) => setTimeout(r, 400));
   assert.ok((await nextState(gm, () => true)).formats.some((f) => f.id === 'own-1'));
@@ -222,6 +222,109 @@ test('pause on attack: the switch takes the combat pause away and ends a running
     await call(gm, 'admin:settings', { combatPause: false });
     await nextState(gm, (st) => !st.turn.combatAt);
     assert.equal((await call(gm, 'admin:turn', { action: 'combat' })).error, 'err.noTimer');
+  } finally {
+    await srv.stop();
+  }
+});
+
+// The game group of a mode file: bundled modes carry it, unknown values are skipped.
+test('every bundled mode file has its game group', () => {
+  const { buildFormats } = require('../server/core/gamemodes');
+  const dir = path.join(__dirname, '..', 'gamemodes');
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort()
+    .map((file) => ({ file, read: () => fs.readFileSync(path.join(dir, file), 'utf8') }));
+  const warnings = [];
+  const modes = buildFormats(files, (w) => warnings.push(w));
+  assert.deepEqual(warnings, []);
+  const byId = Object.fromEntries(modes.filter((m) => m.id !== 'custom').map((m) => [m.id, m.game]));
+  assert.deepEqual(byId, {
+    brawl: 'mtg', brawlmulti: 'mtg', commander: 'mtg', duelcmd: 'mtg', fab: 'other', fabblitz: 'other',
+    life20: 'mtg', lorcana: 'other', oathbreaker: 'mtg', paupercmd: 'mtg', planechase: 'mtg', riftbound: 'other',
+    riftbound2v2: 'other', swu: 'other', thg: 'mtg', thgcmd: 'mtg',
+  });
+});
+
+test('a mode file with an unknown game is skipped, without a game it has none', () => {
+  const { buildFormats } = require('../server/core/gamemodes');
+  const warnings = [];
+  const modes = buildFormats([
+    { file: 'chess.json', read: () => JSON.stringify({ name: 'Chess', game: 'chess', life: 20 }) },
+    { file: 'plain.json', read: () => JSON.stringify({ name: 'Plain', life: 20 }) },
+  ], (w) => warnings.push(w));
+  assert.deepEqual(modes.map((m) => m.id), ['plain', 'custom']);
+  assert.match(warnings.join('\n'), /chess\.json skipped: "game" must be "mtg" or "other"/);
+  assert.equal('game' in modes[0], false);
+});
+
+// F001: a goal at or below the starting life would end the game the moment it starts, so it is refused
+// everywhere a mode can come from; in saved data only the goal is dropped, the rest stays.
+test('goal: checkRules refuses a goal that is not above the starting life', () => {
+  const { checkRules, buildFormats, normalizeRules } = require('../server/core/gamemodes');
+  assert.equal(checkRules({ life: 40, goal: 40 }).key, 'err.goalTooLow');
+  assert.equal(checkRules({ life: 40, goal: 20 }).key, 'err.goalTooLow');
+  assert.equal(checkRules({ life: 40, goal: 41 }).rules.goal, 41);
+  assert.equal(checkRules({ life: 0, goal: 20 }).rules.goal, 20, 'a points game at 0 keeps its goal');
+  // A mode file with such a goal is skipped with a warning, like the other invalid files.
+  const warnings = [];
+  const modes = buildFormats([{ file: 'low.json', read: () => JSON.stringify({ name: 'Low', life: 40, goal: 40 }) }], (w) => warnings.push(w));
+  assert.deepEqual(modes.map((m) => m.id), ['custom']);
+  assert.match(warnings.join('\n'), /low\.json skipped: "goal" must be higher than "life"/);
+  // Saved own mode: the goal goes, the mode and its other rules stay.
+  const saved = { startingLife: 40, ownModes: [{ id: 'own-1', name: 'Old', life: 40, goal: 20, steps: [2, null], parts: { dice: false } }] };
+  normalizeRules(saved);
+  assert.equal(saved.ownModes.length, 1);
+  assert.deepEqual([saved.ownModes[0].life, saved.ownModes[0].goal, saved.ownModes[0].steps, saved.ownModes[0].parts.dice], [40, null, [2, null], false]);
+  // Saved settings: the same, and a goal above the real starting life (or a points game at 0) is kept.
+  const settings = { startingLife: 40, goal: 20, steps: [3, null], parts: { dice: false }, ownModes: [] };
+  normalizeRules(settings);
+  assert.deepEqual([settings.goal, settings.steps, settings.parts.dice, settings.startingLife], [null, [3, null], false, 40]);
+  const points = { startingLife: 0, goal: 20, steps: [1, null], ownModes: [] };
+  normalizeRules(points);
+  assert.equal(points.goal, 20, 'life 0 with goal 20 is no too-low goal');
+  const low = { startingLife: 10, goal: 20, steps: [1, null], ownModes: [] };
+  normalizeRules(low);
+  assert.equal(low.goal, 20, 'checked against the real starting life, not against 40');
+});
+
+test('goal: the console settings refuse a goal at or below the starting life and keep the valid values', async () => {
+  const srv = await startServer();
+  try {
+    const gm = await admin(srv);
+    assert.deepEqual(await call(gm, 'admin:settings', { startingLife: 40, goal: 50 }), { ok: true });
+    await nextState(gm, (s) => s.settings.goal === 50);
+    assert.equal((await call(gm, 'admin:settings', { goal: 40 })).error, 'err.goalTooLow');
+    assert.equal((await call(gm, 'admin:settings', { startingLife: 50 })).error, 'err.goalTooLow', 'the same when the life is raised to the goal');
+    const s = await nextState(gm, (x) => x.settings.goal === 50);
+    assert.deepEqual([s.settings.startingLife, s.settings.goal], [40, 50], 'the last valid values stay');
+    assert.deepEqual(await call(gm, 'admin:settings', { startingLife: 50, goal: 60 }), { ok: true }, 'both changed together is fine');
+  } finally {
+    await srv.stop();
+  }
+});
+
+// A preset in the same message brings its own life and goal into the check (unless the message sets them):
+// { format: points mode, goal } at 40 starting life, and { format: commander, startingLife } against an old
+// goal, are fine; a goal that is not above the preset's life is still refused, with nothing changed.
+test('goal: a preset and an explicit value together are checked against each other, not against the old settings', async () => {
+  const srv = await startServer();
+  try {
+    const gm = await admin(srv);
+    const settings = async (pred) => (await nextState(gm, pred)).settings;
+    await call(gm, 'admin:settings', { startingLife: 20, goal: 30 });
+    // Today this was refused (life 40 against the old goal 30); the preset commander has no goal.
+    assert.deepEqual(await call(gm, 'admin:settings', { format: 'commander', startingLife: 40 }), { ok: true });
+    let s = await settings((x) => x.settings.format === 'commander');
+    assert.deepEqual([s.startingLife, s.goal, s.steps, s.cmdLethal], [40, null, [1, 5], 21]);
+    // Today this was refused (goal 10 against the old life 40); the preset lorcana starts at 0.
+    assert.deepEqual(await call(gm, 'admin:settings', { format: 'lorcana', goal: 10 }), { ok: true });
+    s = await settings((x) => x.settings.goal === 10 && x.settings.startingLife === 0);
+    assert.deepEqual([s.startingLife, s.goal, s.parts.cmd], [0, 10, false], 'the preset applies, the explicit goal wins');
+    // A really too-low goal against the preset's life is refused, and nothing changes.
+    const before = JSON.parse(JSON.stringify(s));
+    const seq = gm.last.seq;
+    assert.equal((await call(gm, 'admin:settings', { format: 'commander', goal: 10 })).error, 'err.goalTooLow');
+    await waitFor(() => gm.last.seq > seq);
+    assert.deepEqual(JSON.parse(JSON.stringify(gm.last.settings)), before, 'a refused message changes nothing');
   } finally {
     await srv.stop();
   }

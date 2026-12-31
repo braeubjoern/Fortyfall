@@ -10,12 +10,14 @@ const core = require('../server/core/state');
 const { buildFormats } = require('../server/core/gamemodes');
 const { gameView, settle } = require('../server/core/view');
 const { connect } = require('../server/core/connect');
+const waiting = require('../server/core/waiting');
 const { PIN } = require('./helpers');
 
 const MODES = path.join(__dirname, '..', 'gamemodes');
 const copy = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x))); // as over the network
 
 function startCore() {
+  waiting.drop(); // a waiting action of a core before this one is gone
   host.version = require('../package.json').version;
   host.formats = buildFormats(fs.readdirSync(MODES).filter((f) => f.endsWith('.json')).sort()
     .map((file) => ({ file, read: () => fs.readFileSync(path.join(MODES, file), 'utf8') })), (text) => { throw new Error(text); });
@@ -33,10 +35,16 @@ function startCore() {
     of: () => ({ sockets }),
     sockets: { sockets },
   };
-  const broadcast = () => { settle(); io.emit('state', gameView(0)); };
+  // Like the server: consoles also get the waiting action, players do not.
+  const broadcast = () => {
+    settle();
+    const base = gameView(0);
+    for (const e of sockets.values()) send(e, 'state', e.socket && e.socket.data.isAdmin ? { ...base, waitingAction: waiting.current() } : base);
+  };
   const login = ({ socket, on, ack }) => on('admin:auth', (data, cb) => {
     socket.data.isAdmin = data.pin === PIN;
     ack(cb, { ok: socket.data.isAdmin });
+    if (socket.data.isAdmin) socket.emit('state', gameView(0, true));
   });
 
   let next = 0;
@@ -47,6 +55,7 @@ function startCore() {
       client.local = true;
       const entry = { client, get last() { return client.last; }, set last(st) { client.last = st; } };
       const socket = { id: `s${++next}`, data: {}, handshake: { auth: {} }, emit: (event, data) => send(entry, event, data) };
+      entry.socket = socket;
       sockets.set(socket.id, entry);
       connect({ io, socket, on: (event, fn) => handlers.set(event, fn), broadcast, handlers: [login] });
       client.emitWithAck = (event, data) => new Promise((resolve, reject) => {

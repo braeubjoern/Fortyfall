@@ -11,10 +11,12 @@ const entries = (p) => p.locator('#menu .sheet-item').evaluateAll((l) => l.map((
 
 const focused = (p) => p.evaluate(() => document.activeElement.dataset.id);
 
-// The focus is on the menu button of the page that is shown.
+// The focus is back on the button of the page that is shown: its menu button, or the centre button of the table.
 const focusBack = (p) => p.waitForFunction(() => {
   const d = document.querySelector('iframe.page-view:not([inert])').contentDocument;
-  return document.activeElement === d.defaultView.frameElement && d.hasFocus() && d.activeElement.hasAttribute('data-app-menu');
+  const a = d.activeElement;
+  return document.activeElement === d.defaultView.frameElement && d.hasFocus()
+    && (a.hasAttribute('data-app-menu') || a.classList.contains('radial-centre'));
 });
 
 // The native controls as a fake: fail makes every call reject.
@@ -125,6 +127,9 @@ test('menu by keyboard: arrows and Enter, Escape closes, the focus is back on th
     await p.locator('#menu').waitFor({ state: 'hidden' });
     await focusBack(p);
     // Leave and its question by keyboard too: Cancel gives the focus back.
+    // From the centre button: Enter opens the circle, ArrowDown reaches its menu item, Enter the app's menu.
+    await p.keyboard.press('Enter');
+    await p.keyboard.press('ArrowDown');
     await p.keyboard.press('Enter');
     await p.keyboard.press('End');
     await p.keyboard.press('ArrowUp');
@@ -133,6 +138,8 @@ test('menu by keyboard: arrows and Enter, Escape closes, the focus is back on th
     await p.keyboard.press('Escape');
     await p.locator('#dlgNo').waitFor({ state: 'hidden' });
     await focusBack(p);
+    await p.keyboard.press('Enter');
+    await p.keyboard.press('ArrowDown');
     await p.keyboard.press('Enter');
     await p.keyboard.press('ArrowDown');
     await p.keyboard.press('Enter');

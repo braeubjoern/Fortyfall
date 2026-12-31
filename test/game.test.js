@@ -248,6 +248,64 @@ test('markers: a player who conceded cannot take one, a living player can', asyn
   assert.equal(st.markers.initiative, null);
 });
 
+test('concede: who gave up cannot count life, taking it back and the console can', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const [a, b, c] = await joinPlayers(srv, 3);
+  await call(gm, 'admin:start');
+  await nextState(gm, (st) => st.phase === 'running');
+  assert.deepEqual(await call(a.socket, 'player:concede', { on: true }), { ok: true });
+  await nextState(gm, (st) => playerIn(st, a.id).conceded);
+  assert.deepEqual(await call(a.socket, 'player:life', { delta: 1 }), { error: 'err.notPossible' });
+  assert.deepEqual(await call(a.socket, 'player:life', { delta: -5 }), { error: 'err.notPossible' });
+  assert.equal(playerIn(gm.last, a.id).life, 40, 'life unchanged');
+  assert.deepEqual(await call(gm, 'admin:life', { id: a.id, delta: -3 }), { ok: true }, 'the console can still correct everybody');
+  assert.equal(playerIn(await nextState(gm, (st) => playerIn(st, a.id).life === 37), a.id).life, 37);
+  assert.deepEqual(await call(a.socket, 'player:concede', { on: false }), { ok: true });
+  await nextState(gm, (st) => !playerIn(st, a.id).conceded);
+  assert.deepEqual(await call(a.socket, 'player:life', { delta: 1 }), { ok: true }, 'back in the game');
+  assert.equal(playerIn(await nextState(gm, (st) => playerIn(st, a.id).life === 38), a.id).life, 38);
+});
+
+test('concede: with shared life the team mate of a player who gave up cannot count life either', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const [a, b, c, d] = await joinPlayers(srv, 4);
+  for (const [p, team] of [[a, 1], [b, 1], [c, 2], [d, 2]]) await call(gm, 'admin:team', { id: p.id, team });
+  await call(gm, 'admin:settings', { sharedLife: true });
+  await call(gm, 'admin:start');
+  await nextState(gm, (st) => st.phase === 'running');
+  assert.deepEqual(await call(a.socket, 'player:concede', { on: true }), { ok: true });
+  await nextState(gm, (st) => playerIn(st, a.id).conceded);
+  assert.deepEqual(await call(b.socket, 'player:life', { delta: -1 }), { error: 'err.notPossible' }, 'team mate');
+  assert.deepEqual(await call(a.socket, 'player:life', { delta: -1 }), { error: 'err.notPossible' });
+  assert.equal(playerIn(gm.last, b.id).life, 40, 'team life unchanged');
+  assert.deepEqual(await call(c.socket, 'player:life', { delta: -1 }), { ok: true }, 'the other team can');
+  assert.deepEqual(await call(a.socket, 'player:concede', { on: false }), { ok: true });
+  await nextState(gm, (st) => !playerIn(st, a.id).conceded);
+  assert.deepEqual(await call(b.socket, 'player:life', { delta: 1 }), { ok: true }, 'back in the game');
+  assert.equal(playerIn(await nextState(gm, (st) => playerIn(st, b.id).life === 41), b.id).life, 41);
+});
+
+test('out by life or commander damage: correcting the own life is still allowed', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const [a, b, c] = await joinPlayers(srv, 3);
+  await call(gm, 'admin:start');
+  await nextState(gm, (st) => st.phase === 'running');
+  for (let i = 0; i < 8; i++) await call(a.socket, 'player:life', { delta: -5 });
+  let st = await nextState(gm, (st) => playerIn(st, a.id).life === 0);
+  assert.equal(VL.isDead(playerIn(st, a.id), st), true, 'out by 0 life');
+  assert.equal(VL.winner(st), null);
+  assert.deepEqual(await call(a.socket, 'player:life', { delta: 1 }), { ok: true });
+  assert.equal(playerIn(await nextState(gm, (st) => playerIn(st, a.id).life === 1), a.id).life, 1);
+  await call(gm, 'admin:cmd', { id: b.id, fromId: a.id, delta: 21 });
+  st = await nextState(gm, (st) => VL.cmdValue(playerIn(st, b.id), a.id) === 21);
+  assert.equal(VL.isDead(playerIn(st, b.id), st), true, 'out by commander damage');
+  assert.deepEqual(await call(b.socket, 'player:life', { delta: 5 }), { ok: true });
+  assert.equal(playerIn(await nextState(gm, (st) => playerIn(st, b.id).life === 24), b.id).life, 24);
+});
+
 test('changes: taps merge within 3 seconds, the console is marked', async () => {
   const gm = await admin(srv);
   await reset(gm);
@@ -314,19 +372,23 @@ test('undo: reverts the player\'s own last change only', async () => {
   await call(gm, 'admin:life', { id: a.id, delta: -3 });
   await call(b.socket, 'player:life', { delta: -1 });
   let st = await nextState(gm, (st) => playerIn(st, a.id).life === 32 && playerIn(st, b.id).life === 39);
-  assert.deepEqual(await call(a.socket, 'player:undo'), { ok: true });
-  st = await nextState(gm, (st) => playerIn(st, a.id).life === 37);
+  assert.deepEqual(await call(a.socket, 'player:undo'), { error: 'err.nothingToUndo' }, 'the console changed this player after: no undo');
+  assert.deepEqual(await call(a.socket, 'player:undo'), { error: 'err.nothingToUndo' }, 'no falling back to an older change');
+  st = await nextState(gm, (st) => playerIn(st, a.id).life === 32);
   assert.equal(playerIn(st, b.id).life, 39, 'other players stay');
-  assert.deepEqual(st.recent.map((e) => e.by), ['gm', b.id], 'the undone entry is removed, the undo records nothing');
-  assert.deepEqual(await call(a.socket, 'player:undo'), { error: 'err.nothingToUndo' }, 'the console\'s change is not the player\'s');
-  // Only the player's own poison: someone else lowering it in between limits the undo to what is left.
+  assert.deepEqual(st.recent.map((e) => e.by), [a.id, 'gm', b.id], 'nothing is taken back or removed');
+  assert.deepEqual(await call(b.socket, 'player:undo'), { ok: true }, 'the other player can undo their own change');
+  st = await nextState(gm, (st) => playerIn(st, b.id).life === 40);
+  assert.equal(playerIn(st, a.id).life, 32);
+  assert.deepEqual(st.recent.map((e) => e.by), [a.id, 'gm'], 'the undone entry is removed, the undo records nothing');
+  assert.deepEqual(await call(a.socket, 'player:undo'), { error: 'err.nothingToUndo' }, 'the console\'s change is not the player\'s, and the blocked one stays blocked');
+  // The console lowering the player's poison after their taps blocks undoing those taps too.
   await call(a.socket, 'player:poison', { delta: 1 });
   await call(a.socket, 'player:poison', { delta: 1 });
   await call(gm, 'admin:poison', { id: a.id, delta: -1 });
   st = await nextState(gm, (st) => playerIn(st, a.id).poison === 1);
-  assert.deepEqual(await call(a.socket, 'player:undo'), { ok: true });
-  st = await nextState(gm, (st) => playerIn(st, a.id).poison === 0);
-  assert.equal(playerIn(st, a.id).poison, 0, 'clamped at 0, never below');
+  assert.deepEqual(await call(a.socket, 'player:undo'), { error: 'err.nothingToUndo' });
+  assert.equal(playerIn(gm.last, a.id).poison, 1);
 });
 
 test('changes: interleaved taps of two players still merge per player', async () => {
@@ -489,6 +551,54 @@ test('settings: players per phone is no longer a console setting', async () => {
   await call(gm, 'admin:settings', { seatsPerDevice: 3, animations: true });
   const st = await nextState(gm, (st) => st.settings.animations === true);
   assert.equal(st.settings.seatsPerDevice, undefined);
+});
+
+test('start: without turn tracking (turnTimer null) everybody gets a seat', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const ps = await joinPlayers(srv, 3);
+  await call(gm, 'admin:start');
+  const st = await nextState(gm, (st) => st.phase === 'running' && st.table.seats.every((x) => x.pid));
+  assert.equal(st.settings.turnTimer, null);
+  assert.equal(st.turn.status, 'off', 'turns are not tracked');
+  assert.deepEqual(VL.seatOrder(st.table).map((x) => x.pid), ps.map((p) => p.id), 'clockwise in the order they joined');
+});
+
+test('start: with turns without a time limit (turnTimer 0) everybody gets a seat and goes straight to confirmation', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const ps = await joinPlayers(srv, 3);
+  await call(gm, 'admin:settings', { turnTimer: 0 });
+  await call(gm, 'admin:start');
+  const st = await nextState(gm, (st) => st.phase === 'running' && st.turn.status === 'confirm');
+  assert.deepEqual(VL.seatOrder(st.table).map((x) => x.pid), ps.map((p) => p.id), 'clockwise in the order they joined');
+  assert.equal(st.turn.order[0], st.startPlayerId);
+  assert.deepEqual([...st.turn.order].sort(), ps.map((p) => p.id).sort());
+});
+
+test('start: with a turn timer of 60 seconds the seats stay empty', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  await joinPlayers(srv, 3);
+  await call(gm, 'admin:settings', { turnTimer: 60 });
+  await call(gm, 'admin:start');
+  const st = await nextState(gm, (st) => st.phase === 'running' && st.turn.status === 'seating');
+  assert.equal(st.table.seats.length, 3);
+  assert.ok(st.table.seats.every((x) => !x.pid), 'the game master seats the players');
+});
+
+test('start: without a turn timer a seat given by hand stays and the rest are filled', async () => {
+  const gm = await admin(srv);
+  await reset(gm);
+  const ps = await joinPlayers(srv, 3);
+  let st = await nextState(gm, (st) => st.players.length === 3 && st.table.seats.length === 3);
+  const seat = VL.seatOrder(st.table)[0].index; // first clockwise: autofill alone would seat the first joiner there
+  assert.deepEqual(await call(gm, 'admin:seat', { seat, pid: ps[2].id }), { ok: true });
+  st = await nextState(gm, (st) => st.table.seats[seat].pid === ps[2].id);
+  await call(gm, 'admin:start');
+  st = await nextState(gm, (st) => st.phase === 'running' && st.table.seats.every((x) => x.pid));
+  assert.equal(st.table.seats[seat].pid, ps[2].id, 'the seat given by hand stays');
+  assert.deepEqual(VL.seatOrder(st.table).map((x) => x.pid), [ps[2].id, ps[0].id, ps[1].id], 'the empty seats get the others clockwise in join order');
 });
 
 test('turns: seat everyone, confirm the order, end turns in order', async () => {

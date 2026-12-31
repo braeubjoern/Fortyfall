@@ -12,14 +12,14 @@
   const setTitle = () => { document.title = t(MODE === 'admin' ? 'title.admin' : 'title.dash'); };
   setTitle();
   const socket = io({ auth: { v: VL.clientVersion() } });
+  VL.pageSocket = socket; // the card extras read over it in the phone app (extras/source.js)
   let state = null;
   let clockOffset = 0; // server time − local time, for the turn timer
 
   // ---------------------------------------------------------------- QR
   // Addresses are links: a click opens the page in a new tab (e.g. to test it on this computer).
-  // Not in the Android TV app, which adds VibeLifeTV/<version> to its user agent: there they are plain text.
-  // keeps the old name: the token of the TV app's user agent, see DashActivity.java
-  const TV_APP = /\bVibeLifeTV\//.test(navigator.userAgent);
+  // Not in the Android TV app, which adds FortyfallTV/<version> to its user agent: there they are plain text.
+  const TV_APP = /\bFortyfallTV\//.test(navigator.userAgent);
   // In the phone app they open in the app, like the join button.
   function link(el, url) {
     if (TV_APP) { el.textContent = url; return; }
@@ -116,14 +116,16 @@
     // Another device of the phone app: no link to the game master.
     $('adminBtn').classList.toggle('hidden', MODE !== 'admin' && !!state.app && !VL.shell());
     document.body.classList.toggle('no-anim', state.settings.animations === false); // display.css: no flashing, glow or entrance
-    if (off) { clearGameOverlays(); return; }
+    if (off) { clearGameOverlays(); syncCast(); syncPlanes(); return; }
     if (MODE !== 'admin') {
-      if (running) renderBoard();
+      syncPlanes(); // sets the band the board lays out below; loads its files only with a plane
+      if (running) { renderBoard(); if (planesView) planesView.fit(); }
       else { clearGameOverlays(); renderLobby(); }
       // Guests for the next game: one quiet line while a game runs.
       const next = running ? state.waiting || [] : [];
       $('nextGame').classList.toggle('hidden', !next.length);
       $('nextGame').innerHTML = next.length ? t('next.dash', { names: next.map((p) => VL.esc(p.name)).join(', ') }) : '';
+      syncCast(); // a shown card or keyword beside/below the board (extras/cast.js)
     } else {
       VLConnectHelp.update($('consoleHelp'), state);
     }
@@ -150,7 +152,10 @@
     return t('turn.now', { n: tn.number, name: VL.esc(p ? p.name : '–') }) + '<span class="tt" data-turn-timer></span>'
       + (VL.inCombat(state) ? ` <span class="tt-combat">${VL.icon('attack')}${t('turn.combat')}</span>` : '');
   }
-  setInterval(() => { VL.tickTimers(state, clockOffset); drawNext(); }, 250);
+  setInterval(() => {
+    VL.tickTimers(state, clockOffset); drawNext();
+    if (planesView && planesView.isRolling && planesView.isRolling()) renderBoard(); // the rolling faces change there
+  }, 250);
   // The change badge on a tile goes away 4 s after the change (a new state brings the next one).
   setInterval(() => {
     const now = Date.now() + clockOffset;
@@ -160,6 +165,7 @@
 
   // Back in the lobby (reset, "Back to lobby"): nothing of the last game may stay on screen.
   function clearGameOverlays() {
+    if (planesView) planesView.sync(null);
     renderWinner(null);
     drawView.stop();
     rollView.drop();
@@ -176,8 +182,13 @@
     if (state.restore) {
       $('lobbyCount').textContent = '';
       VL.setHtml($('lobbyList'), '');
+      $('lobbyPlane').classList.add('hidden');
       return;
     }
+    // Planechase on: one short line under the hint, naming what is missing without loaded cards.
+    const planeOn = VL.partOn(state, 'planechase');
+    $('lobbyPlane').classList.toggle('hidden', !planeOn);
+    if (planeOn) $('lobbyPlane').textContent = state.features && state.features.cards === true ? t('lobby.planechase') : t('part.planechaseNeeds');
     $('lobbyCount').textContent = `${state.players.length} / ${state.maxPlayers}`;
     const items = state.players.map((p) => {
       const hex = VL.hexOf(state, p);
@@ -276,6 +287,10 @@
     board.querySelectorAll('.tile').forEach((t) => { prev[t.dataset.id] = Number(t.dataset.life); });
 
     const hits = []; // [playerId, lifeChange]
+    // The open plane is a row of the board grid between the player rows (planes.css):
+    // seated tiles at and below planeShiftAfter move one row down, so nothing covers a life total.
+    const planeHtml = planeBoardHtml();
+    let planeShiftAfter = -1;
     const tile = (p) => {
       const hex = VL.hexOf(state, p);
       const dead = VL.isDead(p, state);
@@ -324,7 +339,8 @@
       if (flash) hits.push([p.id, p.life - prev[p.id]]);
       const isActive = active && active.id === p.id;
       const cell = place && place[p.id];
-      const pos = cell ? `grid-row:${cell.r + 1};grid-column:${cell.c + 1};` : '';
+      const rowNo = cell ? cell.r + 1 + (planeShiftAfter >= 0 && cell.r >= planeShiftAfter ? 1 : 0) : 0;
+      const pos = cell ? `grid-row:${rowNo};grid-column:${cell.c + 1};` : '';
       return `<div ${VL.lookAttrs(state, p, `tile ${dead ? 'dead' : ''} ${winIds.has(p.id) ? 'won' : ''} ${isActive ? 'active' : ''} ${flash}`)} data-id="${p.id}" data-life="${p.life}" style="${pos}--ld:${String(p.life).length};--c:${hex};--t:${VL.textOn(hex)}">
         <div class="tile-head">
           ${avatar(p, 'tile-av')}
@@ -349,19 +365,27 @@
       const cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 6 ? 3 : 4;
       const rows = Math.ceil(n / cols) || 1;
       board.style.setProperty('--cols', cols);
-      board.style.setProperty('--rows', rows);
-      board.style.setProperty('--fs', fallbackFs(W, H, cols, rows));
+      board.style.setProperty('--rows', planeHtml ? rows + 1 : rows);
+      board.style.setProperty('--fs', fallbackFs(W, H, cols, planeHtml ? rows + 1 : rows));
+      const planeTop = rows > 1 ? Math.ceil(rows / 2) : 1; // tile rows above the plane
+      planeShiftAfter = planeHtml ? planeTop : -1;
+      board.style.gridTemplateRows = planeHtml ? planeRowsTemplate(planeTop, rows) : '';
       place = tablePlacement(cols, rows);
-      VL.setHtml(board, state.players.map(tile).join('') + (n > 1 && cols * rows > n ? statTile(cols * rows - n) : ''));
+      const tiles = state.players.map(tile);
+      if (planeHtml) tiles.splice(Math.min(tiles.length, planeTop * cols), 0, planeHtml);
+      VL.setHtml(board, tiles.join('') + (n > 1 && cols * rows > n ? statTile(cols * rows - n) : ''));
+      if (planeHtml) placePlaneRow(board, planeTop);
     } else {
       // One framed box per team; players without a team get their own unframed box.
       const sides = VL.sides(state);
       const gc = bestCols(sides.length, W, H);
       const gr = Math.ceil(sides.length / gc);
       board.style.setProperty('--cols', gc);
-      board.style.setProperty('--rows', gr);
-      const cw = W / gc, ch = H / gr;
-      VL.setHtml(board, sides.map((sd) => {
+      board.style.setProperty('--rows', planeHtml ? gr + 1 : gr);
+      const planeTop = gr > 1 ? Math.ceil(gr / 2) : 1;
+      board.style.gridTemplateRows = planeHtml ? planeRowsTemplate(planeTop, gr) : '';
+      const cw = W / gc, ch = H / (gr + (planeHtml ? 1 : 0));
+      const sideHtmls = sides.map((sd) => {
         const n = sd.players.length;
         const ih = ch - (sd.team ? 50 : 0);
         const c = bestCols(n, cw, ih);
@@ -372,7 +396,10 @@
           ${sd.team ? `<div class="side-label">${t('team', { n: sd.team })}${state.settings.sharedLife ? t('side.shared', { life: sd.players[0].life }) : ''}${out ? t('side.out') : ''}</div>` : ''}
           <div class="side-tiles">${sd.players.map(tile).join('')}</div>
         </div>`;
-      }).join('') + (gc * gr > sides.length ? statTile(gc * gr - sides.length) : ''));
+      });
+      if (planeHtml) sideHtmls.splice(Math.min(sideHtmls.length, planeTop * gc), 0, planeHtml);
+      VL.setHtml(board, sideHtmls.join('') + (gc * gr > sides.length ? statTile(gc * gr - sides.length) : ''));
+      if (planeHtml) placePlaneRow(board, planeTop);
     }
 
     if (state.settings.animations !== false) {
@@ -447,6 +474,206 @@
   const rollView = VLRoll.attach({ state: () => state, offset: () => clockOffset, busy: () => drawView.running || startRoll.running });
   const rollSeen = (roll) => rollView.seen(roll);
 
+  // ---------------------------------------------------------------- the open plane (extras/planes.js)
+  // Only on the dashboard, and only while state.planar stands: nothing is loaded or drawn while it
+  // is null. The files load on the first plane (VL.planes, extras-load.js: planes.css, then
+  // planes.js). The band is a row of the board grid between the player rows (renderBoard above),
+  // so the players stand above and below it and no life total is covered; a shown card
+  // (state.features.cast) stays a flex item beside the board, never over the plane.
+  let planesView = null;
+
+  function planesApi() {
+    const s = window.VLPlanes;
+    return s && typeof s.attachDash === 'function' ? s : null;
+  }
+
+  function ensurePlanesView() {
+    if (planesView || !planesApi()) return planesView;
+    planesView = planesApi().attachDash({
+      t,
+      lang: () => (state.settings ? state.settings.language : 'en'),
+      animations: () => castAnimations(),
+      now: () => Date.now() + clockOffset, // the server time of die.until, as with the other dice
+      boardEl: () => $('board'),
+      onData: () => { if (state && state.phase === 'running') renderBoard(); },
+    });
+    return planesView;
+  }
+
+  function planeBoardHtml() {
+    return MODE !== 'admin' && state && state.planar && planesView ? planesView.html() : '';
+  }
+
+  // Row heights of the board with the plane: player rows share the rest, the plane keeps 34 %.
+  function planeRowsTemplate(top, total) {
+    const bottom = Math.max(0, total - top);
+    const parts = [`repeat(${top},minmax(0,1fr))`, 'minmax(0,34%)'];
+    if (bottom) parts.push(`repeat(${bottom},minmax(0,1fr))`);
+    return parts.join(' ');
+  }
+
+  function placePlaneRow(boardEl, top) {
+    const el = boardEl.querySelector('.plane-dash');
+    if (!el) return;
+    el.style.gridColumn = '1 / -1';
+    el.style.gridRow = String(top + 1);
+  }
+
+  function syncPlanes() {
+    const plan = MODE !== 'admin' && !dashOff() && state && state.phase === 'running' && state.planar
+      ? state.planar : null;
+    if (!plan) {
+      if (planesView) planesView.sync(null);
+      return;
+    }
+    if (!planesApi()) {
+      const door = window.VL && VL.planes;
+      if (door && typeof door.load === 'function') {
+        void door.load().then((ok) => {
+          if (!ok || !state || !state.planar) return;
+          ensurePlanesView();
+          syncPlanes();
+          if (state.phase === 'running') renderBoard();
+        });
+      }
+      return;
+    }
+    ensurePlanesView().sync(plan);
+  }
+
+  // ---------------------------------------------------------------- shown card or keyword (extras/cast.js)
+  // On the dashboard (/dash and /), never in the console; only when the card search is there
+  // (state.features.cards) and a showing stands in state.features.cast. The files load on the
+  // first showing, like the card sheet (public/extras-load.js): cast.css, the keyword texts,
+  // then cast.js. A failed load leaves nothing behind and is tried again at the next state.
+  const CAST_CSS = '/extras/cast.css';
+  const CAST_SCRIPTS = ['/extras/source.js', '/extras/keywords-1.js', '/extras/keywords-2.js', '/extras/keywords-3.js', '/extras/keywords-4.js', '/extras/cast.js'];
+  const castDone = new Set();
+  const castEls = {};
+  let castLoading = null;
+  let castView = null;
+  let boardAnimToken = 0;
+  let boardAnimFrame = null;
+  let castMainTimer = null;
+
+  function castSheet() {
+    const s = window.VLCast;
+    return s && typeof s.attach === 'function' ? s : null;
+  }
+
+  function loadCastFile(url, tag, set) {
+    return new Promise((resolve) => {
+      let finished = false;
+      const el = document.createElement(tag);
+      castEls[url] = el;
+      const finish = (ok) => {
+        if (finished) return;
+        finished = true;
+        if (!ok) { el.remove(); delete castEls[url]; }
+        resolve(ok);
+      };
+      set(el);
+      el.addEventListener('load', () => finish(true));
+      el.addEventListener('error', () => finish(false));
+      document.head.appendChild(el);
+    });
+  }
+
+  async function ensureCastLoaded() {
+    if (castSheet()) {
+      castDone.add(CAST_CSS);
+      CAST_SCRIPTS.forEach((src) => castDone.add(src));
+      return true;
+    }
+    if (!castDone.has(CAST_CSS)) {
+      if (!(await loadCastFile(CAST_CSS, 'link', (el) => { el.rel = 'stylesheet'; el.href = CAST_CSS; }))) return false;
+      castDone.add(CAST_CSS);
+    }
+    for (const src of CAST_SCRIPTS) {
+      if (castDone.has(src)) continue;
+      // The shared read may already be there from the card sheet or the planes.
+      if (src === '/extras/source.js' && window.VLCardSource) { castDone.add(src); continue; }
+      if (!(await loadCastFile(src, 'script', (el) => { el.src = src; }))) return false;
+      castDone.add(src);
+    }
+    if (!castSheet()) {
+      for (const src of CAST_SCRIPTS) {
+        castDone.delete(src);
+        if (castEls[src]) castEls[src].remove();
+        delete castEls[src];
+      }
+      return false;
+    }
+    return true;
+  }
+
+  function loadCast() {
+    if (!castLoading) {
+      castLoading = ensureCastLoaded().then((ok) => { castLoading = null; return ok; }, () => { castLoading = null; return false; });
+    }
+    return castLoading;
+  }
+
+  function castAnimations() {
+    return !!state && state.settings.animations !== false
+      && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  // The board gets smaller or bigger while the panel comes or goes (200 ms, styles/motion.css):
+  // lay it out again on every frame of the movement, afterwards once more. With animations off
+  // it is laid out once, at its new size. A new card in the open panel calls this never.
+  function layoutBoardAnimated() {
+    if (!state || state.phase !== 'running') return;
+    boardAnimToken += 1;
+    if (boardAnimFrame) cancelAnimationFrame(boardAnimFrame);
+    boardAnimFrame = null;
+    if (!castAnimations()) { renderBoard(); return; }
+    const token = boardAnimToken;
+    const start = performance.now();
+    const step = () => {
+      if (token !== boardAnimToken || !state || state.phase !== 'running') return;
+      renderBoard();
+      if (performance.now() - start < 210) boardAnimFrame = requestAnimationFrame(step);
+    };
+    boardAnimFrame = requestAnimationFrame(step);
+  }
+
+  function castLayout(open) {
+    const main = document.querySelector('main');
+    clearTimeout(castMainTimer);
+    if (open) main.classList.add('has-cast');
+    else if (!castAnimations()) main.classList.remove('has-cast');
+    else castMainTimer = setTimeout(() => main.classList.remove('has-cast'), 200); // the panel still stands in the column
+    layoutBoardAnimated();
+  }
+
+  function ensureCastView() {
+    if (castView || !castSheet()) return castView;
+    castView = castSheet().attach({
+      el: $('cast'),
+      lang: () => (state.settings ? state.settings.language : 'en'),
+      animations: () => castAnimations(),
+      onLayout: castLayout,
+    });
+    return castView;
+  }
+
+  function syncCast() {
+    const show = MODE !== 'admin' && !dashOff() && state && state.features && state.features.cards === true
+      ? state.features.cast || null : null;
+    if (!show) {
+      if (castView) castView.sync(null);
+      return;
+    }
+    if (!castSheet()) {
+      void loadCast().then((ok) => { if (ok) syncCast(); }); // then with the cast that stands now
+      return;
+    }
+    ensureCastView().sync(show);
+  }
+
+  if (MODE !== 'admin') window.addEventListener('resize', () => { if (state && state.phase === 'running') { renderBoard(); if (planesView) planesView.fit(); } });
+
   // ---------------------------------------------------------------- dashboard extras
   // The Android TV app shows the dashboard full screen anyway; instead it gets a reload button,
   // which keeps the focus (nothing else to select on the TV), so OK on the remote reloads.
@@ -469,7 +696,7 @@
     wake();
     // Keep the screen on (Wake Lock, or a silent video over plain http).
     VLKeepAwake.start();
-    window.addEventListener('resize', () => state && state.phase === 'running' && renderBoard());
+    window.addEventListener('resize', () => { if (state && state.phase === 'running') { renderBoard(); if (planesView) planesView.fit(); } });
   }
 
   // In the phone app: the button for its menu. The console has its own in the status line.

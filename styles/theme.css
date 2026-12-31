@@ -220,19 +220,19 @@
   .btn.ghost { background: transparent; box-shadow: none; }
 
   /* The menu button of the phone app: 44 px to touch, a disc of 32 px to see (VL.appMenu). */
-  :is(.app-menu, .bar-dice) {
+  :is(.app-menu, .bar-dice, .bar-plane) {
     @apply relative isolate inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-1.5 border-0 bg-transparent p-0 text-accent-100;
     min-width: var(--tap); height: var(--tap);
     -webkit-tap-highlight-color: transparent;
   }
-  :is(.app-menu, .bar-dice)::before {
+  :is(.app-menu, .bar-dice, .bar-plane)::before {
     content: ""; @apply absolute -z-10 rounded-pill border border-accent-600;
     inset: calc((var(--tap) - 2rem) / 2);
     background: --alpha(var(--color-surface-900) / 92%);
   }
-  :is(.app-menu, .bar-dice):hover::before { border-color: var(--color-accent-400); }
-  :is(.app-menu, .bar-dice):active::before { background: var(--color-surface-600); }
-  :is(.app-menu, .bar-dice) .ico { width: 1.125rem; height: 1.125rem; }
+  :is(.app-menu, .bar-dice, .bar-plane):hover::before { border-color: var(--color-accent-400); }
+  :is(.app-menu, .bar-dice, .bar-plane):active::before { background: var(--color-surface-600); }
+  :is(.app-menu, .bar-dice, .bar-plane) .ico { width: 1.125rem; height: 1.125rem; }
   /* with its word */
   .app-menu:has(> span) { @apply px-3 font-heading text-[0.95rem] font-bold; }
   .app-menu:has(> span)::before { inset-inline: 0; }

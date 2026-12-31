@@ -580,7 +580,16 @@ test('every view fits its width, and every button is large enough to touch', { s
         const bad = await p.evaluate(() => {
           const s = document.querySelector('.start:not([hidden])');
           const small = [...s.querySelectorAll('button, summary, select, input'), ...document.querySelectorAll('#tabs button')].filter((b) => b.getClientRects().length)
-            .filter((b) => b.offsetHeight < 44 || b.offsetWidth < 44 || b.scrollWidth > b.clientWidth + 1).map((b) => b.id || b.className);
+            .filter((b) => {
+              // An (i) button is small on purpose: its touch area is the ::before that reaches out past it.
+              const pb = getComputedStyle(b, '::before');
+              const reach = (side) => -(parseFloat(pb[side]) || 0);
+              const info = b.classList.contains('info-btn');
+              const rect = b.getBoundingClientRect();
+              const w = (info ? rect.width : b.offsetWidth) + (info ? reach('left') + reach('right') : 0);
+              const h = (info ? rect.height : b.offsetHeight) + (info ? reach('top') + reach('bottom') : 0);
+              return (info ? h < 43.5 || w < 43.5 : h < 44 || w < 44) || (!info && b.scrollWidth > b.clientWidth + 1);
+            }).map((b) => b.id || b.className);
           return [...(s.scrollWidth > s.clientWidth ? ['scrolls sideways'] : []), ...small];
         });
         assert.deepEqual(bad, [], `${what} at ${width}x${height}`);

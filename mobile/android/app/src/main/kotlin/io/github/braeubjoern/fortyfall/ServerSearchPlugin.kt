@@ -22,7 +22,7 @@ import kotlin.concurrent.thread
 
 // The search for games in the own network (shell/native.js describes the calls). The codes of a reject: ARGS, PERMISSION
 // and NETWORK. The state is only touched on the UI thread. The system tells of the servers that announce
-// themselves (_vibelife._tcp), ServerSearch asks the addresses of the network.
+// themselves (_fortyfall._tcp), ServerSearch asks the addresses of the network.
 @CapacitorPlugin(
     name = "ServerSearch",
     permissions = [Permission(strings = [LanHostPlugin.LOCAL_NETWORK], alias = LanHostPlugin.LOCAL_NETWORK_ALIAS)],
@@ -181,7 +181,7 @@ class ServerSearchPlugin : Plugin() {
     }
 
     private companion object {
-        const val SERVICE = "_vibelife._tcp" // the name the servers announce (server/mdns.js)
+        const val SERVICE = "_fortyfall._tcp" // the name the servers announce (server/mdns.js)
         const val MIN_MS = 5000L
     }
 }

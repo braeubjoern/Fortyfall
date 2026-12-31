@@ -35,7 +35,7 @@ test('targets: .1 to .254 of each /24, no duplicates, own addresses included', (
 test('probe: Fortyfall /healthz gives a server card', async () => {
   const server = await serve((req, res) => {
     res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ ok: true, app: 'vibelife', name: 'Hall', kind: 'desktop', shownVersion: '0.6.1-long-version-string-that-is-cut', version: '1' }));
+    res.end(JSON.stringify({ ok: true, app: 'fortyfall', name: 'Hall', kind: 'desktop', shownVersion: '0.6.1-long-version-string-that-is-cut', version: '1' }));
   });
   try {
     const r = await probe('127.0.0.1', portOf(server));
@@ -52,7 +52,7 @@ test('probe: Fortyfall /healthz gives a server card', async () => {
 
 test('probe: unknown kind and long name fall back', async () => {
   const server = await serve((req, res) => {
-    res.end(JSON.stringify({ ok: true, app: 'vibelife', name: 'x'.repeat(81), kind: 'toaster', version: '0.9' }));
+    res.end(JSON.stringify({ ok: true, app: 'fortyfall', name: 'x'.repeat(81), kind: 'toaster', version: '0.9' }));
   });
   try {
     const { server: card } = await probe('127.0.0.1', portOf(server));

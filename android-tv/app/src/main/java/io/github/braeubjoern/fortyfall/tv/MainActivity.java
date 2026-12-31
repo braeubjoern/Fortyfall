@@ -1,4 +1,4 @@
-package io.github.braeubjoern.vibelife.tv;
+package io.github.braeubjoern.fortyfall.tv;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -43,8 +43,7 @@ import java.util.concurrent.Executors;
  * of the screen (the buttons above it are hidden) so the keyboard does not cover it.
  */
 public class MainActivity extends Activity {
-    // keeps the old name: the saved TV settings of installed apps live in these preferences
-    static final String PREFS = "vibelife";
+    static final String PREFS = "fortyfall";
     static final String LAST = "last";
     private static final long NONE_FOUND_AFTER_MS = 6000;
     private static final int LOCAL_WAIT_S = 120; // first start unpacks the server and starts Node.js

@@ -197,7 +197,7 @@ const VLSeat = (o) => {
       const p = s.me();
       if (!p) return;
       const on = !p.conceded;
-      if (on && !(await o.ask(I18N.t('concede.q'), { ok: I18N.t('concede.ok') }))) return;
+      if (on && !(await o.ask(I18N.t(VL.concedeQuestion(p, o.state())), { ok: I18N.t('concede.ok') }))) return;
       if (o.onConcede) o.onConcede();
       s.socket.emit('player:concede', { on }, (r) => { if (!(r && r.ok)) o.say(I18N.err(r)); });
     },

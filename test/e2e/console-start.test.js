@@ -157,7 +157,7 @@ test('console: the network name has a switch; a TV server has no own address', {
     await tab(gm, 'game');
     await gm.waitForSelector('#dashUrl a');
     assert.equal(await gm.isVisible('.ci-help'), true, 'a container shows the help too, with its port');
-  }, { env: { VIBELIFE_CONTAINER: '1', FORTYFALL_TV: '1' } });
+  }, { env: { FORTYFALL_CONTAINER: '1', FORTYFALL_TV: '1' } });
 });
 
 test('console: addresses fold during a game, short player cards on a phone', { skip }, () => run(async () => {

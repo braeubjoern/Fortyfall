@@ -58,7 +58,7 @@ test('MDNS_NAME=0 or an invalid name: no local name', async () => {
 });
 
 test('a container with MDNS_NAME=0: the console cannot turn the name on', async () => {
-  const srv = await startServer({ env: { VIBELIFE_CONTAINER: '1' } });
+  const srv = await startServer({ env: { FORTYFALL_CONTAINER: '1' } });
   try {
     const gm = await admin(srv);
     assert.equal(gm.last.localLocked, true);
@@ -154,8 +154,8 @@ test('the other device\'s answers to the probe get lost: the server notices late
   }
 });
 
-// Like Android's NsdManager: browse for _vibelife._tcp and collect what comes back.
-function browse(service = '_vibelife._tcp.local') {
+// Like Android's NsdManager: browse for _fortyfall._tcp and collect what comes back.
+function browse(service = '_fortyfall._tcp.local') {
   const mdns = require('multicast-dns')();
   const records = [];
   mdns.on('response', (r) => records.push(...(r.answers || []), ...(r.additionals || [])));
@@ -165,13 +165,13 @@ function browse(service = '_vibelife._tcp.local') {
   return { records, stop: () => { clearInterval(again); mdns.destroy(); } };
 }
 
-test('the server announces the service _vibelife._tcp with port, version and its address', async () => {
+test('the server announces the service _fortyfall._tcp with port, version and its address', async () => {
   const name = 'vltest-' + crypto.randomBytes(3).toString('hex');
   const srv = await startServer({ env: { MDNS_NAME: name } });
   const b = browse();
   try {
     await waitFor(() => srv.log().includes(`${name}.local`), 5000);
-    const instance = `Fortyfall (${name})._vibelife._tcp.local`;
+    const instance = `Fortyfall (${name})._fortyfall._tcp.local`;
     await waitFor(() => b.records.some((r) => r.type === 'SRV' && r.name === instance), 5000);
     const srvRec = b.records.find((r) => r.type === 'SRV' && r.name === instance);
     assert.equal(srvRec.data.port, srv.port);
@@ -182,8 +182,7 @@ test('the server announces the service _vibelife._tcp with port, version and its
     assert.ok(b.records.some((r) => r.type === 'A' && r.name === `${name}.local`));
 
     const health = await (await fetch(srv.url + '/healthz')).json();
-    // keeps the old name: the app field of /healthz (server/http.js)
-    assert.deepEqual(health, { ok: true, app: 'vibelife', version: require('../package.json').version, shownVersion: require('../server/config').SHOWN_VERSION, name: `${name}.local`, kind: 'server' });
+    assert.deepEqual(health, { ok: true, app: 'fortyfall', version: require('../package.json').version, shownVersion: require('../server/config').SHOWN_VERSION, name: `${name}.local`, kind: 'server' });
   } finally {
     b.stop();
     await srv.stop();

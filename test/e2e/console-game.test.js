@@ -277,7 +277,7 @@ test('console game: without the dice part the starting player can still be drawn
   await p.waitForSelector('#gameReroll:not(.hidden)');
   assert.equal(await p.isVisible('#rollBox'), true);
   assert.equal(await p.isVisible('#rollTitle'), false, 'no heading for the dice');
-  assert.equal(await p.isVisible('#rollBtns'), false, 'no dice buttons');
+  assert.equal(await p.locator('#rollBtns [data-roll]').count(), 0, 'no dice buttons (the row may stay for the Cards button)');
 }));
 
 test('console: when the last player leaves, the focus leaves the Players tabs', { skip }, () => run(async ({ srv, on, open }) => {

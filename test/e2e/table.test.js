@@ -283,10 +283,11 @@ test('table on a phone: the add button goes after the fourth player', { skip }, 
   const players = await joinPlayers(srv, 4);
   const p = await tableOf(players.slice(0, 3), { ...devices['iPhone 13'] });
   await p.waitForSelector('.seat:nth-child(3)[data-mode="wait"]');
+  await p.click('.table-bar .radial-centre'); // the add button sits in the circle
   assert.equal(await p.isVisible('.table-bar [data-bar="add"]'), true, 'a phone takes a third player');
   await seatsOn(p, players);
   await p.waitForSelector('.seat:nth-child(4)[data-mode="wait"]');
-  assert.equal(await p.isVisible('.table-bar [data-bar="add"]'), false, 'four is the phone limit');
+  assert.equal(await p.$eval('.table-bar [data-bar="add"]', (b) => b.classList.contains('hidden')), true, 'four is the phone limit, asked of the class: with no add action there is no circle to open');
 }));
 
 test('table: a free panel follows a change of the language', { skip }, () => run(async () => {
@@ -301,13 +302,26 @@ test('table: a free panel follows a change of the language', { skip }, () => run
     await p.evaluate(() => [I18N.t('table.player', { n: 3 }), I18N.t('join.submit'), I18N.t('seat.remove')]));
 }));
 
+test('table lobby: End the round shows on every seat as soon as all sit here', { skip }, () => run(async () => {
+  const players = await joinPlayers(srv, 2);
+  const p = await tableOf(players, { viewport: { width: 1024, height: 768 } });
+  await p.waitForSelector('.seat:nth-child(1)[data-mode="wait"]');
+  await p.waitForSelector('.seat:nth-child(2)[data-mode="wait"]');
+  // The last sign-in (its hello) makes everybody present, with no new state from the server after it:
+  // the button must show on both panels, not only on the seat that signed in last.
+  await p.waitForFunction(() => [...document.querySelectorAll('[data-act="end-round"]')].every((b) => !b.classList.contains('hidden')));
+  assert.equal(await p.$$eval('[data-act="end-round"]', (bs) => bs.filter((b) => b.classList.contains('hidden')).length), 0);
+}));
+
 test('table: the add button follows a changed window size', { skip }, () => run(async () => {
   const players = await joinPlayers(srv, 4);
   const p = await tableOf(players, { viewport: { width: 1024, height: 768 } });
   await p.waitForSelector('.seat:nth-child(4)[data-mode="wait"]');
+  await p.click('.table-bar .radial-centre'); // the add button sits in the circle
   assert.equal(await p.isVisible('.table-bar [data-bar="add"]'), true, 'a large screen takes a fifth player');
   await p.setViewportSize({ width: 390, height: 844 });
   await p.waitForSelector('.table-bar [data-bar="add"]', { state: 'hidden' });
   await p.setViewportSize({ width: 1024, height: 768 });
+  await p.click('.table-bar .radial-centre');
   await p.waitForSelector('.table-bar [data-bar="add"]', { state: 'visible' });
 }));

@@ -248,8 +248,8 @@
   & .ov-chip.active { background: var(--color-accent-800); }
   & .g-dead { background: var(--color-harm-500); color: var(--color-ink-50); }
   & .join-bar::before { background: var(--color-surface-950); backdrop-filter: none; }
-  & .table-bar > :is(.bar-btn, .app-menu, .bar-dice) { background: var(--color-surface-700); border-color: transparent; }
-  & :is(.app-menu, .bar-dice, .seat-flip)::before { border-color: transparent; background: var(--color-surface-700); }
+  & .table-bar > :is(.bar-btn, .app-menu, .bar-dice, .bar-plane, .bar-cards) { background: var(--color-surface-700); border-color: transparent; }
+  & :is(.app-menu, .bar-dice, .bar-plane, .seat-flip)::before { border-color: transparent; background: var(--color-surface-700); }
   & .seat-bar { border-color: transparent; background: var(--color-surface-800); }
 
   /* ================================================================ rings that say something */

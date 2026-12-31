@@ -53,6 +53,7 @@
   let mode = null; // 'device' or 'lan' while a game is shown, else null (start screen)
   let lanInfo = null; // { port, addresses } while other phones can join
   let stale = false; // the saved game does not fit this version: it can only be replaced, not continued
+  let staleShown = false; // the message of the start screen is the stale question (renderStart)
   let busy = false;
   let gm = null; // the last state the host sent to the shell's own connection
   let master = null;
@@ -180,6 +181,7 @@
     qrSvg: App.qrSvg,
     language: phoneLanguage(),
     dashOn,
+    cards: App.cards,
   });
 
   window.FortyfallHost = {
@@ -410,6 +412,7 @@
 
   // settings: the permission is missing, so the system settings are offered (when the native app can open them).
   function setMessage(text, retry, settings = false) {
+    staleShown = false;
     $('startSettings').hidden = !(settings && native.openSettings);
     const el = $('startMsg');
     el.textContent = text || '';
@@ -445,7 +448,14 @@
     if (last) $('joinAgain').textContent = t('app.joinAgain', { name: last });
     // One gold button: what is most likely wanted.
     $('quickGo').classList.toggle('primary', !game);
-    if (stale) setMessage(t('app.staleQ'), null);
+    if (stale) {
+      // A message that is already there (an error of the network, say) stays: the question
+      // is asked again before a new game or the reset, and a failed attempt must not wipe it.
+      if (staleShown || !$('startMsg').textContent) {
+        setMessage(t('app.staleQ'), null);
+        staleShown = true;
+      }
+    } else if (staleShown) setMessage('', null); // the stale game is replaced: its question goes, another message stays
     renderQuick();
     renderTabs();
     window.I18N.apply();
@@ -501,11 +511,15 @@
     options($('prefLang'), window.I18N.LANGS.map((l) => [l.id, l.name]), window.I18N.lang);
     options($('prefTheme'), window.VLThemes.ids.map((id) => [id, t('theme.' + id)]), window.VLThemes.current);
     const set = { ...(gm && gm.settings), ...wanted };
+    $('prefPlayerThemes').checked = set.playerThemes !== false;
     $('prefAnim').checked = set.animations !== false;
     $('prefBarRow').hidden = !native.statusBar;
     $('prefBar').checked = hideBar;
     $('prefAwake').checked = awake();
+    $('prefDashRow').hidden = !lan; // only where this phone can open a game for others
+    $('prefDash').checked = dashOn(); // kept on this phone, not in the game's settings
     $('prefVibrate').checked = vibrate();
+    $('prefLifeLayout').value = set.lifeLayout === 'value' ? 'value' : 'sign';
     $('prefReset').disabled = !(stale || savedGame()); // nothing to reset without a saved game
     window.I18N.apply();
     for (const b of document.querySelectorAll('#prefSystem .info-btn')) {
@@ -517,8 +531,18 @@
   async function setPref(change) {
     if (change.language) window.I18N.setLang(change.language);
     if (change.theme) window.VLThemes.set(change.theme);
-    if (gm) await master.ask('admin:settings', change);
-    else wanted = { ...wanted, ...change };
+    const hostChange = { ...change };
+    if (change.dash !== undefined) {
+      // Of this phone, as in the console (its dashboard switch): kept here, the host reads it
+      // for its link. It is no setting of the game, so it is not sent to the host or waited with.
+      try { localStorage.setItem(DASH_KEY, change.dash ? '1' : '0'); } catch (e) { /* storage blocked */ }
+      delete hostChange.dash;
+      if (gm) app.refresh(); // the consoles show the new state (and link, in a game) at once
+    }
+    if (Object.keys(hostChange).length) {
+      if (gm) await master.ask('admin:settings', hostChange);
+      else wanted = { ...wanted, ...hostChange };
+    }
     renderPrefs();
   }
 
@@ -631,15 +655,22 @@
     else if (!quickChosen && formats.some((f) => f.id === set)) quickMode = set;
     if (!formats.some((f) => f.id === quickMode) && !(offer && quickMode === 'current')) quickMode = formats[0].id;
     const select = $('quickMode');
-    const key = window.I18N.lang + ' ' + formats.map((f) => f.id).join(' ') + (offer ? ' current' : ''); // names change with the language
+    const key = window.I18N.lang + ' ' + formats.map((f) => f.id + ':' + (f.game || '')).join(' ') + (offer ? ' current' : ''); // names change with the language
     if (select.dataset.key !== key) {
       select.dataset.key = key;
       select.textContent = '';
       if (offer) select.add(new Option(t('app.quickCurrent'), 'current'));
-      for (const f of formats) select.add(new Option(window.VL.formatName(f), f.id));
+      for (const node of window.VL.modeOptions(formats, (f) => new Option(window.VL.formatName(f), f.id))) select.add(node);
     }
     select.value = quickMode;
     select.disabled = busy;
+    const info = $('quickInfo');
+    const label = t('info.open') + ': ' + t('app.quickMode');
+    if (info.getAttribute('aria-label') !== label) info.setAttribute('aria-label', label);
+    const infoMode = quickMode === 'current'
+      ? (gm && gm.settings && !customRules() ? App.formats.find((f) => f.id === gm.settings.format) : undefined)
+      : App.formats.find((f) => f.id === quickMode);
+    window.VL.setInfo(info, window.VL.modeInfoKey(infoMode));
     $('quickGo').disabled = busy || !(stale || gm);
     const counts = quickCounts();
     if (!counts.includes(quickCount)) quickCount = counts.includes(4) ? 4 : counts[0];
@@ -760,13 +791,28 @@
     await startHost();
     await openMaster();
     quietRules = true;
+    let sent = false;
     try {
-      if (wanted) await master.ask('admin:settings', wanted);
+      if (wanted) {
+        sent = true;
+        await master.ask('admin:settings', wanted);
+      }
       wanted = null;
       const game = savedGame();
-      if (game && game.restore) await master.ask('admin:restore', { restore: false });
-      else if (game) await master.ask('admin:resetAll', {});
+      if (game && game.restore) {
+        sent = true;
+        await master.ask('admin:restore', { restore: false });
+      } else if (game) {
+        sent = true;
+        await master.ask('admin:resetAll', {});
+      }
     } finally { quietRules = false; }
+    // Nothing sent (a stale save: the host started fresh from it, no game to answer): the host
+    // writes only after a state went out, so send it once. Then write at once instead of leaving
+    // the old save in the storage until the next change: a write that fails throws here, and
+    // stale stays (the caller shows that), as with every failure above.
+    if (!sent) app.refresh();
+    await app.flush();
     forgetLogins();
     stale = false;
   }
@@ -776,8 +822,15 @@
     if (busy || !(stale || savedGame()) || !(await askDialog(t('reset.q'), t('reset.btn'), true))) return;
     busy = true;
     renderPrefs();
-    try { await freshGame(); } catch (e) { /* the saved game stays, the button is still there */ }
+    let replaced = false;
+    try {
+      await freshGame();
+      replaced = true;
+    } catch (e) { /* the saved game stays, the button is still there */ }
     busy = false;
+    // Only a replaced game takes its message away (renderStart with stale off) and frees the
+    // tabs (the host has run): a failed reset leaves the start screen as it was.
+    if (replaced) renderStart();
     renderPrefs();
     renderTabs();
   }
@@ -867,6 +920,7 @@
     if (stale) {
       // Nothing is started until the player has answered the question.
       busy = false;
+      setMessage('', null); // instead of the starting line: renderStart shows the question
       renderStart();
       return;
     }
@@ -1157,6 +1211,7 @@
   };
   $('prefLang').onchange = (e) => setPref({ language: e.target.value });
   $('prefTheme').onchange = (e) => setPref({ theme: e.target.value });
+  $('prefPlayerThemes').onchange = (e) => setPref({ playerThemes: e.target.checked });
   $('prefAnim').onchange = (e) => setPref({ animations: e.target.checked });
   $('prefBar').onchange = (e) => {
     hideBar = e.target.checked;
@@ -1169,6 +1224,8 @@
   $('prefVibrate').onchange = (e) => {
     try { localStorage.setItem(VIBRATE_KEY, e.target.checked ? '1' : '0'); } catch (err) { /* storage blocked */ }
   };
+  $('prefDash').onchange = (e) => setPref({ dash: e.target.checked });
+  $('prefLifeLayout').onchange = (e) => setPref({ lifeLayout: e.target.value });
   $('prefReset').onclick = resetAll;
   $('quickMode').onchange = (e) => { quickMode = e.target.value; quickChosen = true; quickRules = rulesKey(); rulesEdited = false; renderQuick(); };
   $('quickGo').onclick = quickplay;

@@ -1,5 +1,6 @@
 {
   "name": "Riftbound 2v2",
+  "game": "other",
   "life": 0,
   "goal": 11,
   "sharedLife": true,

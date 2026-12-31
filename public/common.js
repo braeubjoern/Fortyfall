@@ -3,6 +3,7 @@ const VL_AVATARS = typeof VLAvatars !== 'undefined' ? VLAvatars : require('./ava
 const VL_RULES = typeof Rules !== 'undefined' ? Rules : require('./rules.js');
 
 const VL_HTML = new WeakMap(); // element → the HTML of VL.setHtml
+const VL_INFO_LANG = new WeakMap(); // info button → the language its text was last set in
 
 const VL = {
   ...VL_RULES,
@@ -177,6 +178,38 @@ const VL = {
     } catch { /* a frame of another site */ }
     return { x: r.left + dx, y: r.top + dy, width: r.width, height: r.height };
   },
+  // Whether this page is really seen: its tab is visible, and in the app's shell its
+  // frame is not inert below another page (the console above it). True outside a browser.
+  pageShown() {
+    if (typeof document === 'undefined') return true;
+    if (document.visibilityState !== 'visible') return false;
+    try {
+      const f = window.frameElement;
+      if (f && f.inert) return false;
+    } catch { /* a frame of another site */ }
+    return true;
+  },
+  // Tells the server (send(shown)) whether this player page is shown: now, on every
+  // visibility change, and when the shell makes its frame inert or not. Returns a
+  // function that sends the current value again (after a reconnect). A page that is
+  // connected but not shown counts as away for a waiting console action (waiting.js).
+  watchShown(send) {
+    if (typeof document === 'undefined') return () => {};
+    let last;
+    const tell = (force = false) => {
+      const shown = VL.pageShown();
+      if (!force && shown === last) return;
+      last = shown;
+      send(shown);
+    };
+    tell();
+    document.addEventListener('visibilitychange', tell);
+    try {
+      const f = window.frameElement;
+      if (f && typeof MutationObserver !== 'undefined') new MutationObserver(tell).observe(f, { attributes: true, attributeFilter: ['inert'] });
+    } catch { /* a frame of another site */ }
+    return tell;
+  },
   // Vibrates: ms is a number, or an array for a pattern. In the app the system's own haptics are used.
   // Elsewhere only after the first tap: browsers block (and log) vibration before any user gesture.
   buzz(ms = 12) {
@@ -208,8 +241,11 @@ const VL = {
     return b;
   },
   // Opens the app's menu at button b. The focus is on b then, so it is back there after the menu.
+  // On the shared table b can be the menu item of the circle (public/radial.js), gone when the circle
+  // closes: then the focus goes to its visible centre button instead, and is back there after the menu.
   openAppMenu(b) {
-    b.focus({ preventScroll: true });
+    const centre = b.closest && b.closest('.table-bar') && b.closest('.table-bar').querySelector('.radial-centre');
+    (centre && centre.getClientRects().length ? centre : b).focus({ preventScroll: true });
     const shell = VL.shell();
     const r = VL.shellRect(b);
     if (shell) shell.openMenu(r);
@@ -260,7 +296,8 @@ const VL = {
       else if (up >= 48) {
         const straight = up >= 2 * Math.abs(p.clientX - from.x);
         from = null;
-        const b = straight && [...document.querySelectorAll('[data-app-menu]')].find((el) => el.getClientRects().length);
+        // On the shared table the menu button sits in the closed circle: then the swipe opens at its centre button.
+        const b = straight && [...document.querySelectorAll('[data-app-menu], .radial-centre')].find((el) => el.getClientRects().length);
         if (!b) return;
         quietUntil = Date.now() + 1000; // until the finger is up, see below
         VL.openAppMenu(b);
@@ -436,12 +473,15 @@ const VL = {
     return null;
   },
   // The change the player can undo now: their own newest entry (see canUndo), younger than 8 s and newer than
-  // `after` (the time of the entry undone last, so older ones are not offered again). Else null.
+  // `after` (the time of the entry undone last, so older ones are not offered again). Else null. A change the
+  // game master has since corrected (undoBlocked) is not offered, and no older one instead.
   undoEntry(state, pid, now, after = 0) {
     const list = state.recent || [];
     for (let i = list.length - 1; i >= 0; i--) {
       const e = list[i];
-      if (VL.canUndo(e, pid)) return now - e.at <= VL.UNDO_BTN_MS && e.at > after ? e : null;
+      if (!VL.canUndo(e, pid)) continue;
+      if (VL.undoBlocked(list, i, state)) return null;
+      return now - e.at <= VL.UNDO_BTN_MS && e.at > after ? e : null;
     }
     return null;
   },
@@ -848,6 +888,59 @@ const VL = {
     if (f && f.life != null) return VL.formatName(f);
     return I18N.t(VL.countsPoints(state) ? 'fmt.customPoints' : 'fmt.custom', { life: state.settings.startingLife });
   },
+  // The name of a mode group, in the current language.
+  groupName(id) {
+    return I18N.t(`fmt.group.${id}`);
+  },
+  // The info text key of a bundled mode, '' for own modes, 'custom' and modes without a text.
+  modeInfoKey(f) {
+    if (!f || !f.game || !f.id || f.id === 'custom' || typeof I18N === 'undefined') return '';
+    const key = `fmt.info.${f.id}`;
+    return I18N.t(key) !== key ? key : '';
+  },
+  // Connects an (i) button whose text can change: sets its data-info, keeps its place when there is none
+  // (visibility, so nothing jumps) and refills an open panel when the text or the language changed.
+  setInfo(btn, key) {
+    if (!btn) return;
+    if (!key) {
+      if (btn.getAttribute && btn.getAttribute('aria-expanded') === 'true') btn.click();
+      if (btn.style && btn.style.visibility !== 'hidden') btn.style.visibility = 'hidden';
+      return;
+    }
+    if (btn.style && btn.style.visibility !== '') btn.style.visibility = '';
+    const changed = !btn.dataset || btn.dataset.info !== key;
+    if (changed && btn.dataset) btn.dataset.info = key;
+    const lang = typeof I18N !== 'undefined' ? I18N.lang : '';
+    const open = btn.getAttribute && btn.getAttribute('aria-expanded') === 'true';
+    if (open && typeof I18N !== 'undefined' && (changed || VL_INFO_LANG.get(btn) !== lang)) {
+      const id = btn.getAttribute('aria-controls');
+      const panel = id && typeof document !== 'undefined' && document.getElementById ? document.getElementById(id) : null;
+      const info = btn.dataset && btn.dataset.info ? btn.dataset.info : key;
+      if (panel) panel.innerHTML = info.split(' ').map((k) => `<p>${I18N.t(k)}</p>`).join('');
+    }
+    VL_INFO_LANG.set(btn, lang);
+  },
+  // The modes split into their groups: Magic, other games, then the rest (a mode without a game, or with one
+  // that is not known). The order inside a group stays as given; empty groups are left out.
+  modeGroups(formats) {
+    const groups = ['mtg', 'other', 'own'].map((id) => ({ id, modes: [] }));
+    for (const f of formats || []) {
+      const id = f.game === 'mtg' || f.game === 'other' ? f.game : 'own';
+      groups.find((g) => g.id === id).modes.push(f);
+    }
+    return groups.filter((g) => g.modes.length);
+  },
+  // The options for a <select> from optionOf(f): one <optgroup> per group, or the plain options with one group.
+  modeOptions(formats, optionOf) {
+    const groups = VL.modeGroups(formats);
+    if (groups.length === 1) return groups[0].modes.map(optionOf);
+    return groups.map((g) => {
+      const group = document.createElement('optgroup');
+      group.label = VL.groupName(g.id);
+      for (const f of g.modes) group.appendChild(optionOf(f));
+      return group;
+    });
+  },
   // The select of the game modes, with life and goal of each: the rules tab and the lobby of the console.
   formatSelectHtml(s, id) {
     const option = (f) => {
@@ -855,7 +948,11 @@ const VL = {
       const rules = f.life != null && f.id !== 'custom' ? ` – ${VL.lifeGoalText(f.life, f.goal)}` : '';
       return `<option value="${f.id}"${on}>${VL.esc(VL.formatName(f))}${rules}</option>`;
     };
-    return `<select id="${id}">${s.formats.map(option).join('')}</select>`;
+    const groups = VL.modeGroups(s.formats);
+    const body = groups.length === 1
+      ? groups[0].modes.map(option).join('')
+      : groups.map((g) => `<optgroup label="${VL.esc(VL.groupName(g.id))}">${g.modes.map(option).join('')}</optgroup>`).join('');
+    return `<select id="${id}">${body}</select>`;
   },
 };
 if (typeof window !== 'undefined') {

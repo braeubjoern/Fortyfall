@@ -16,6 +16,7 @@
 @source "../public/dialog.js";
 @source "../public/shared.js";
 @source "../public/table.js";
+@source "../public/radial.js";
 @source "../public/recap.js";
 @source "../public/end.js";
 @source "../public/draw-view.js";
@@ -70,6 +71,9 @@
   .counts .btn[aria-pressed="false"] { @apply opacity-75; }
   .mode { @apply flex flex-col gap-1 text-[0.9rem] text-ink-300; }
   .mode select { @apply min-h-11 w-full min-w-0; }
+  .info-row > .mode { @apply min-w-0 flex-1; }
+  /* centred on the select, under its label: its touch area is as high as the select */
+  #quickInfo { align-self: flex-end; margin-bottom: 0.65rem; }
   .avatar-grid { @apply grid grid-cols-4 gap-3; }
   /* 16 colours in two rows; Join stays at the bottom of the screen */
   .palette { @apply grid grid-cols-8 gap-2; }
@@ -89,9 +93,14 @@
   .remember .muted { @apply text-center text-[0.9rem] leading-snug; }
   #rememberText { min-height: 2lh; } /* one or two lines, depending on the font of the look */
   .code-input { @apply box-border min-h-12 rounded-xl px-4 text-center font-heading text-xl; width: calc(100% - 2rem); }
-  .look-row { @apply grid gap-2; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }
-  .look-row .btn { @apply min-h-12 min-w-0 px-2; }
-  .look-row .btn[aria-pressed="true"] { outline: 3px solid var(--color-ink-50); outline-offset: 2px; }
+  /* One stepper in one line: [ < ] Name [ > ]. The columns are fixed and the buttons give
+     the height, so nothing moves when the look (and its font and names) changes. */
+  .look-stepper { @apply grid items-center gap-2; grid-template-columns: 3rem minmax(0, 1fr) 3rem; min-height: 3rem; }
+  .look-stepper .btn { @apply size-12 shrink-0 p-0; }
+  .look-stepper .ico { @apply text-[1.1rem]; }
+  #lookPrev .ico { transform: rotate(90deg); } /* the chevron of every look points down */
+  #lookNext .ico { transform: rotate(-90deg); }
+  .look-now-name { @apply min-w-0 text-center font-heading text-[1.1rem] font-bold leading-tight text-accent-100; overflow-wrap: anywhere; }
   .join-bar { @apply sticky bottom-0 z-10 -mx-4 px-4 pt-3; padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); isolation: isolate; }
   /* The fade behind the buttons has no edge: it is blurred and masked, so no box shows on the textured looks. */
   .join-bar::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: color-mix(in oklab, var(--color-surface-950) 70%, transparent); backdrop-filter: blur(6px); -webkit-mask: linear-gradient(180deg, transparent, #000 55%); mask: linear-gradient(180deg, transparent, #000 55%); }
@@ -165,6 +174,7 @@
   .g-name-text { @apply min-w-0 truncate; }
 
   .life-area { @apply grid grid-cols-2 gap-2.5; grid-template-areas: "life life" "m1 p1" "m2 p2"; }
+  .life-area[data-layout="value"][data-n="2"] { grid-template-areas: "life life" "p1 p2" "m1 m2"; }
   .life-area[data-n="1"] { grid-template-areas: "life life" "m1 p1"; }
   .life-area[data-n="1"] .lbtn { @apply py-9; }
   .g-life {
@@ -250,10 +260,24 @@
   .start-title, .start-text { @apply m-0; }
   .start-text { @apply text-ink-300; }
   .start-modes { @apply flex flex-col gap-2; }
+  .start-col { @apply flex flex-col gap-2 min-w-0; }
+  .start-group { @apply m-0 mt-2 text-[0.85rem] text-ink-300; }
+  /* no space above a first heading that opens the modes (its column is the first child then) */
+  .start-modes > .start-col:first-child > .start-group:first-child { @apply mt-0; }
   .start-mode { @apply flex min-h-(--tap) w-full items-center justify-between gap-3 text-left; }
   .start-mode > span { @apply shrink-0 text-ink-300; }
+  /* beside every mode button: the (i) and its gap, also where there is none */
+  .start-modes .info-row { @apply justify-start; }
+  .start-modes .start-mode { flex: 0 0 calc(100% - 2.075rem); }
+  /* Wide: the groups side by side, so the sheet does not scroll (docs/design.md, "Use the screen") */
+  @media (min-width: 700px) {
+    #startSheet:has(.start-col) .dice-card { max-width: 760px; }
+    .start-modes:has(.start-col) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; column-gap: 1rem; }
+    .start-modes:has(.start-col) > .info-row:has(> .primary) { grid-column: 1 / -1; }
+    .start-modes:has(.start-col) .start-group { @apply mt-0; }
+  }
   .dice-btn:active { filter: brightness(1.25); }
-  :is(.dice-btn, .dice-open, .bar-dice):disabled { @apply opacity-40; filter: grayscale(0.6); pointer-events: none; }
+  :is(.dice-btn, .dice-open, .bar-dice, .bar-plane, .bar-cards):disabled { @apply opacity-40; filter: grayscale(0.6); pointer-events: none; }
   .mk-chip.on { @apply border-accent-300 text-accent-50; background: --alpha(var(--color-accent-800) / 80%); }
   .act-grid { @apply my-2 grid grid-cols-2 gap-2.5; }
   .act-grid > button { @apply flex items-center justify-center gap-1.5 min-h-[3.4rem] min-w-0 px-2 py-2 text-[1.05rem] leading-tight; }
@@ -318,6 +342,7 @@
     box-shadow: inset 0 1px 0 --alpha(var(--color-harm-300) / 15%), 0 6px 14px -6px rgb(0 0 0 / 0.8);
   }
   .lbtn:active { transform: scale(0.96); filter: brightness(1.25); }
+  .lbtn:disabled { @apply opacity-40; }
   .lbtn.plus { border-color: var(--color-heal-600); background: linear-gradient(180deg, --alpha(var(--color-heal-600) / 75%), --alpha(var(--color-heal-900) / 95%)); box-shadow: inset 0 1px 0 --alpha(var(--color-heal-300) / 15%), 0 6px 14px -6px rgb(0 0 0 / 0.8); }
   .lbtn.minus[data-s="1"] { grid-area: m1; }
   .lbtn.minus[data-s="2"] { grid-area: m2; }
@@ -348,9 +373,24 @@
   .g-win.me { @apply border-accent-200 text-[1.35rem] text-surface-950; background: var(--bg-active); animation: up 0.6s ease-out; }
   .win-more { @apply inline-flex min-h-(--tap) w-full items-center justify-center gap-2 border-0 bg-transparent p-0 text-inherit; font: inherit; }
   .g-dead { @apply rounded-rune border border-harm-500 p-2.5 text-center font-heading font-black uppercase tracking-[0.18em] text-harm-300; background: --alpha(var(--color-harm-900) / 85%); }
+  /* On the dashboard, and this page may hide it: a quiet line at the lower edge.
+     Sticky at the bottom, its place is always there, so nothing moves for it (160 ms). */
+  .cast-line {
+    @apply sticky bottom-0 z-20 mt-3 flex items-center gap-3 border-t border-accent-700 px-1 py-2 font-heading text-[0.95rem] font-bold text-accent-100;
+    min-height: var(--tap);
+    visibility: hidden;
+    opacity: 0;
+    background: --alpha(var(--color-surface-950) / 92%);
+    transition: opacity 160ms ease-out, visibility 0s linear 160ms;
+  }
+  .cast-line.is-on { visibility: visible; opacity: 1; transition: opacity 160ms ease-out; }
+  .cast-line #castText { @apply min-w-0 flex-1; overflow-wrap: anywhere; }
+  .cast-line .btn { @apply shrink-0; min-height: var(--tap); }
+  body.no-anim .cast-line { transition: none; }
+  @media (prefers-reduced-motion: reduce) { .cast-line { transition: none; } }
 
   .cmd-panel { @apply plate p-3.5; }
-  .cmd-panel h2 { @apply m-0 mb-3 flex items-baseline justify-between gap-3 font-heading text-[0.9rem] font-bold tracking-wide text-accent-300; }
+  .cmd-panel h2 { @apply m-0 mb-3 flex flex-wrap items-baseline justify-between gap-3 font-heading text-[0.9rem] font-bold tracking-wide text-accent-300; }
   .cmd-panel h2 .cmd-max { @apply whitespace-nowrap font-sans text-[0.95rem] font-semibold tabular-nums text-ink-300; }
   .cmd-panel h2 .cmd-max.lethal { @apply text-harm-300; }
   .cmd-list { @apply flex flex-col gap-2; }
@@ -387,6 +427,14 @@
     .cstep { grid-template-columns: 2rem 1.45rem 2rem; gap: 0.2rem; }
     .cmd-row.partner { gap: 0.3rem; }
     .cmd-row.partner .cmd-who { @apply px-2; }
+  }
+  /* Narrow (200 % zoom): the name goes on its own line above the buttons, so it stays readable and nothing
+     is wider than the screen; the buttons keep their 44 px. At 360 px and more nothing changes. */
+  @media (max-width: 300px) {
+    .cmd-row, .ctr-row { grid-template-columns: minmax(44px, 3rem) minmax(0, 1fr) minmax(44px, 3rem); }
+    :is(.cmd-who, .ctr-name) { grid-column: 1 / -1; }
+    .cmd-row.partner { grid-template-columns: minmax(0, 1fr); }
+    .cmd-row.partner .cstep { grid-template-columns: minmax(44px, 1fr) minmax(0, 1.9rem) minmax(44px, 1fr); }
   }
   .awake-opt { @apply flex items-center justify-center gap-2.5 py-2 text-[0.95rem] text-ink-300 cursor-pointer select-none; }
   .info-row { @apply flex flex-wrap items-center justify-center gap-x-2.5; }
@@ -429,6 +477,7 @@
   :is(.atk-card, .blk-card) > :not(.atk-row), .drn-who + .atk-row { grid-column: 1 / -1; }
   .blk-card > .atk-row:not(.atk-row + .atk-row):not(:has(+ .atk-row)) { grid-column: 1 / -1; }
   .blk-acts, .confirm-acts { grid-template-columns: 1fr 1fr; }
+  .confirm-acts:has(> button:only-child) { grid-template-columns: 1fr; }
   .blk-acts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .confirm-card .confirm-order { columns: 2; }
 }
@@ -442,6 +491,7 @@
 
 @media (min-width: 600px) and (orientation: landscape) {
   .life-area { grid-template-columns: 1fr 1fr 2fr 1fr 1fr; grid-template-areas: "m2 m1 life p1 p2"; align-items: center; }
+  .life-area[data-layout="value"][data-n="2"] { grid-template-columns: 1fr 2fr 1fr; grid-template-areas: "p1 life p2" "m1 life m2"; }
   .life-area[data-n="1"] { grid-template-columns: 1fr 2fr 1fr; grid-template-areas: "m1 life p1"; }
   .lbtn, .life-area[data-n="1"] .lbtn { height: 40dvh; padding-block: 0; }
 }
@@ -543,6 +593,7 @@ body.one-seat .pwa-hint { display: none !important; }
 
 /* The life total is as large as the room left for it (cqh and cqw are those of .s-life), so it never lies under a button. */
 .s-life { @apply grid min-h-0 flex-1 items-stretch gap-1.5; container-type: size; --life: min(90cqh, 25cqw); grid-template-rows: minmax(0, 1fr); grid-template-columns: 1fr 1fr 2.2fr 1fr 1fr; grid-template-areas: "m2 m1 life p1 p2"; }
+.s-life[data-layout="value"][data-n="2"] { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); grid-template-columns: 1fr 2.2fr 1fr; grid-template-areas: "p1 life p2" "m1 life m2"; }
 .s-life[data-n="1"] { grid-template-columns: 1fr 2.4fr 1fr; grid-template-areas: "m1 life p1"; }
 .s-life .lbtn { @apply h-auto min-h-0 rounded-xl py-0 text-[clamp(1rem,min(7cqw,30cqh),1.8rem)]; }
 .s-life .g-life { @apply self-center; font-size: var(--life); line-height: 1; }
@@ -551,6 +602,17 @@ body.one-seat .pwa-hint { display: none !important; }
 .s-life .g-life[data-len="4"] { font-size: calc(var(--life) * 0.54); }
 
 .s-status { @apply shrink-0 py-1 text-[0.95rem]; }
+/* On the dashboard, and this seat may hide it: in the head, in the free space between
+   the name and the turn-around button. It is there only while shown (hidden class:
+   nothing reserved, the seat looks as before), the name gives it room by cutting,
+   and nothing else in the seat moves. The text is cut with an ellipsis. */
+.s-cast { @apply flex min-w-0 max-w-[55%] items-center gap-2 font-sans text-[0.85rem] font-bold text-accent-100; }
+.s-cast-text { @apply min-w-0 flex-1 truncate; }
+.s-cast-hide { @apply shrink-0 px-2; min-height: var(--tap); }
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.no-anim) .s-cast.is-on { animation: s-cast-in 160ms ease-out; }
+}
+@keyframes s-cast-in { from { opacity: 0; } }
 .s-status.g-win.me { @apply text-[1.05rem]; }
 .s-status .win-more { @apply min-h-0; }
 
@@ -582,9 +644,11 @@ body.one-seat .pwa-hint { display: none !important; }
 /* a high panel: the number over the buttons */
 @container seat (min-width: 301px) and (min-height: 340px) and (max-aspect-ratio: 1/1) {
   .s-life { --life: min(56cqh, 46cqw); grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "life life life life" "m2 m1 p1 p2"; }
+  .s-life[data-layout="value"][data-n="2"] { grid-template-rows: minmax(0, 2.6fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "life life" "p1 p2" "m1 m2"; }
 }
 @container seat (max-width: 330px) {
   .s-life { --life: min(100cqh, 20cqw); grid-template-columns: 1fr 1fr 1.7fr 1fr 1fr; }
+  .s-life[data-layout="value"][data-n="2"] { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); grid-template-columns: 1fr 1.7fr 1fr; grid-template-areas: "p1 life p2" "m1 life m2"; }
   .s-life[data-n="1"] { grid-template-columns: 1fr 1.7fr 1fr; }
 }
 @container seat (min-width: 301px) and (min-height: 340px) and (max-aspect-ratio: 1/1) {
@@ -593,6 +657,7 @@ body.one-seat .pwa-hint { display: none !important; }
 /* a narrow panel: two rows of life buttons under the number, and Attack over More */
 @container seat (max-width: 239px) or ((max-width: 300px) and (min-height: 331px)) {
   .s-life { --life: min(42cqh, 56cqw); grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "life life" "m1 p1" "m2 p2"; }
+  .s-life[data-layout="value"][data-n="2"] { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "life life" "p1 p2" "m1 m2"; }
   .s-life[data-n="1"] { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-areas: "life life" "m1 p1"; }
   .s-acts:has(> .s-atk:not(.hidden)) :is(.s-cmd, .s-atk-out) { order: 1; flex: 0 0 100%; }
   .s-acts .s-atk { @apply min-w-0 flex-1 px-2; }
@@ -702,6 +767,7 @@ body.one-seat .pwa-hint { display: none !important; }
 /* a small upright panel, with the buttons of the own turn: the number goes between the life buttons, which keep their size */
 @container seat (max-height: 380px) and (max-width: 239px) {
   .seat .seat-body:has(.s-btns) .s-life { --life: min(60cqh, 25cqw); grid-template-columns: 1fr 1.35fr 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "m1 life p1" "m2 life p2"; }
+  .seat .seat-body:has(.s-btns) .s-life[data-layout="value"][data-n="2"] { grid-template-columns: 1fr 1.35fr 1fr; grid-template-areas: "p1 life p2" "m1 life m2"; }
   .seat .seat-body:has(.s-btns) .s-life[data-n="1"] { grid-template-rows: minmax(0, 1fr); grid-template-areas: "m1 life p1"; }
 }
 
@@ -712,15 +778,12 @@ body.one-seat .pwa-hint { display: none !important; }
   .has-bar .seat[data-meet="t"] .seat-in { padding-top: 1.6rem; }
   .has-bar .seat[data-meet="b"][data-mode] .seat-in { padding-bottom: 1.6rem; }
 }
-.has-bar { --bar-more: 0rem; }
-.has-bar.has-two { --bar-more: 1.625rem; } /* menu and dice side by side: half a button and half the gap more at each side */
-.has-bar .seat[data-meet="tl"] .s-head { padding-left: calc(1.2rem + var(--bar-more)); }
-.has-bar .seat[data-meet="tr"] .s-head { padding-right: calc(1.2rem + var(--bar-more)); }
-.has-bar .seat[data-meet="bl"] .s-acts { padding-left: calc(1.2rem + var(--bar-more)); }
-.has-bar .seat[data-meet="br"] .s-acts { padding-right: calc(1.2rem + var(--bar-more)); }
+/* one round button in the middle (radial.js): the panels only keep its room free */
+.has-bar .seat[data-meet="tl"] .s-head { padding-left: 1.2rem; }
+.has-bar .seat[data-meet="tr"] .s-head { padding-right: 1.2rem; }
+.has-bar .seat[data-meet="bl"] .s-acts { padding-left: 1.2rem; }
+.has-bar .seat[data-meet="br"] .s-acts { padding-right: 1.2rem; }
 @container seat (max-width: 200px) { .seat .s-cmd { @apply px-1; } .seat .s-cmd .ico { @apply hidden; } } /* the word needs the room */
-/* a narrow head beside the menu and the dice: the name instead of the picture */
-@container seat (max-width: 200px) { .has-two .seat:is([data-meet="tl"], [data-meet="tr"]) .s-head .g-av { @apply hidden; } }
 /* What scrolls ends before the bar. Its background goes on under the border. */
 .has-bar .seat[data-meet^="t"] :is(.seat-center, .seat-ov) { border-top: 1.5rem solid transparent; }
 .has-bar .seat[data-meet^="b"] :is(.seat-center, .seat-ov) { border-bottom: 1.5rem solid transparent; }
@@ -728,16 +791,16 @@ body.one-seat .pwa-hint { display: none !important; }
 .has-bar .seat[data-meet="r"] .seat-ov { border-right: 1.5rem solid transparent; }
 /* a wide panel has room for the button between its own */
 @container seat (min-width: 440px) {
-  .has-bar .seat[data-meet="b"] .s-acts > .s-cmd { flex: 0 0 calc(50% - 1.75rem - var(--bar-more)); }
-  .has-bar .seat[data-meet="b"] .s-acts .undo-btn { flex: 1 1 0; width: auto; margin-left: calc(3.5rem + 2 * var(--bar-more) - 0.375rem); } /* More left of the bar, Undo right of it: together the whole row */
-  .has-bar .seat[data-meet="b"] .s-acts:has(> .s-cmd.hidden) .undo-btn { margin-left: 0; padding-left: calc(50% + 1.75rem + var(--bar-more)); }
+  .has-bar .seat[data-meet="b"] .s-acts > .s-cmd { flex: 0 0 calc(50% - 1.75rem); }
+  .has-bar .seat[data-meet="b"] .s-acts .undo-btn { flex: 1 1 0; width: auto; margin-left: calc(3.5rem - 0.375rem); } /* More left of the bar, Undo right of it: together the whole row */
+  .has-bar .seat[data-meet="b"] .s-acts:has(> .s-cmd.hidden) .undo-btn { margin-left: 0; padding-left: calc(50% + 1.75rem); }
   /* with Attack: More | bar | Undo as a symbol and Attack, still one row */
-  .has-bar .seat[data-meet="b"] .s-acts:has(> .s-atk:not(.hidden)) .undo-btn { flex: 0 0 var(--tap); width: var(--tap); padding-inline: 0; margin-left: calc(3.5rem + 2 * var(--bar-more) - 0.375rem); }
+  .has-bar .seat[data-meet="b"] .s-acts:has(> .s-atk:not(.hidden)) .undo-btn { flex: 0 0 var(--tap); width: var(--tap); padding-inline: 0; margin-left: calc(3.5rem - 0.375rem); }
   .has-bar .seat[data-meet="b"] .s-acts:has(> .s-atk:not(.hidden)) .undo-txt { display: none; }
   .has-bar .seat[data-meet="b"] .s-acts:has(> .s-atk:not(.hidden)) .s-atk { flex: 1 1 0; }
   .has-bar .seat[data-meet="t"] .s-head { padding-inline: 2.5rem; }
-  .has-bar .seat[data-meet="t"] .s-who { flex: 0 0 calc(50% - 1.75rem - var(--bar-more)); }
-  .has-bar .seat[data-meet="t"] .s-note { max-width: calc(50% - 1.75rem - var(--bar-more)); margin-left: auto; }
+  .has-bar .seat[data-meet="t"] .s-who { flex: 0 0 calc(50% - 1.75rem); }
+  .has-bar .seat[data-meet="t"] .s-note { max-width: calc(50% - 1.75rem); margin-left: auto; }
 }
 
 /* ---------- the top edge of a phone (data-cut, table.js). The panels go up to it, their content goes around the camera
@@ -810,7 +873,7 @@ body.one-seat .pwa-hint { display: none !important; }
 }
 /* a low one too, where an open attack stands in the row of the buttons */
 @container seat (min-width: 440px) and (max-height: 330px) {
-  .has-bar .seat[data-meet="b"] .s-acts > .s-atk-out { flex: 0 0 calc(50% - 1.75rem - var(--bar-more)); }
+  .has-bar .seat[data-meet="b"] .s-acts > .s-atk-out { flex: 0 0 calc(50% - 1.75rem); }
 }
 
 /* The sheets and dialogs of an attack and the seating order, compact. The card scrolls, its buttons stay in view. */
@@ -875,8 +938,21 @@ body.one-seat .pwa-hint { display: none !important; }
   .seat .blk-acts > .blk-confirm { flex-grow: 1.6; }
 }
 .sheet-close { @apply size-11 rounded-pill border border-accent-700 p-0 text-[1.1rem] text-accent-100; background: var(--color-surface-800); }
+/* #planeSheet: title and close in one compact row, the close keeping its 44 px target;
+   the plane's name follows directly under it with the card's one gap (planes.css). */
+#planeSheet .sheet-head { align-items: center; }
+#planeSheet .sheet-close { flex: 0 0 auto; }
+#planeSheet .dice-card { --pad: 0.75rem; }
+/* Short landscape (844x390 and like): the three actions side by side in one row, each at
+   least 44 px high and at least 8 px apart (the .plane-actions gap in planes.css), so all
+   buttons including Cancel fit without scrolling. */
+@media (orientation: landscape) and (max-height: 500px) {
+  #planeSheet .plane-group.is-sheet .plane-actions { flex-direction: row; }
+  #planeSheet .plane-group.is-sheet .plane-btn { flex: 1 1 0; width: auto; min-width: 0; min-height: var(--tap, 44px); padding-inline: 0.5rem; }
+}
 
-/* The bar in the middle of the table: the menu of the app, add a player, install, full screen. It lies where panels
+/* The bar in the middle of the table: one round button, with the actions of the bar in a circle
+   around it when open (radial.js). Start stays beside it in the lobby. The bar lies where panels
    meet (--at-x, --at-y as part of the table inside the safe areas, as in MEET in table.js). */
 .table-bar {
   @apply fixed z-30 flex -translate-x-1/2 -translate-y-1/2 gap-2;
@@ -884,7 +960,6 @@ body.one-seat .pwa-hint { display: none !important; }
   --sl: var(--inset-left); --sr: var(--inset-right); --st: var(--inset-top); --sb: 0px;
   left: calc(var(--sl) + (100% - var(--sl) - var(--sr)) * var(--at-x)); top: calc(var(--st) + (100% - var(--st) - var(--sb)) * var(--at-y));
 }
-.table-bar.only-menu > .bar-btn { @apply hidden; }
 /* 5 and 6 seats: the middle of the screen is inside a panel */
 .table-bar:is([data-n="5"], [data-n="6"]) { --at-y: 0.33333; }
 @media (orientation: landscape) {
@@ -893,13 +968,36 @@ body.one-seat .pwa-hint { display: none !important; }
 .bar-btn { @apply p-0 text-[1.1rem] leading-none; width: var(--tap); }
 .bar-btn.bar-start { @apply flex items-center justify-center gap-1 px-3 font-heading text-[1rem] font-bold whitespace-nowrap; width: auto; }
 /* Every button of the bar: one height, one background, own border and shadow, a gap between them. */
-.table-bar > :is(.bar-btn, .app-menu, .bar-dice) {
+.table-bar > :is(.bar-btn, .app-menu, .bar-dice, .bar-plane, .bar-cards) {
   @apply relative inline-flex shrink-0 items-center justify-center rounded-pill border border-accent-600 text-accent-100 select-none;
   min-width: var(--tap); height: var(--tap);
   background: --alpha(var(--color-surface-900) / 92%); box-shadow: 0 4px 14px rgb(0 0 0 / 0.7);
 }
-.table-bar > :is(.bar-btn, .app-menu, .bar-dice)::before { display: none; }
-.table-bar > :is(.bar-btn, .app-menu, .bar-dice):active { background: var(--color-surface-600); }
+.table-bar > :is(.bar-btn, .app-menu, .bar-dice, .bar-plane, .bar-cards)::before { display: none; }
+.table-bar > :is(.bar-btn, .app-menu, .bar-dice, .bar-plane, .bar-cards):active { background: var(--color-surface-600); }
+/* The radial menu: closed only the centre button (or the one action); open the actions on a circle.
+   radial.js sets their place (left/top at the button centre) and the side of their word. */
+.radial-backdrop { @apply fixed inset-0; z-index: 29; background: --alpha(var(--color-scrim) / 35%); }
+.radial-backdrop[hidden] { display: none; }
+.table-bar.radial-multi .radial-act,
+.table-bar.radial-single .radial-act:not(.radial-on),
+.table-bar.radial-none .radial-act,
+.table-bar.radial-single .radial-centre,
+.table-bar.radial-none .radial-centre { display: none; }
+/* Open items are visible (this wins over the display:none above) and sit on the circle. They are
+   absolute in the bar, whose box radial.js measures: the bar itself is moved with a transform, so
+   fixed items would take their left/top from the bar, not from the screen. */
+.table-bar.radial-open .radial-act.radial-on { @apply absolute; display: inline-flex; margin: 0; transform: translate(-50%, -50%); }
+.radial-word { display: none; }
+.radial-open .radial-on .radial-word {
+  @apply absolute text-center font-sans font-bold text-ink-100;
+  display: block; width: max-content; max-width: 6rem; padding: 0.1rem 0.45rem; border-radius: var(--radius-pill);
+  font-size: 0.85rem; line-height: 1.15; pointer-events: none; white-space: normal;
+  background: --alpha(var(--color-surface-900) / 88%); box-shadow: 0 2px 8px rgb(0 0 0 / 0.6);
+}
+.radial-open .radial-on[data-radial-side="below"] .radial-word { top: calc(100% + 0.25rem); left: 50%; transform: translateX(-50%); }
+.radial-open .radial-on[data-radial-side="right"] .radial-word { left: calc(100% + 0.25rem); top: 50%; transform: translateY(-50%); }
+.radial-open .radial-on[data-radial-side="left"] .radial-word { right: calc(100% + 0.25rem); top: 50%; transform: translateY(-50%); }
 .cmd-max { @apply whitespace-nowrap text-ink-300; }
 .cmd-max.lethal { @apply text-harm-300; }
 
@@ -907,7 +1005,10 @@ body.one-seat .pwa-hint { display: none !important; }
 .atk-row.atk-steps, .seat .seat-sheet .atk-row.atk-steps { grid-template-columns: 1fr 1fr 2.4rem 1fr 1fr; }
 .atk-steps > .ctr-name, .seat .seat-sheet .atk-steps > .ctr-name { grid-column: 1 / -1; }
 
-/* A quick fade when the screen changes. Off with the setting Animations. */
+/* A quick fade when the screen changes, and the flash of the life number (.down/.up, on the phone and in
+   the seats): off with the setting Animations and with reduced motion, in every look. */
 .screen:not(.hidden), .table:not(.hidden) { animation: page-in 150ms ease-out; }
 body.no-anim :is(.screen, .table) { animation: none; }
-@media (prefers-reduced-motion: reduce) { .screen, .table { animation: none !important; } }
+/* !important, because the woodcut look sets the flash's name with a higher specificity (as in display.css) */
+body.no-anim :is(.g-life.down, .g-life.up) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { :is(.screen, .table, .g-life.down, .g-life.up) { animation: none !important; } }

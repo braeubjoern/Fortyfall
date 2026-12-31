@@ -55,8 +55,7 @@ function createApp() {
   // For container health checks and monitoring.
   // Also tells apps that scan the network (Android TV) that this is Fortyfall, which version, and its
   // local name.
-  // keeps the old name: the app field is what the TV app checks (Discovery.java)
-  app.get('/healthz', (_req, res) => res.json({ ok: true, app: 'vibelife', version: VERSION, shownVersion: SHOWN_VERSION, name: ownName() || mdns.status().host, kind: KIND }));
+  app.get('/healthz', (_req, res) => res.json({ ok: true, app: 'fortyfall', version: VERSION, shownVersion: SHOWN_VERSION, name: ownName() || mdns.status().host, kind: KIND }));
   app.get('/play', (_req, res) => res.sendFile('play.html', { root: PUBLIC_DIR }));
   app.get('/about', (_req, res) => res.sendFile('about.html', { root: PUBLIC_DIR }));
   // Same page, different mode: /dash = dashboard (display only, e.g. on the TV), /admin = game master console (laptop).

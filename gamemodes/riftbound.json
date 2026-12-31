@@ -1,5 +1,6 @@
 {
   "name": "Riftbound",
+  "game": "other",
   "life": 0,
   "goal": 8,
   "steps": [1, null],

@@ -2,6 +2,47 @@
 
 Release notes are taken from the section of the version being released.
 
+## 0.6.5
+
+Cards can be downloaded for a search during the game, and Planechase is new. This is everything new since 0.6.1.
+
+**Before you update**
+
+- Finish your running game. It cannot be continued after the update. Your settings stay.
+- Whoever has the iPhone app from 0.6.1 finds no new package in this release.
+
+### New features
+
+- **Card search (optional):** the game master can download Magic cards under **System → Magic cards** from Scryfall (about 31 MB, pictures and English texts), MTGJSON (about 53 MB, German and English texts, no pictures) or **Both**, the first choice and the default when no cards are loaded. **Both** downloads from Scryfall and MTGJSON and joins them by card: pictures and English texts from Scryfall, German names and texts from MTGJSON (about 84 MB to download, about 100 MB on disk). With downloaded cards, players, the shared table and the console get a **Cards** button for the search; in the phone app a question comes first, Wi-Fi is best and the app stays open, and on Android TV the search stays unavailable.
+- **Show cards on the dashboard:** in Magic modes a card, or a word explained on it, can be shown for 30 seconds, 1, 2 or 5 minutes, or until hidden; whoever showed it, and always the game master, can hide it at once. Common words are explained only when turned on under **Ruleset → Magic**.
+- **Planechase (optional):** under **Ruleset → Whole table**, a shared pile of planes lies in the middle and whoever is active may roll the planar die. It needs the downloaded Magic cards (in the phone app, the cards downloaded there), is off by default, and the new **Planechase** mode at 20 life switches it on.
+- **Seats at the start:** when a game starts without a turn timer, everybody without a seat gets one automatically.
+- **Dice wait for the table:** when the game master also plays on the same device and no dashboard is connected, dice and drawing the starting player from the console wait until a player page or a dashboard is back.
+- **Layout for the life buttons:** under **System → Layout**, the game master chooses minus left, plus right or the same number on one side, for all players.
+- **Card sources:** who runs the server can set other download addresses for Scryfall and MTGJSON in `data/card-sources.json` or with `CARDS_SOURCE`, `CARDS_MTGJSON_SOURCE` and `CARDS_HOSTS`; a restart is needed.
+- **End the round in the lobby:** when everybody plays on one device, **End the round** is in the lobby on every seat and signs everybody on the device out.
+
+### Look and feel
+
+- **Choosing a look:** in the join form you step through the looks with the arrow buttons beside the name of the current look, wrapping around at both ends, instead of a button for every look.
+- **One button in the middle of the shared table:** the buttons of the bar sit in a circle around one round **Actions** button, each with its word. With one action, that button is the action at once, and **Start game** stays visible beside it.
+- **Planechase has its own menu:** on the phone and the shared table the planar die opens from its own **Planechase** button. The dashboard hints at it in the lobby and beside the open plane.
+- **Phone app start screen:** **Players choose their own look**, **Life buttons** and, where the phone can open a game for others, **Activate dashboard** are now also under **System** there.
+
+### Bug fixes
+
+- Fixed: after a lost connection, the running game no longer disappears for a moment while the phone signs in again.
+- Fixed: **Reset everything** on the phone app start screen also clears a saved game from an older version; the notice goes away at once and does not come back when the app starts again.
+- Fixed: a **goal** must be higher than the starting life; one that is not is refused, and an old one in a saved mode is dropped.
+- Fixed: blood splatters on the dashboard no longer cover the life total or a player's name.
+- Fixed: at strong zoom, the names in commander damage stay readable on their own line above the buttons, and the total in the commander damage heading is no longer cut off.
+- Fixed: a code for a profile that is already in the game also gives the new device its seat, and the old device is signed out.
+- Fixed: with **Animations** off or reduced motion, the life number no longer moves.
+- Fixed: empty values in the dashboard's **This game** tile now use the same font as the other values.
+- Fixed: **Undo** is no longer offered once the game master has corrected the same player, so a change is not taken back twice.
+- Fixed: whoever gave up can no longer count life until they are back in the game; with shared life this holds for the whole team, and the question before giving up now says that the whole team is out.
+- Fixed: German card texts no longer show raw marks such as `//Level_2//`.
+
 ## 0.6.1
 
 Players keep their profile, games end up in a history, and the phone app got a proper start screen. This is everything new since 0.5.1, there was no public 0.6.0. Coming from 0.4.5, read "Before you update" under [0.5.0](https://github.com/braeubjoern/Fortyfall/releases/tag/v0.5.0) first.

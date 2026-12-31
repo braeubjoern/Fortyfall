@@ -6,6 +6,7 @@
   // Several players on this device: /play is the table (table.js).
   if (VLShared.table) return;
   const socket = io({ auth: { v: VL.clientVersion(), page: 'play', touch: matchMedia('(pointer: coarse)').matches } });
+  VL.pageSocket = socket; // the card extras read over it in the phone app (extras/source.js)
   const t = I18N.t;
   // Seat page (/play?seat=<id>): joining or editing one seat of a shared device in full size;
   // everything else happens at the table.
@@ -140,8 +141,13 @@
   syncSeatButtons();
 
   // ---------------------------------------------------------------- connection
+  // Whether this page is shown (tab visible, frame not inert below the console):
+  // a waiting console action runs only when a shown page is back (waiting.js).
+  const tellShown = VL.watchShown((shown) => socket.emit('player:shown', { shown }));
   socket.on('connect', () => {
     frozen = false; // the sign-in below goes out; see keepGame
+    fresh = false; // in this connection no state has arrived yet
+    tellShown(true); // a new connection: the server knows nothing of this page yet
     rollView.forget(); // a roll or a draw made while offline is not replayed
     drawView.forget();
     seat.helloDone = false;
@@ -159,8 +165,10 @@
   });
 
   // A lost connection during a running game keeps the game on screen, dimmed and locked, with a note; nothing
-  // is sent or buffered for later. Shown until the state arrives again.
+  // is sent or buffered for later. Shown until a state has arrived in this connection (fresh)
+  // and the answer to hello has come (seat.helloDone) — in whichever order they arrive.
   let kept = false;
+  let fresh = false; // a state arrived since the last disconnect/connect
   let frozen = false;
   const emitNow = socket.emit;
   socket.emit = function (...args) {
@@ -171,10 +179,12 @@
   };
   function keepGame(on) {
     kept = on;
+    if (on) fresh = false;
     frozen = on;
     // The head stays usable: it holds the menu, the way out.
     [...$('gameScreen').children].forEach((el) => { el.inert = on && !el.classList.contains('g-head'); });
     $('diceBtn').disabled = on;
+    $('cardsBtn').disabled = on;
     $('gameScreen').classList.toggle('offline', on);
     $('offlineNote').classList.toggle('hidden', !on);
   }
@@ -183,11 +193,11 @@
   function takeSeat(code, failed) {
     socket.emit('player:claim', { code, device: VLShared.device() }, (r) => {
       if (!r.ok) return failed(r);
-      if (!r.id) { // the code was for a profile: this device knows the player from now on
-        known.add(r.key);
+      if (r.key) known.add(r.key); // a code for a profile: this device knows the player from now on
+      if (!r.id) { // ...and that is all it did: no seat to take over
         seat.notice = { title: 'known.movedTitle', text: 'known.moved' };
         return seat.hello();
-      }
+      } // an answer with a seat and a key does both: the line above, and the seat below
       seat.loggedIn(r.id, r.token);
       seat.helloDone = true;
       buzz(30);
@@ -220,7 +230,7 @@
   socket.on('state', (s) => {
     if (VL.checkVersion(s)) return; // server updated: reloading with fresh files
     seat.seen(s);
-    if (kept) keepGame(false);
+    fresh = true; // render() releases a kept game only once hello has answered, too
     state = s;
     clockOffset = s.serverNow - Date.now();
     drawView.seen(s);
@@ -255,7 +265,10 @@
   }
 
   function render() {
-    if (kept) return; // the game stays on screen until the state arrives again
+    if (kept) {
+      if (fresh && seat.helloDone && socket.connected) keepGame(false); // both arrived: live again
+      else return; // the game stays on screen, dimmed and locked, until state and hello have both arrived
+    }
     if (!state || !seat.helloDone || !socket.connected) return show('connecting');
     if (state.phase === 'lobby' && !state.restore) known.prepare(me());
     applyLook();
@@ -319,12 +332,16 @@
     const formats = state.formats.filter((f) => f.life != null && f.id !== 'custom');
     // The mode set in the console first, if it is one of the list.
     if (!formats.some((f) => f.id === quickMode)) quickMode = (formats.find((f) => f.id === state.settings.format) || formats[0]).id;
-    const key = formats.map((f) => f.id).join(' ');
+    const key = I18N.lang + ' ' + formats.map((f) => f.id + ':' + (f.game || '')).join(' ');
     if ($('quickMode').dataset.key !== key) {
       $('quickMode').dataset.key = key;
-      $('quickMode').replaceChildren(...formats.map((f) => new Option(VL.formatName(f), f.id)));
+      $('quickMode').replaceChildren(...VL.modeOptions(formats, (f) => new Option(VL.formatName(f), f.id)));
     }
     $('quickMode').value = quickMode;
+    const info = $('quickInfo');
+    const label = t('info.open') + ': ' + t('app.quickMode');
+    if (info.getAttribute('aria-label') !== label) info.setAttribute('aria-label', label);
+    VL.setInfo(info, VL.modeInfoKey(formats.find((f) => f.id === quickMode)));
     const counts = VL.quickCounts(formats.find((f) => f.id === quickMode), VLShared.maxSeats(innerWidth, innerHeight));
     if (!counts.includes(quickCount)) quickCount = counts.includes(4) ? 4 : counts[0];
     $('quickCount').innerHTML = counts.map((n) => `<button type="button" class="btn" data-n="${n}" aria-pressed="${n === quickCount}">${n}</button>`).join('');
@@ -457,21 +474,42 @@
     });
   }
 
-  // The looks to choose from, each button in its own.
+  // The look the stepper shows: the one chosen here, or the look of the page until then.
+  // After a tap this is set at once, so a further tap while the cross-fade still runs steps
+  // from it and not from the look that is only just fading in (no tap is lost).
+  function stepperLook() {
+    return VLThemes.ids.includes(selectedLook) ? selectedLook : VLThemes.current;
+  }
+  // The looks to choose from: one stepper, the name of the current look between its buttons.
+  // The buttons are in the page (play.html) and only the name changes here, so they
+  // keep their place and the focus stays on the one that was pressed. They carry neither the
+  // class look nor data-theme: a .btn with those would take the look of that theme.
   function renderLooks() {
     $('lookField').classList.toggle('hidden', !state.settings.playerThemes);
-    $('lookRow').innerHTML = VLThemes.ids.map((id) => `<button type="button" class="btn look" data-theme="${id}" aria-pressed="${id === VLThemes.current}">${VL.esc(t('look.' + id))}</button>`).join('');
+    const at = Math.max(0, VLThemes.ids.indexOf(stepperLook()));
+    $('lookName').textContent = t('look.' + VLThemes.ids[at]);
   }
-  $('lookRow').onclick = (e) => {
-    const b = e.target.closest('[data-theme]');
-    if (!b) return;
-    selectedLook = b.dataset.theme;
+  function stepLook(dir) {
+    const pressed = dir < 0 ? $('lookPrev') : $('lookNext');
+    // Arrow keys step from whichever button has the focus; it stays there.
+    const focused = $('lookRow').contains(document.activeElement) ? document.activeElement : pressed;
+    selectedLook = VLThemes.step(stepperLook(), dir);
     known.touched();
     buzz();
     drawFading(() => {
       render();
-      $('lookRow').querySelector('[aria-pressed="true"]')?.focus(); // the buttons are new
+      // The buttons stay in the page, so the focus is normally there already. Take it only
+      // when it is nowhere (a tap does not focus a button everywhere), never from another one.
+      const active = document.activeElement;
+      if (!active || active === document.body || active === focused) focused.focus();
     });
+  }
+  $('lookPrev').onclick = () => stepLook(-1);
+  $('lookNext').onclick = () => stepLook(1);
+  $('lookRow').onkeydown = (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    stepLook(e.key === 'ArrowLeft' ? -1 : 1);
   };
 
   // Selects an avatar. Without an own name (field empty, suggested name or name of the avatar so
@@ -633,7 +671,7 @@
 
   // ---------- dialogs of the game
   // From the lowest to the topmost, as in play.html. A question of the page (vlConfirm) lies above all of them.
-  const DIALOGS = ['chgSheet', 'confirmBox', 'atkSheet', 'drnSheet', 'diceSheet', 'blkBox'].map($); // chgSheet lowest: read only
+  const DIALOGS = ['chgSheet', 'confirmBox', 'atkSheet', 'drnSheet', 'diceSheet', 'planeSheet', 'blkBox'].map($); // chgSheet lowest: read only
   const questionOpen = () => !!document.querySelector('.vl-dialog[open]');
   // Opens or closes d; true when it has just been opened as the topmost. The browser puts what opens last on top, so dialogs that
   // belong above d are opened again. While a question of the page is open nothing new covers it.
@@ -672,6 +710,7 @@
     $('gName').innerHTML = `<span class="g-av${VL.lowLife(p, state) ? ' low' : ''}">${VL.avatarSvg(state, p)}</span>${VL.markIconsHtml(state, p)}<span class="g-name-text">${VL.esc(p.name)}</span>`;
 
     const lifeEl = $('gLife');
+    $('lifeArea').dataset.layout = state.settings.lifeLayout === 'value' ? 'value' : 'sign';
     const steps = VL.stepsOf(state.settings).join();
     if ($('lifeArea').dataset.steps !== steps) {
       const box = $('lifeArea');
@@ -681,6 +720,9 @@
       lifeEl.insertAdjacentHTML('beforebegin', VL.lifeBtnsHtml(state.settings, 'minus'));
       lifeEl.insertAdjacentHTML('afterend', VL.lifeBtnsHtml(state.settings, 'plus'));
     }
+    // Who gave up (own or a team mate's with shared life) cannot count life.
+    const gaveUp = VL.gaveUp(p, state);
+    $('lifeArea').querySelectorAll('.lbtn').forEach((b) => { b.disabled = gaveUp; });
     // The sign shows that changes exist; it sits in its own box so the number does not move.
     const hasChanges = VL.lastChanges(state, p.id, 1).length > 0;
     lifeEl.innerHTML = VL.lifeHtml(state, p) + (hasChanges ? '<i class="ico ico-history life-sign" aria-hidden="true"></i>' : '');
@@ -736,12 +778,15 @@
     $('ctrPanel').classList.toggle('hidden', !(on('poison') || on('tax') || on('counters') || on('energy') || on('experience')));
     $('ctrForm').classList.toggle('hidden', !on('counters'));
     $('diceBtn').classList.toggle('hidden', !on('dice'));
+    $('planeBtn').classList.toggle('hidden', !state.planar);
     $('diceLine').classList.toggle('hidden', !on('dice'));
     VL.updateRows($('gCmd'), VL.cmdRowsHtml(state, p) || `<p class="cmd-hint">${t('game.noOpp')}</p>`);
     renderCounters(p);
     syncChanges();
     syncUndo();
     seat.sync(p);
+    syncPlaneLine();
+    syncCards();
     syncAttack(p);
     syncDrain(p);
     const mkHtml = VL.markersHtml(state, p);
@@ -808,14 +853,199 @@
   });
   function syncDice() {
     const locked = !!state && VL.rollLocked(state, Date.now() + clockOffset);
-    const btns = VL.diceHtml(locked ? 'disabled' : '');
+    const btns = state && VL.partOn(state, 'dice') ? VL.diceHtml(locked ? 'disabled' : '') : '';
     $('diceBtn').disabled = locked || kept;
     VL.setHtml($('diceBtns'), btns);
     const roll = state && state.roll;
     const html = state ? VL.rollLineHtml(state, roll, Date.now() + clockOffset) : '';
     VL.setHtml($('diceResult'), html);
+    syncPlaneLine(); // the face in the line ages out at die.until + 4 s, also without a new state
+    syncPlanarDice();
+  }
+
+  // Planechase (extras/planes.js): the one line under the turn, its sheet, and the group
+  // "Planar die" in its own sheet (#planeSheet). Nothing is loaded or drawn while state.planar is null.
+  const PLANAR_EVENTS = { roll: 'player:planarRoll', walk: 'player:planeswalk', chaos: 'player:planarChaos', onward: 'player:planeswalk' };
+  let planesLoadTried = false;
+  function loadPlanesPage() {
+    if (window.VLPlanes || planesLoadTried) return;
+    const door = VL.planes;
+    if (!door || typeof door.load !== 'function') return;
+    planesLoadTried = true;
+    door.load().then((ok) => {
+      if (!ok) { planesLoadTried = false; return; }
+      syncDice(); syncPlaneLine();
+    }, () => { planesLoadTried = false; });
+  }
+  const closePlanes = () => { if (VL.planes && VL.planes.close) VL.planes.close(); };
+  // The plane's card through the one cache of planes.js: the line and the group show the
+  // German name as soon as it is known, like the sheet (which reads the same cache).
+  let planeCardWanted = '';
+  function ensurePlaneCard(plan) {
+    const api = window.VLPlanes;
+    const id = plan && plan.card && plan.card.id;
+    if (!api || !id || typeof api.loadCard !== 'function' || planeCardWanted === id) return;
+    if (typeof api.cachedCard === 'function' && api.cachedCard(id)) return;
+    planeCardWanted = id;
+    api.loadCard(id).then(() => {
+      if (state && state.planar && state.planar.card.id === id) { syncPlaneLine(); syncDice(); }
+    }, () => { planeCardWanted = ''; });
+  }
+  const planeCardOf = (plan) => {
+    const api = window.VLPlanes;
+    return api && typeof api.cachedCard === 'function' ? api.cachedCard(plan.card.id) : null;
+  };
+  // The shown plane: while the die rolls the old name stands, at die.until the new one
+  // (planes.displayPlan, as on the dashboard). The line and the group read it.
+  let planeShown = null;
+  let planeErr = '';
+  let planeErrTimer = 0;
+  function shownPlane(plan) {
+    const api = window.VLPlanes;
+    if (!plan) { planeShown = null; return null; }
+    planeShown = api && typeof api.displayPlan === 'function'
+      ? api.displayPlan(plan, planeShown, Date.now() + clockOffset) || plan : plan;
+    return planeShown;
+  }
+  const planeLineBox = document.createElement('div');
+  planeLineBox.id = 'planeLineBox';
+  planeLineBox.classList.add('hidden');
+  $('gTurn').after(planeLineBox);
+  planeLineBox.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-plane-open]');
+    if (b) void openPlaneSheet(b);
+  });
+  function syncPlaneLine() {
+    const plan = state && state.planar;
+    planeLineBox.classList.toggle('hidden', !plan);
+    if (!plan) { shownPlane(null); VL.setHtml(planeLineBox, ''); closePlanes(); return; }
+    loadPlanesPage();
+    ensurePlaneCard(plan);
+    const api = window.VLPlanes;
+    const shown = shownPlane(plan);
+    if (api && typeof api.lineHtml === 'function') {
+      VL.setHtml(planeLineBox, api.lineHtml(plan, {
+        t, card: planeCardOf(plan), prevPlan: shown, now: Date.now() + clockOffset,
+      }));
+    }
+  }
+  async function openPlaneSheet(fromBtn) {
+    const plan = state && state.planar;
+    if (!plan) return;
+    buzz();
+    let ok = false;
+    try {
+      ok = VL.planes && VL.planes.open ? await VL.planes.open({
+        plan, t, lang: () => state.settings.language, now: () => Date.now() + clockOffset, returnFocus: fromBtn || undefined,
+      }) : false;
+    } catch { ok = false; }
+    if (ok) return;
+    $('undoErr').textContent = t('play.offline');
+    clearTimeout(sayTimer);
+    sayTimer = setTimeout(() => { $('undoErr').textContent = ''; }, 3000);
+  }
+  const planeSheet = (on) => setDialog($('planeSheet'), on);
+  $('planeBtn').onclick = () => planeSheet(true);
+  $('planeClose').onclick = () => planeSheet(false);
+  $('planeCancel').onclick = () => planeSheet(false);
+  dismissable($('planeSheet'), () => planeSheet(false));
+  const planeDiceBox = document.createElement('div');
+  planeDiceBox.id = 'planeDice';
+  $('planeGroup').appendChild(planeDiceBox);
+  planeDiceBox.addEventListener('click', (e) => {
+    const openBtn = e.target.closest('[data-plane-open]');
+    if (openBtn) { void openPlaneSheet(openBtn); return; } // over the dice sheet; closing returns here
+    const b = e.target.closest('[data-planar]');
+    if (!b || b.disabled) return;
+    buzz();
+    // The dice sheet stays open after a planar action (unlike the other dice): the result
+    // stands in the group, where everyone at this phone sees it. Errors stand there too.
+    socket.emit(PLANAR_EVENTS[b.dataset.planar], {}, (r) => {
+      if (r && r.ok) return;
+      planeErr = I18N.err(r);
+      syncDice();
+      clearTimeout(planeErrTimer);
+      planeErrTimer = setTimeout(() => { planeErr = ''; syncDice(); }, 3000);
+    });
+  });
+  function syncPlanarDice() {
+    const plan = state && state.planar;
+    if (!plan) { shownPlane(null); VL.setHtml(planeDiceBox, ''); if ($('planeSheet').open) planeSheet(false); return; }
+    loadPlanesPage();
+    ensurePlaneCard(plan);
+    const api = window.VLPlanes;
+    if (!api || typeof api.groupHtml !== 'function') { VL.setHtml(planeDiceBox, ''); return; }
+    const active = me();
+    const mine = active && typeof api.mayAct === 'function'
+      ? api.mayAct(plan, { playerId: active.id, dead: VL.isDead(active, state), won: !!VL.winner(state) })
+      : !!(active && !VL.winner(state) && plan.by === active.id);
+    const shown = shownPlane(plan);
+    VL.setHtml(planeDiceBox, api.groupHtml(plan, {
+      t, mine, now: Date.now() + clockOffset, sheet: true, card: planeCardOf(plan),
+      prevPlan: shown, animations: !VL.noMotion(state), error: planeErr,
+    }));
   }
   setInterval(syncDice, 100); // also the pace of the spinning faces
+
+  // Cards: the sheet comes from extras (VL.cards). It closes like the dice sheet when the player has to
+  // decide something, when the game is won, and when the cards are deleted (features.cards no longer true).
+  const cardsOn = () => !!(state && state.features && state.features.cards === true);
+  const closeCards = () => { if (VL.cards && VL.cards.close) VL.cards.close(); };
+  // What is on the dashboard (state.features.cast), and whether this page may hide it:
+  // a player hides only their own showing.
+  const castNow = () => (cardsOn() && state.features.cast) || null;
+  const mayHideCast = (c) => !!(c && me() && c.byId === me().id);
+  function syncCast() {
+    $('castLine').classList.toggle('hidden', !cardsOn()); // other games show none of it
+    const c = castNow();
+    const may = mayHideCast(c);
+    $('castLine').classList.toggle('is-on', may);
+    if (may) $('castText').textContent = t('cards.onDash', { name: c.name });
+  }
+  $('castHide').onclick = () => {
+    socket.emit('player:cardHide', {}, (r) => {
+      if (r && r.ok) return;
+      $('undoErr').textContent = I18N.err(r) || t('err.notPossible');
+      clearTimeout(sayTimer);
+      sayTimer = setTimeout(() => { $('undoErr').textContent = ''; }, 3000);
+    });
+  };
+  // The action of the sheet: show this card or keyword on the dashboard, or hide it again.
+  // The answer's error goes back as a short line in the sheet, not as an alert.
+  const castItem = (x) => (x && x.kind === 'word'
+    ? { kind: 'word', id: String(x.id || ''), name: String(x.name || '') }
+    : { kind: 'card', id: String((x && x.id) || ''), name: String((x && x.name) || '') });
+  const castShown = (it) => { const c = castNow(); return !!(c && mayHideCast(c) && c.kind === it.kind && c.id === it.id); };
+  const cardAction = {
+    label(x) { return t(castShown(castItem(x)) ? 'cards.hideDash' : 'cards.showDash'); },
+    disabled() { return !state || state.displays === 0; },
+    hint() { return !state || state.displays === 0 ? t('cards.noDashLine') : ''; },
+    run(x) {
+      const it = castItem(x);
+      const hide = castShown(it);
+      return new Promise((res) => socket.emit(hide ? 'player:cardHide' : 'player:cardShow', hide ? {} : { kind: it.kind, id: it.id },
+        (r) => res(r && r.ok ? undefined : { errorText: I18N.err(r) || t('err.notPossible') })));
+    },
+  };
+  function syncCards() {
+    $('cardsBtn').classList.toggle('hidden', !cardsOn());
+    syncCast();
+    if (VL.cards && VL.cards.update) { try { VL.cards.update(state); } catch (e) { /* the sheet relabels on the next state */ } }
+    if (VL.planes && VL.planes.update) { try { VL.planes.update(state); } catch (e) { /* the sheet relabels on the next state */ } }
+    const tn = state && state.turn;
+    const confirm = !!(tn && tn.status === 'confirm' && me() && tn.order.indexOf(me().id) === tn.confirmed);
+    if (!cardsOn() || VL.winner(state) || seat.blkAttack || confirm || questionOpen() || startRoll.running) { closeCards(); closePlanes(); }
+  }
+  $('cardsBtn').onclick = async () => {
+    buzz();
+    let ok = false;
+    try { ok = VL.cards && VL.cards.open ? await VL.cards.open({ action: cardAction }) : false; } catch { ok = false; }
+    if (ok) return;
+    // The short message for a lost connection, like seat say (undoErr for 3 s).
+    $('undoErr').textContent = t('play.offline');
+    clearTimeout(sayTimer);
+    sayTimer = setTimeout(() => { $('undoErr').textContent = ''; }, 3000);
+  };
 
   // Last changes of a player's scores: read only. Opened by the own life total or an overview chip; it follows
   // new states, and closes when the game screen goes or the player is gone (show, syncChanges).
@@ -907,6 +1137,8 @@
   }
   function closeDialogs() {
     seat.reset();
+    closeCards();
+    closePlanes();
     DIALOGS.forEach((d) => setDialog(d, false));
   }
   // The sheet (attacker) and the dialog (defender), as seat.sync left their forms.
@@ -1017,7 +1249,7 @@
 
   $('lifeArea').addEventListener('click', (e) => {
     const b = e.target.closest('.lbtn');
-    if (b) seat.lifeTap(b);
+    if (b && !b.disabled) seat.lifeTap(b);
   });
 
 })();

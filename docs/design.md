@@ -44,6 +44,7 @@ Check every change at 360x640, 390x844, 850x390, 820x1180, 1280x800 and 1920x108
 - The page scrolls by itself only when otherwise hardly anything of the opened part would be visible, and then smoothly.
 - Another look, another language or another choice does not move the form. A button that is not needed for the moment keeps its place (`visibility: hidden`), and text that wraps differently in another font has room for the longest version.
 - Late content (QR code, avatars) has its size before it is there.
+- The card sheet has a fixed height, its search field always stays in view, and a picture has its space before it loads.
 
 ## Motion
 
@@ -73,6 +74,7 @@ Motion shows where something comes from. It is smooth and very quick, and nobody
   Text to read has at least 0.95 rem, labels at least 0.85 rem. 0.75 rem is only for the panels of a shared phone, where the space is fixed.
 - **Dashboard:** sizes grow with the screen (`clamp()`, container units). Life total and name are readable from 4 m.
 - The life total is the largest thing on every screen of a game. Nothing covers it.
+- A shown card stands beside the players, covers no life total and goes by itself.
 - Display fonts are for titles and numbers. Longer texts use `--font-sans`.
 - Colour is never the only sign: there is always a word, an icon or a shape as well.
 - Names may have 28 characters and German words are long. Wrap or cut them, but never push a control out of view.

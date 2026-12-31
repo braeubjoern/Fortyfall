@@ -115,9 +115,7 @@ test('the user guide: platform versions and the facts it states', async () => {
   assert.match(guide, /hotspot/i);
   assert.match(guide, /test version/i);
   assert.match(guide, /-android\.apk/);
-  assert.match(guide, /-ios\.ipa/);
-  const { SOURCE } = await import('../mobile/scripts/altstore.mjs');
-  assert.ok(guide.includes(SOURCE));
+  assert.doesNotMatch(guide, /altstore|sidestore|\.ipa/i);
   assert.doesNotMatch(guide, /app store|google play|play store/i, 'the guide promises no store');
   assert.doesNotMatch(guide, /192\.168\./);
 });
@@ -147,6 +145,8 @@ test('the app sends nothing outside the local network: no external address in it
   const walk = (dir) => {
     for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
       const rel = path.join(dir, e.name);
+      // public/extras/ is not in the phone app; it fetches only this server's own paths, so leave it out here.
+      if (e.isDirectory() && rel === path.join('public', 'extras')) continue;
       if (e.isDirectory()) walk(rel);
       else if (rel.endsWith('.js') || rel.endsWith('.mjs')) files.push(rel);
     }
@@ -156,13 +156,39 @@ test('the app sends nothing outside the local network: no external address in it
   walk('mobile/shell');
   walk('mobile/client');
   walk('public');
+  // The only exception, openly named: the card data. Only these files may
+  // name these hosts, and only the worker and the picture fetch may fetch
+  // them. Nothing is fetched until the game master starts the download.
+  const cardHosts = {
+    [path.join('mobile', 'host', 'cards', 'loader.js')]: ['api.scryfall.com', 'data.scryfall.io', 'mtgjson.com', 'cards.scryfall.io'],
+    [path.join('mobile', 'host', 'cards', 'worker.js')]: ['api.scryfall.com', 'data.scryfall.io', 'mtgjson.com', 'cards.scryfall.io'],
+    [path.join('mobile', 'host', 'cards', 'images.js')]: ['cards.scryfall.io'],
+  };
+  const cardFetchFiles = new Set([
+    path.join('mobile', 'host', 'cards', 'worker.js'),
+    path.join('mobile', 'host', 'cards', 'images.js'),
+  ]);
+  for (const f of [...Object.keys(cardHosts), ...cardFetchFiles]) assert.ok(files.includes(f), `${f} is named but not walked`);
   for (const f of files) {
     const code = read(f).replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/^\s*\/\/.*$/, '')).join('\n');
     // A scheme alone builds the address of this phone's own network; a host name would be a server elsewhere.
     // game.example.net is the example in a settings text.
-    assert.doesNotMatch(code.replaceAll('https://game.example.net', ''), /https?:\/\/[A-Za-z0-9-]+\.[A-Za-z]{2,}/, `${f} has an external address`);
+    // The SVG namespace in the avatars is a name, not an address that is fetched.
+    // The two card source addresses in public/i18n.js (I18N.cardSources) are
+    // links a person taps on the card sheet and in the console; nothing is
+    // fetched from them. They are allowed exactly in that one file (both
+    // pages load it) and nowhere else.
+    let text = code.replaceAll('https://game.example.net', '').replaceAll('http://www.w3.org', '');
+    if (f === path.join('public', 'i18n.js')) {
+      text = text.replaceAll('https://scryfall.com', '').replaceAll('https://mtgjson.com', '');
+    }
+    const allowedHosts = cardHosts[f] || [];
+    for (const m of text.matchAll(/https?:\/\/([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)) {
+      assert.ok(allowedHosts.includes(m[1].toLowerCase()), `${f} has the external address ${m[0]}`);
+    }
     // The pages load their own files again: a path of this server, the service worker's request, common.js's list of them.
-    const own = code.replace(/\bfetch\((?:'\/[^/']|e\.request\b|u, \{ cache: 'reload' \})/g, '');
+    let own = code.replace(/\bfetch\((?:'\/[^/']|e\.request\b|u, \{ cache: 'reload' \})/g, '');
+    if (cardFetchFiles.has(f)) own = own.replace(/\bfetch\(/g, '');
     assert.doesNotMatch(own, /\bfetch\(|XMLHttpRequest|sendBeacon/, `${f} makes a request`);
   }
 });

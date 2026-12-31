@@ -18,12 +18,11 @@ FROM node:24-alpine
 # only works with host networking. Set it here, at build time (--build-arg MDNS_NAME=fortyfall), or
 # at run time (-e MDNS_NAME=fortyfall). While it is 0 the game master console cannot turn it on.
 ARG MDNS_NAME=0
-# keeps the old name: VIBELIFE_CONTAINER is set by existing container setups
 ENV NODE_ENV=production \
     PORT=3000 \
     STATE_FILE=/data/state.json \
     OPEN_BROWSER=0 \
-    VIBELIFE_CONTAINER=1 \
+    FORTYFALL_CONTAINER=1 \
     MDNS_NAME=${MDNS_NAME}
 WORKDIR /app
 COPY --from=build /app/package.json /app/server.js ./

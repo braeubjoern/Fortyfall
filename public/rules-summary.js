@@ -34,7 +34,7 @@ window.VLRuleSummary = (s, t) => {
   counterParts.push(...partsOn(['energy', 'experience', 'counters']));
   const counters = list(counterParts);
 
-  const table = list(partsOn(['dayNight', 'storm']));
+  const table = list(partsOn(['dayNight', 'storm', 'planechase']));
 
   const n = ['attack', 'drain', 'dice', 'concede'].filter((k) => VL.partOn(s, k)).length;
   const actions = n > 0 ? t('sum.on', { n }) : t('sum.off');

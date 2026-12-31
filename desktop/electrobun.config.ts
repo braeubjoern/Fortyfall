@@ -4,8 +4,7 @@ import rootPackage from "../package.json";
 export default {
 	app: {
 		name: "Fortyfall",
-		// keeps the old name: the identifier names the data folder of installed desktop apps
-		identifier: "io.github.braeubjoern.vibelife",
+		identifier: "io.github.braeubjoern.fortyfall",
 		version: rootPackage.version,
 	},
 	build: {

@@ -75,5 +75,6 @@ test('one device: every panel has its own die and button, the leave question lie
   assert.equal(await p.locator('.seat .sr-cell.win').count(), 1);
   await p.locator('.seat .start-roll:not(.hidden)').first().waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
   await p.waitForFunction(() => !document.querySelector('.start-roll:not(.hidden)'));
+  await p.evaluate(() => { const c = document.querySelector('.radial-centre'); if (c && c.getClientRects().length) c.click(); }); // open the circle, if there is one
   await p.waitForSelector('.bar-dice', { state: 'visible' });
 }, { startMode: 'roll' }));

@@ -7,6 +7,8 @@ const VL = require('../../public/rules.js');
 const { store, freshTurn, findPlayer, seatWaiting, syncSeats } = require('./state');
 const recent = require('./recent');
 const recap = require('./recap');
+const waiting = require('./waiting');
+const planar = require('./planar');
 const { applyFormat } = require('./gamemodes');
 
 // ---------------------------------------------------------------- turns
@@ -15,6 +17,7 @@ const { applyFormat } = require('./gamemodes');
 function initTurns() {
   const state = store.state;
   state.turn = freshTurn();
+  planar.newTurn(); // a new turn order: the planar rolls start again
   if (state.phase !== 'running' || !VL.turnsOn(state)) return;
   if (!state.startPlayerId) return; // turns begin once the starting player is drawn
   if (VL.seatingComplete(state)) beginConfirm(state.startPlayerId);
@@ -79,6 +82,7 @@ function stepTurn(dir, first = false) {
   if (dir < 0 && i >= t.active) t.number = Math.max(1, t.number - 1);
   t.active = i;
   restartClock(t);
+  planar.newTurn(); // a new turn: the planar rolls of this player start again
   countExtra(dir, first);
 }
 
@@ -121,6 +125,14 @@ function seatingChanged() {
   if (t.status !== 'confirm') return;
   if (VL.seatingComplete(store.state)) beginConfirm(confirmFrom());
   else t.status = 'seating'; // keeps the order: confirmFrom() still knows who was on turn
+}
+
+// Seats the players without a seat in the empty seats clockwise, in the order they joined; seats given by hand stay.
+function autofillSeats() {
+  const state = store.state;
+  const seated = new Set(state.table.seats.map((x) => x.pid));
+  const free = state.players.filter((p) => !seated.has(p.id));
+  for (const seat of VL.seatOrder(state.table)) if (!seat.pid && free.length) state.table.seats[seat.index].pid = free.shift().id;
 }
 
 // A session saved at savedAt goes on: the time the server was off does not count for the turn timer.
@@ -659,11 +671,27 @@ function keepWin() {
   }
 }
 
+// Draws the starting player again (or, with the roll for the start, starts that roll
+// again). Returns an error key or null.
+function rerollStart() {
+  const state = store.state;
+  if (state.phase !== 'running' || !state.players.length) return 'err.notRunning';
+  const again = state.settings.startMode === 'roll' && !!state.startPlayerId;
+  state.round += 1;
+  state.startRoll = null;
+  state.startPlayerId = again ? null : drawStartPlayer();
+  initTurns();
+  if (again) beginStartRoll();
+  return null;
+}
+
 function startGame() {
   const state = store.state;
   if (state.players.length === 0 && state.waiting.length === 0) return 'err.noPlayers';
+  waiting.drop(); // a new game: nothing waits for the old one
   keepWin();
   seatWaiting(); // the guests who waited for a game join this one
+  if (!(state.settings.turnTimer > 0)) autofillSeats(); // without a turn timer everybody gets a seat at the start
   state.next = null;
   resetScores();
   clearMarkers();
@@ -677,12 +705,14 @@ function startGame() {
   state.clock = { endsAt: minutes > 0 ? Date.now() + minutes * 60000 : null, extra: null };
   initTurns();
   if (state.settings.startMode === 'roll') beginStartRoll();
+  planar.start(); // a new game makes a new planar deck (null when the part is off)
   recap.start();
   return null;
 }
 
 // Back to the lobby with the same players.
 function toLobby() {
+  waiting.drop();
   const { state } = store;
   keepWin(); // the game that is over counts for its match, while it is still running
   seatWaiting(); // the guests of the next one take their seats before the life is set again
@@ -694,6 +724,7 @@ function toLobby() {
   state.clock = { endsAt: null, extra: null };
   resetScores();
   clearMarkers();
+  planar.clear();
 }
 
 // Starts at once with the defaults of a mode (Quickplay, and the table view's own start). Language, look and the
@@ -734,6 +765,7 @@ function removePlayer(id) {
   }
   for (const kind of MARKERS) if (state.markers[kind] === id) setMarker(kind, null);
   recent.forget(id);
+  waiting.prune(); // gone when all its players are gone
   pruneAttacks();
   syncSeats();
   settleStartRoll();
@@ -756,9 +788,9 @@ module.exports = {
   pairTeams,
   returnMarkers,
   addLife: settled(addLife), setLife: settled(setLife), liftLife, syncSharedLife, resetScores, changeCmd: settled(changeCmd), setPartner,
-  initTurns, beginConfirm, restartClock, setCombat, startTurns, stepTurn, confirmFrom, seatingChanged, resumeTurn, setClockLimit, clockGoOn,
+  initTurns, beginConfirm, restartClock, setCombat, startTurns, stepTurn, confirmFrom, seatingChanged, autofillSeats, resumeTurn, setClockLimit, clockGoOn,
   attack, attackLocked, attacksOn, answerAttack: settled(answerAttack), askCancelAttack, keepAttack, withdrawAttack, pruneAttacks,
   drain: settled(drain), concede, setOut, resetOut,
   changeCount: settled(changeCount), changeValue, changeTax, addCounter, changeCounter, removeCounter, revert,
-  partOff, setBlessing, setShared, drawStartPlayer, beginStartRoll, startRoll, roll, startGame, toLobby, keepWin, removePlayer, MARKERS, setMarker, clearMarkers,
+  partOff, setBlessing, setShared, drawStartPlayer, beginStartRoll, startRoll, roll, rerollStart, startGame, toLobby, keepWin, removePlayer, MARKERS, setMarker, clearMarkers,
 };

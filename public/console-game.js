@@ -4,14 +4,66 @@
 window.VLConsoleTabs = window.VLConsoleTabs || {};
 window.VLConsoleTabs.game = (ctx) => {
   const { $, t, send, word } = ctx;
+  let planarBox = null; // the planar group under the dice row, made below
+  let planeShown = null; // the shown plane (the old one until die.until, as on the dashboard)
+  function shownPlaneConsole(plan) {
+    const api = window.VLPlanes;
+    if (!plan) { planeShown = null; return null; }
+    planeShown = api && typeof api.displayPlan === 'function'
+      ? api.displayPlan(plan, planeShown, Date.now() + ctx.clockOffset) || plan : plan;
+    return planeShown;
+  }
   // The roll buttons come back by themselves when the roll is over (no state arrives then).
   setInterval(() => {
     const locked = !!ctx.state && VL.rollLocked(ctx.state, Date.now() + ctx.clockOffset);
-    $('rollBtns').querySelectorAll('button').forEach((b) => { b.disabled = locked; });
+    $('rollBtns').querySelectorAll('[data-roll]').forEach((b) => { b.disabled = locked; });
+    // The planar buttons go on and off with die.until the same way.
+    if (planarBox && ctx.state && ctx.state.planar && window.VLPlanes
+      && typeof window.VLPlanes.groupHtml === 'function' && typeof window.VLMorph === 'function') {
+      const api = window.VLPlanes;
+      const card = typeof api.cachedCard === 'function' ? api.cachedCard(ctx.state.planar.card.id) : null;
+      const shown = shownPlaneConsole(ctx.state.planar);
+      window.VLMorph(planarBox, api.groupHtml(ctx.state.planar,
+        { t, mine: true, admin: true, now: Date.now() + ctx.clockOffset, card, prevPlan: shown, animations: !VL.noMotion(ctx.state) }));
+    }
   }, 250);
   const MAX_CHIPS = 8; // two rows of four
   const show = (el, on) => el.classList.toggle('hidden', !on);
   const pname = (s, id) => VL.nameHtml(s, id);
+  // The waiting action of this device (in the consoles' state only), above the dice row.
+  const waitingBox = document.createElement('div');
+  waitingBox.className = 'con-sec con-card waiting-box hidden';
+  $('rollBox').before(waitingBox);
+  // The planar die for the game master, in the dice box: nothing is loaded or drawn while
+  // state.planar is null.
+  planarBox = document.createElement('div');
+  planarBox.className = 'hidden';
+  $('rollBtns').after(planarBox);
+  let renderAgain = null;
+  let planesLoadTried = false;
+  function loadPlanesConsole() {
+    if (window.VLPlanes || planesLoadTried) return;
+    const door = VL.planes;
+    if (!door || typeof door.load !== 'function') return;
+    planesLoadTried = true;
+    door.load().then((ok) => {
+      if (!ok) { planesLoadTried = false; return; }
+      if (renderAgain && ctx.state) renderAgain(ctx.state);
+    }, () => { planesLoadTried = false; });
+  }
+  // The plane's card through the one cache of planes.js, so the group here shows the German
+  // name on a German page as soon as the card is known.
+  let planeCardWanted = '';
+  function ensurePlaneCardConsole() {
+    const api = window.VLPlanes;
+    const id = ctx.state && ctx.state.planar && ctx.state.planar.card && ctx.state.planar.card.id;
+    if (!api || !id || typeof api.loadCard !== 'function' || planeCardWanted === id) return;
+    if (typeof api.cachedCard === 'function' && api.cachedCard(id)) return;
+    planeCardWanted = id;
+    api.loadCard(id).then(() => {
+      if (renderAgain && ctx.state) renderAgain(ctx.state);
+    }, () => { planeCardWanted = ''; });
+  }
 
   // The turn, or what is missing before the first one. '' in the lobby and without turns.
   function turnHtml(s) {
@@ -72,7 +124,16 @@ window.VLConsoleTabs.game = (ctx) => {
   // the starting player is drawn and the seats are fixed.
   let goFrom = null; // the round before the start
   function go(s) {
-    if (goFrom === null || s.round === goFrom || s.phase !== 'running') return;
+    if (goFrom === null) return;
+    // A new game that waits: go to the table at once, its page there starts it.
+    const w = s.waitingAction;
+    if (w && (w.kind === 'start' || w.kind === 'restart')) {
+      if (!playsHere()) return;
+      goFrom = null;
+      setTimeout(() => $('toGame').click()); // a link that the app's shell opens
+      return;
+    }
+    if (s.round === goFrom || s.phase !== 'running') return;
     if ((!s.startPlayerId && !s.startRoll) || (VL.turnsOn(s) && s.turn.status === 'seating')) return;
     goFrom = null;
     if (!playsHere()) return;
@@ -82,20 +143,28 @@ window.VLConsoleTabs.game = (ctx) => {
   $('tabGame').addEventListener('change', (e) => {
     if (e.target.id === 'lobbyFormat') send('admin:settings', { format: e.target.value });
   });
-  $('tabGame').addEventListener('click', (e) => {
+  $('tabGame').addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.do) {
       const [event, question] = ACTIONS[b.dataset.do];
       const round = ctx.state.round;
-      send(event, {}, question ? t(question) : null).then((r) => {
-        if (r && r.ok && ctx.state.app && event !== 'admin:toLobby') { goFrom = round; go(ctx.state); }
-      });
-    } else if (b.dataset.roll) send('admin:roll', { kind: b.dataset.roll });
+      // Back to the lobby is not such an action; the others may wait for the table.
+      const r = event === 'admin:toLobby'
+        ? await send(event, {}, question ? t(question) : null)
+        : await sendAction(event, {}, question);
+      if (r && r.ok && ctx.state.app && event !== 'admin:toLobby') { goFrom = round; go(ctx.state); }
+    } else if (b.dataset.waitBack !== undefined) $('toGame').click(); // the existing link, as go() does
+    else if (b.dataset.waitCancel !== undefined) send('admin:cancelWaiting', {});
+    else if (b.dataset.planeOpen !== undefined) void VL.planes.open({ plan: ctx.state.planar, t, lang: () => ctx.state.settings.language, now: () => Date.now() + ctx.clockOffset, returnFocus: b });
+    else if (b.dataset.planar) send({ roll: 'admin:planarRoll', walk: 'admin:planeswalk', chaos: 'admin:planarChaos', onward: 'admin:planeswalk' }[b.dataset.planar], {});
+    else if (b.dataset.roll) sendAction('admin:roll', { kind: b.dataset.roll });
     else if (b.dataset.shared) send('admin:shared', VL.sharedData(b));
     else if (b.dataset.goto) ctx.openTab(b.dataset.goto);
     else if (b.dataset.open) ctx.openTab('players', { focus: b.dataset.open });
-    else if (b.id === 'gameReroll') send('admin:rerollStart', {}, t('act.rerollQ'));
+    else if (b.dataset.cardsAct === 'search') VL.cards.open({ action: window.VLConsoleCards.sheetAction?.(), onState: window.VLConsoleCards.onState });
+    else if (b.dataset.cardsAct === 'goto') ctx.openTab('system', { focus: 'cards' });
+    else if (b.id === 'gameReroll') sendAction('admin:rerollStart', {}, 'act.rerollQ');
     else if (b.id === 'lobbyPlayers') ctx.openTab('players');
     else if (b.id === 'modeRules') ctx.openTab('rules');
   });
@@ -126,7 +195,60 @@ window.VLConsoleTabs.game = (ctx) => {
     try { return Object.keys(localStorage).some((k) => k.startsWith('vl-token')); } catch { return false; }
   }
 
-  return {
+  // The logins of the players of this device, like the tokens of the table: the server
+  // turns them into player ids for an action that waits for the return to the table.
+  function tokensHere() {
+    try {
+      return Object.keys(localStorage).filter((k) => k.startsWith('vl-token'))
+        .map((k) => localStorage.getItem(k)).filter(Boolean);
+    } catch { return []; }
+  }
+
+  // The name of a die as on its button (D20, Coin; W20, Münze), not the raw id.
+  const diceName = (kind) => t('dice.' + kind);
+
+  // How the waiting action is named in the question.
+  function waitingLabel(w) {
+    if (w.kind === 'roll') return t('waitAct.dice', { dice: diceName(w.dice) });
+    if (w.kind === 'rerollStart') return t('waitAct.whatDraw');
+    if (w.kind === 'restart') return t('waitAct.whatRestart');
+    return t('waitAct.whatStart');
+  }
+
+  // What is already waiting or running, named for the question; null when nothing is.
+  // A rolling die or a start roll counts only in a running game: a roll left over
+  // from the last game asks nothing in the lobby.
+  function busyWhat(s) {
+    if (!s) return null;
+    if (s.waitingAction) return { what: waitingLabel(s.waitingAction), waiting: true };
+    if (s.phase !== 'running') return null;
+    if (s.startRoll && s.startRoll.doneAt === null) return { what: t('waitAct.whatStartRoll'), waiting: false };
+    if (s.roll && VL.rollLocked(s, Date.now() + ctx.clockOffset)) return { what: t('waitAct.dice', { dice: diceName(s.roll.kind) }), waiting: false };
+    return null;
+  }
+
+  // Dice, drawing the starting player and a new game: while another such action waits
+  // or runs, ask first; yes replaces it (replace), no keeps it and sends nothing.
+  // Then this question is the only one: the action's own question is skipped.
+  async function sendAction(event, data, question) {
+    const busy = busyWhat(ctx.state);
+    if (busy) {
+      const key = busy.waiting ? 'act.waitingAsk' : 'act.runningAsk';
+      if (!(await vlConfirm(t(key, { what: busy.what }), { ok: t('dlg.yes') }))) return undefined;
+      return send(event, { ...data, tokens: tokensHere(), replace: true }, null);
+    }
+    return send(event, { ...data, tokens: tokensHere() }, question ? t(question) : null);
+  }
+
+  function waitingHtml(w) {
+    const key = w.kind === 'roll' ? 'waitAct.roll' : w.kind === 'rerollStart' ? 'waitAct.draw' : w.kind === 'restart' ? 'waitAct.restart' : 'waitAct.start';
+    const text = w.kind === 'roll' ? t(key, { dice: diceName(w.dice) }) : t(key);
+    // Back to the game goes through the existing #toGame link, as go() does: the
+    // shell opens it in the app, the browser follows it anywhere else.
+    return `<p>${VL.esc(text)}</p><div class="con-pair"><button type="button" class="btn" data-wait-back>${VL.esc(t('con.toGame'))}</button><button type="button" class="btn" data-wait-cancel>${VL.esc(t('dlg.cancel'))}</button></div>`;
+  }
+
+  const tab = {
     render(s) {
       const running = s.phase === 'running';
       // Only in the phone app: on a server the console is not the device somebody plays on.
@@ -146,6 +268,7 @@ window.VLConsoleTabs.game = (ctx) => {
       show($('modeBox'), !running);
       VLMorph($('lobbyFormatBox'), VL.formatSelectHtml(s, 'lobbyFormat').replace('<select ', VL.modeLocked(s) ? '<select disabled ' : '<select '));
       const mode = s.formats.find((f) => f.id === s.settings.format);
+      VL.setInfo($('lobbyModeInfo'), VL.modeInfoKey(mode));
       VLSet($('lobbyModeLife'), 'textContent', `${mode ? VL.formatName(mode) + ' – ' : ''}${VL.lifeGoalText(s.settings.startingLife, s.settings.goal)}`);
       const main = mainHtml(s);
       show($('adminActions'), main);
@@ -156,14 +279,34 @@ window.VLConsoleTabs.game = (ctx) => {
       VLMorph($('lobbyPlayers'), s.players.slice(0, chips).map((p) => `<span class="lobby-chip" data-key="${p.id}">${ctx.avatar(p, 'ap-av')}<span>${VL.esc(p.name)}</span></span>`).join('')
         + (s.players.length > chips ? `<span class="lobby-chip lobby-more" data-key="more">${t('con.more', { n: s.players.length - chips })}</span>` : ''));
 
-      // Without the dice part only the reroll is left (when a starting player is set).
+      // Without the dice part only the reroll is left (when a starting player is set), and the cards button in the same row.
       const dice = VL.partOn(s, 'dice');
-      show($('rollBox'), running && (dice || !!s.startPlayerId));
+      const cardsFeature = s.features ? s.features.cards : undefined;
+      show($('rollBox'), running && (dice || !!s.startPlayerId || cardsFeature !== undefined || !!s.planar));
       show($('rollTitle'), dice);
-      show($('rollBtns'), dice);
+      // The cards button stands in the dice row, so it adds no height: search when loaded, else System.
+      const cardsBtn = running && cardsFeature !== undefined ? window.VLConsoleCards.gameHtml(cardsFeature, { t }) : '';
+      show($('rollBtns'), dice || !!cardsBtn);
       show($('gameReroll'), running && !!s.startPlayerId); // before that the big button draws
       show($('againBox'), running);
-      VLMorph($('rollBtns'), VL.diceHtml(VL.rollLocked(s, Date.now() + ctx.clockOffset) ? 'disabled' : ''));
+      let rollHtml = dice ? VL.diceHtml(VL.rollLocked(s, Date.now() + ctx.clockOffset) ? 'disabled' : '') : '';
+      if (cardsBtn) {
+        // diceHtml ends with the row's closing div; the cards button goes in before it, as a fourth button.
+        rollHtml = dice
+          ? rollHtml.replace('<div class="dice-row">', '<div class="dice-row has-cards">').replace(/<\/div>$/, () => `${cardsBtn}</div>`)
+          : `<div class="dice-row dice-row-one">${cardsBtn}</div>`;
+      }
+      VLMorph($('rollBtns'), rollHtml);
+      // The same three actions for the game master (only "Travel on" for a phenomenon).
+      if (running && s.planar) { loadPlanesConsole(); ensurePlaneCardConsole(); }
+      show(planarBox, running && !!s.planar);
+      VLMorph(planarBox, running && s.planar && window.VLPlanes && typeof window.VLPlanes.groupHtml === 'function'
+        ? window.VLPlanes.groupHtml(s.planar, { t, mine: true, admin: true, now: Date.now() + ctx.clockOffset,
+          prevPlan: shownPlaneConsole(s.planar), animations: !VL.noMotion(s),
+          card: typeof window.VLPlanes.cachedCard === 'function' ? window.VLPlanes.cachedCard(s.planar.card.id) : null }) : '');
+      // The waiting action, above the dice row, with Back to the game and Cancel side by side.
+      show(waitingBox, !!s.waitingAction);
+      if (s.waitingAction) VLMorph(waitingBox, waitingHtml(s.waitingAction));
       VLMorph($('againBtns'), (VL.winner(s) ? '' : act(1, 'restart', t('act.restart'))) + act(2, 'lobby', t('act.lobby')));
 
       const shared = running ? VL.sharedHtml(s) : '';
@@ -174,4 +317,6 @@ window.VLConsoleTabs.game = (ctx) => {
       VLMorph($('gamePlayers'), running ? s.players.map((p) => window.VLConsoleTabs.players.closedRow(p)).join('') : '');
     },
   };
+  renderAgain = tab.render;
+  return tab;
 };

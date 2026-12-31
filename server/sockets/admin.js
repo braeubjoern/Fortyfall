@@ -9,7 +9,8 @@ const { pinMissing, setPin, tryPin } = require('../pin');
 const { claimTarget, claimLink } = require('../core/clients');
 const { isLocalRequest, pinFromEnvOnly, plainIp, clientAddress, learnProxy, joinUrl } = require('../network');
 const { readLogTail } = require('../log');
-const { broadcast } = require('../broadcast');
+const { broadcast, publicState } = require('../broadcast');
+const waiting = require('../core/waiting');
 const { qrSvg } = require('../http');
 const mdns = require('../mdns');
 const { checkForUpdate } = require('../update');
@@ -55,6 +56,7 @@ module.exports = ({ io, socket, on, ack }) => {
     socket.data.isAdmin = ok;
     if (ok) learnProxy(socket.handshake);
     ack(cb, { ok });
+    if (ok) socket.emit('state', { ...publicState(), waitingAction: waiting.current() }); // a waiting action may already be there
   });
 
   // First start: no PIN yet. Only the server machine itself may set it.

@@ -98,7 +98,8 @@ Apple developer account. How to install, use and renew apps is explained by the 
 Both are projects of other people. Fortyfall does not guarantee that the app can be installed or renewed through them,
 and does not give support for them.
 
-After `npx cap sync ios`, on the Mac, in the root:
+The releases contain no iPhone package at the moment. The scripts `ios-ipa.sh` and `altstore.mjs` stay for people who
+build the package themselves. After `npx cap sync ios`, on the Mac, in the root:
 
 ```bash
 bash mobile/scripts/ios-ipa.sh out                        # out/Fortyfall-<version>-ios.ipa
@@ -106,12 +107,7 @@ node mobile/scripts/altstore.mjs out/Fortyfall-<version>-ios.ipa   # out/altstor
 ```
 
 `altstore.json` is the source: name, texts, pictures, version and permissions of the app. The texts come from
-`scripts/altstore.md`, the rest from the Xcode project. The workflow `desktop.yml` puts both files into the GitHub release `v<version>`. This is the address
-of the source for both stores, and it always leads to the newest release:
-
-```
-https://github.com/braeubjoern/Fortyfall/releases/latest/download/altstore.json
-```
+`scripts/altstore.md`, the rest from the Xcode project.
 
 The pictures are loaded from the tag of the release, so the tag must contain this folder.
 
@@ -125,7 +121,7 @@ The pictures are loaded from the tag of the release, so the tag must contain thi
   when the app is back. Android does not stop it, but the system may cut the connections.
 - **Saved game:** `session.json`, on Android in the data folder of the app, on iOS in `Library/NoCloud`. No backup contains it.
   It is written to `session.json.tmp` first and then renamed.
-- **Search for games:** the `ServerSearch` plugin listens for `_vibelife._tcp` and asks ports 3000 to 3009 of every address in
+- **Search for games:** the `ServerSearch` plugin listens for `_fortyfall._tcp` and asks ports 3000 to 3009 of every address in
   the own /24 network. A server in Docker and a phone that hosts are not announced, so only the second way finds them. It
   runs only after a tap.
 - **Pages of a server:** the `ServerView` plugin shows them in a web view of its own that has no access to the app.
