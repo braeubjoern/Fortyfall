@@ -360,7 +360,8 @@ jobs:
   # Phone app (mobile/): an unsigned .ipa and altstore.json. SideStore or AltStore signs it with the player's Apple ID.
   phone-ios:
     needs: prepare
-    runs-on: macos-latest
+    # GitHub's runner with Xcode 27; macos-latest only has Xcode 26.
+    runs-on: xcode-27
     timeout-minutes: 60
     permissions:
       contents: write

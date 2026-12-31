@@ -166,7 +166,7 @@ test('mobile-android.yml: builds, tests, runs the conformance suite and signs or
 
 test('mobile-ios.yml: macOS, Swift tests, conformance, simulator build without signing, screenshot', () => {
   const src = text('mobile-ios.yml');
-  assert.match(src, /runs-on: macos-/);
+  assert.match(src, /runs-on: xcode-27/);
   for (const step of ['swift test', 'lanserver-cli', 'mobile/conformance/bridge.mjs', 'CODE_SIGNING_ALLOWED=NO', 'iphonesimulator']) {
     assert.ok(src.includes(step), `step: ${step}`);
   }
@@ -189,6 +189,8 @@ test('desktop.yml: the release also has the phone app, signed with the same key 
     assert.ok(src.includes(step), `step: ${step}`);
   }
   assert.match(src, /cd mobile\/android[^\n]*assembleRelease/, 'assembleRelease for mobile/android');
+  const phoneIos = /^  phone-ios:\n([\s\S]*?)(?=^  release:)/m.exec(src)[1];
+  assert.match(phoneIos, /^    runs-on: xcode-27$/m, 'the job phone-ios runs on xcode-27');
 });
 
 test('CHANGELOG: the phone app has an entry for users, marked as test version', () => {

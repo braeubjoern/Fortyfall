@@ -17,8 +17,8 @@ permissions:
 
 jobs:
   ios:
-    # The same macOS runner as the desktop app (desktop.yml).
-    runs-on: macos-latest
+    # GitHub's runner with Xcode 27; macos-latest only has Xcode 26.
+    runs-on: xcode-27
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
